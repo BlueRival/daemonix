@@ -1,32 +1,40 @@
 {
   "name": "daemonix",
   "description": "Daemonix is an awesome tool for managing NodeJS processes/clusters as a daemon in Linux/Unix environments.",
-  "version": "3.0.0",
+  "version": "3.0.4",
   "author": "Anthony Hildoer <anthony@bluerival.com>",
   "repository": {
     "type": "git",
     "url": "git@github.com:BlueRival/daemonix.git"
   },
   "dependencies": {
-    "async": "2.6.2",
+    "async": "3.2.4",
     "doublescore": "1.0.0"
   },
   "devDependencies": {
-    "@types/mocha": "5.2.7",
-    "eslint": "6.1.0",
-    "glob": "7.1.4",
-    "mocha": "6.2.0"
+    "@types/mocha": "9.1.1",
+    "eslint": "7.32.0",
+    "glob": "8.0.3",
+    "mocha": "9.2.2"
   },
   "keywords": [
     "daemon",
     "process"
   ],
   "engines": {
-    "node": ">=6.0.0"
+    "node": ">=8.0.0"
   },
   "scripts": {
     "test-watch": "./node_modules/mocha/bin/mocha -b -u bdd -w --exit test/*.test.js",
     "test": "./node_modules/mocha/bin/mocha -b -u bdd --exit test/*.test.js"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "files": [
+    "index.js",
+    "lib",
+    "LICENSE",
+    "package-lock.json",
+    "package.json",
+    "README.md"
+  ]
 }
