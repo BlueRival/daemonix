@@ -1,4 +1,4 @@
-# Compiled source #
+# Compiled source and generated files #
 ###################
 *.com
 *.class
@@ -6,6 +6,8 @@
 *.exe
 *.o
 *.so
+coverage
+dist
 
 # Packages #
 ############

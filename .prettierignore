@@ -1,0 +1,8 @@
+node_modules/
+dist/
+compose/
+*.iml
+npm-debug.log
+**/.DS_Store
+.env
+.vscode/
