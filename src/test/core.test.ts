@@ -1,13 +1,309 @@
-import * as Mocks from './mock';
-import { Types } from '../daemonix/index';
+let lastLogTime = 0;
 
-const TESTS: TestBlock[] = [
+const originalLog = console.log;
+
+function log(...args: any[]): void {
+  const now = new Date().getTime();
+  const elapsedTime = lastLogTime == 0 ? 0 : now - lastLogTime;
+  lastLogTime = now;
+  args.unshift(`[${new Date().toISOString()} +${elapsedTime}ms]`);
+  originalLog.apply(console, args);
+}
+
+import * as Mocks from './mocks';
+import { LoggerRecord } from './mocks';
+import Daemonix, { Types } from '../daemonix/index';
+import { wait } from '../utilities';
+import * as assert from 'assert';
+import chai from 'chai';
+
+interface AppCase {
+  enabled?: boolean;
+  name: string;
+  App: { new (): Types.App } | { new (): Mocks.AppAbstract };
+}
+
+const AppCases: AppCase[] = [
   {
-    name: 'default daemonix config with 1 cpu',
+    enabled: true,
+    name: 'Testing with async/await App',
+    App: Mocks.AppASync
+  },
+  {
+    enabled: false,
+    name: 'Testing with callback App',
+    App: Mocks.AppCallback
+  },
+  {
+    enabled: false,
+    name: 'Testing with async/await:callback App',
+    App: Mocks.AppMixedAC
+  },
+  {
+    enabled: false,
+    name: 'Testing with callback:async/await App',
+    App: Mocks.AppMixedCA
+  }
+];
+
+interface DaemonixCase {
+  enabled?: boolean;
+  name: string;
+  config: {
+    shutdownMode?: 'SIGTERM' | 'SIGINT' | 'CODE-ASYNC' | 'CODE-CALLBACK';
+    timeout?: number;
+    daemonix?: {
+      log?: boolean;
+      workers?: Types.WorkersConfig;
+    };
+    os: {
+      cpuCount: number;
+    };
+    app?: Mocks.AppAbstractTestSettings;
+    worker?: {
+      unexpectedExits?: number;
+      unexpectedExitDelay?: number;
+    };
+  };
+  results: {
+    cluster?: {
+      workerProcessForkCount: number;
+      workerProcessExitCounter: number;
+    };
+    daemonix?: {
+      config?: Types.WorkersConfig;
+    };
+    logs?: {
+      primary?: {
+        start?: Mocks.LoggerRecord[];
+        stopped?: Mocks.LoggerRecord[];
+      };
+      worker?: {
+        start?: Mocks.LoggerRecord[];
+        stopped?: Mocks.LoggerRecord[];
+      };
+    };
+  };
+}
+
+const DaemonixCases: DaemonixCase[] = [
+  {
+    enabled: true,
+    name: 'default daemonix config with 1 cpu and SIGTERM exit',
     config: {
-      daemonix: {},
+      shutdownMode: 'SIGTERM',
+      timeout: 60000,
+      daemonix: {
+        log: true
+      },
       os: {
         cpuCount: 1
+      },
+      app: {
+        initDelay: 20,
+        dinitDelay: 15
+      }
+    },
+    results: {
+      cluster: {
+        workerProcessForkCount: 2,
+        workerProcessExitCounter: 2
+      },
+      daemonix: {
+        config: {
+          restartOnException: true,
+          count: 'auto',
+          restartTimeout: 1000,
+          shutdownTimeout: 30000
+        }
+      },
+      logs: {
+        primary: {
+          start: [
+            { level: 'info', message: 'primary started', meta: { pid: 1 } },
+            { level: 'info', message: 'worker 100 started', meta: undefined },
+            { level: 'info', message: 'worker 101 started', meta: undefined }
+          ],
+          stopped: [
+            { level: 'info', message: 'primary started', meta: { pid: 1 } },
+            { level: 'info', message: 'worker 100 started', meta: undefined },
+            { level: 'info', message: 'worker 101 started', meta: undefined },
+            { level: 'info', message: 'primary process received SIGTERM signal', meta: undefined },
+            { level: 'info', message: 'signaled worker 100 with SIGTERM', meta: undefined },
+            { level: 'info', message: 'signaled worker 101 with SIGTERM', meta: undefined },
+            { level: 'info', message: 'worker 100 shutdown', meta: undefined },
+            { level: 'info', message: 'worker 101 shutdown', meta: undefined },
+            { level: 'info', message: 'workers exited, shutting down daemon', meta: undefined }
+          ]
+        }
+      }
+    }
+  },
+  {
+    enabled: true,
+    name: 'default daemonix config with 1 cpu and SIGTERM exit',
+    config: {
+      shutdownMode: 'CODE-ASYNC',
+      timeout: 60000,
+      daemonix: {
+        log: true
+      },
+      os: {
+        cpuCount: 1
+      },
+      app: {
+        initDelay: 20,
+        dinitDelay: 15
+      }
+    },
+    results: {
+      cluster: {
+        workerProcessForkCount: 2,
+        workerProcessExitCounter: 2
+      },
+      daemonix: {
+        config: {
+          restartOnException: true,
+          count: 'auto',
+          restartTimeout: 1000,
+          shutdownTimeout: 30000
+        }
+      },
+      logs: {
+        primary: {
+          start: [
+            { level: 'info', message: 'primary started', meta: { pid: 1 } },
+            { level: 'info', message: 'worker 100 started', meta: undefined },
+            { level: 'info', message: 'worker 101 started', meta: undefined }
+          ],
+          stopped: [
+            { level: 'info', message: 'primary started', meta: { pid: 1 } },
+            { level: 'info', message: 'worker 100 started', meta: undefined },
+            { level: 'info', message: 'worker 101 started', meta: undefined },
+            { level: 'info', message: 'primary process received SIGTERM signal', meta: undefined },
+            { level: 'info', message: 'signaled worker 100 with SIGTERM', meta: undefined },
+            { level: 'info', message: 'signaled worker 101 with SIGTERM', meta: undefined },
+            { level: 'info', message: 'worker 100 shutdown', meta: undefined },
+            { level: 'info', message: 'worker 101 shutdown', meta: undefined },
+            { level: 'info', message: 'workers exited, shutting down daemon', meta: undefined }
+          ]
+        }
+      }
+    }
+  },
+  {
+    enabled: true,
+    name: 'default daemonix config with 1 cpu and SIGTERM exit',
+    config: {
+      shutdownMode: 'CODE-CALLBACK',
+      timeout: 60000,
+      daemonix: {
+        log: true
+      },
+      os: {
+        cpuCount: 1
+      },
+      app: {
+        initDelay: 20,
+        dinitDelay: 15
+      }
+    },
+    results: {
+      cluster: {
+        workerProcessForkCount: 2,
+        workerProcessExitCounter: 2
+      },
+      daemonix: {
+        config: {
+          restartOnException: true,
+          count: 'auto',
+          restartTimeout: 1000,
+          shutdownTimeout: 30000
+        }
+      },
+      logs: {
+        primary: {
+          start: [
+            { level: 'info', message: 'primary started', meta: { pid: 1 } },
+            { level: 'info', message: 'worker 100 started', meta: undefined },
+            { level: 'info', message: 'worker 101 started', meta: undefined }
+          ],
+          stopped: [
+            { level: 'info', message: 'primary started', meta: { pid: 1 } },
+            { level: 'info', message: 'worker 100 started', meta: undefined },
+            { level: 'info', message: 'worker 101 started', meta: undefined },
+            { level: 'info', message: 'primary process received SIGTERM signal', meta: undefined },
+            { level: 'info', message: 'signaled worker 100 with SIGTERM', meta: undefined },
+            { level: 'info', message: 'signaled worker 101 with SIGTERM', meta: undefined },
+            { level: 'info', message: 'worker 100 shutdown', meta: undefined },
+            { level: 'info', message: 'worker 101 shutdown', meta: undefined },
+            { level: 'info', message: 'workers exited, shutting down daemon', meta: undefined }
+          ]
+        }
+      }
+    }
+  },
+  {
+    enabled: true,
+    name: 'default daemonix config with 1 cpu and SIGTERM exit',
+    config: {
+      shutdownMode: 'SIGINT',
+      timeout: 60000,
+      daemonix: {
+        log: true
+      },
+      os: {
+        cpuCount: 1
+      },
+      app: {
+        initDelay: 20,
+        dinitDelay: 15
+      }
+    },
+    results: {
+      cluster: {
+        workerProcessForkCount: 2,
+        workerProcessExitCounter: 2
+      },
+      daemonix: {
+        config: {
+          restartOnException: true,
+          count: 'auto',
+          restartTimeout: 1000,
+          shutdownTimeout: 30000
+        }
+      },
+      logs: {
+        primary: {
+          start: [
+            { level: 'info', message: 'primary started', meta: { pid: 1 } },
+            { level: 'info', message: 'worker 100 started', meta: undefined },
+            { level: 'info', message: 'worker 101 started', meta: undefined }
+          ],
+          stopped: [
+            { level: 'info', message: 'primary started', meta: { pid: 1 } },
+            { level: 'info', message: 'worker 100 started', meta: undefined },
+            { level: 'info', message: 'worker 101 started', meta: undefined },
+            { level: 'info', message: 'primary process received SIGINT signal', meta: undefined },
+            { level: 'info', message: 'signaled worker 100 with SIGTERM', meta: undefined },
+            { level: 'info', message: 'signaled worker 101 with SIGTERM', meta: undefined },
+            { level: 'info', message: 'worker 100 shutdown', meta: undefined },
+            { level: 'info', message: 'worker 101 shutdown', meta: undefined },
+            { level: 'info', message: 'workers exited, shutting down daemon', meta: undefined }
+          ]
+        }
+      }
+    }
+  },
+  {
+    enabled: true,
+    name: 'default daemonix config with 2 cpus',
+    config: {
+      daemonix: {
+        log: true
+      },
+      os: {
+        cpuCount: 2
       },
       app: {
         initDelay: 100,
@@ -18,210 +314,524 @@ const TESTS: TestBlock[] = [
       cluster: {
         workerProcessForkCount: 2,
         workerProcessExitCounter: 2
+      },
+      daemonix: {
+        config: {
+          restartOnException: true,
+          count: 'auto',
+          restartTimeout: 1000,
+          shutdownTimeout: 30000
+        }
+      },
+      logs: {
+        primary: {
+          start: [
+            { level: 'info', message: 'primary started', meta: { pid: 1 } },
+            { level: 'info', message: 'worker 100 started', meta: undefined },
+            { level: 'info', message: 'worker 101 started', meta: undefined }
+          ],
+          stopped: [
+            { level: 'info', message: 'primary started', meta: { pid: 1 } },
+            { level: 'info', message: 'worker 100 started', meta: undefined },
+            { level: 'info', message: 'worker 101 started', meta: undefined },
+            { level: 'info', message: 'primary process received SIGINT signal', meta: undefined },
+            { level: 'info', message: 'signaled worker 100 with SIGTERM', meta: undefined },
+            { level: 'info', message: 'signaled worker 101 with SIGTERM', meta: undefined },
+            { level: 'info', message: 'worker 100 shutdown', meta: undefined },
+            { level: 'info', message: 'worker 101 shutdown', meta: undefined },
+            { level: 'info', message: 'workers exited, shutting down daemon', meta: undefined }
+          ]
+        }
+      }
+    }
+  },
+  {
+    enabled: true,
+    name: 'default daemonix config with 6 cpus',
+    config: {
+      daemonix: {},
+      os: {
+        cpuCount: 6
+      },
+      app: {
+        initDelay: 100,
+        dinitDelay: 10
+      }
+    },
+    results: {
+      cluster: {
+        workerProcessForkCount: 6,
+        workerProcessExitCounter: 6
+      },
+      daemonix: {
+        config: {
+          restartOnException: true,
+          count: 'auto',
+          restartTimeout: 1000,
+          shutdownTimeout: 30000
+        }
+      }
+    }
+  },
+  {
+    enabled: true,
+    name: '1 worker with 1 cpu',
+    config: {
+      daemonix: {
+        workers: {
+          count: 1
+        }
+      },
+      os: {
+        cpuCount: 4
+      },
+      app: {
+        initDelay: 100,
+        dinitDelay: 10
+      }
+    },
+    results: {
+      cluster: {
+        workerProcessForkCount: 1,
+        workerProcessExitCounter: 1
+      },
+      daemonix: {
+        config: {
+          restartOnException: true,
+          count: 1,
+          restartTimeout: 1000,
+          shutdownTimeout: 30000
+        }
+      }
+    }
+  },
+  {
+    enabled: true,
+    name: '1 worker with 2 cpus',
+    config: {
+      daemonix: {
+        workers: {
+          count: 1
+        }
+      },
+      os: {
+        cpuCount: 2
+      },
+      app: {
+        initDelay: 100,
+        dinitDelay: 10
+      }
+    },
+    results: {
+      cluster: {
+        workerProcessForkCount: 1,
+        workerProcessExitCounter: 1
+      },
+      daemonix: {
+        config: {
+          restartOnException: true,
+          count: 1,
+          restartTimeout: 1000,
+          shutdownTimeout: 30000
+        }
+      }
+    }
+  },
+  {
+    enabled: true,
+    name: '1 worker with 6 cpus',
+    config: {
+      daemonix: {
+        workers: {
+          count: 1
+        }
+      },
+      os: {
+        cpuCount: 6
+      },
+      app: {
+        initDelay: 100,
+        dinitDelay: 10
+      }
+    },
+    results: {
+      cluster: {
+        workerProcessForkCount: 1,
+        workerProcessExitCounter: 1
+      },
+      daemonix: {
+        config: {
+          restartOnException: true,
+          count: 1,
+          restartTimeout: 1000,
+          shutdownTimeout: 30000
+        }
+      }
+    }
+  },
+  {
+    enabled: true,
+    name: '4 workers with 1 cpu',
+    config: {
+      daemonix: {
+        workers: {
+          count: 4
+        }
+      },
+      os: {
+        cpuCount: 1
+      },
+      app: {
+        initDelay: 100,
+        dinitDelay: 10
+      }
+    },
+    results: {
+      cluster: {
+        workerProcessForkCount: 4,
+        workerProcessExitCounter: 4
+      }
+    }
+  },
+  {
+    enabled: true,
+    name: '4 workers with 2 cpus',
+    config: {
+      daemonix: {
+        workers: {
+          count: 4
+        }
+      },
+      os: {
+        cpuCount: 2
+      },
+      app: {
+        initDelay: 100,
+        dinitDelay: 10
+      }
+    },
+    results: {
+      cluster: {
+        workerProcessForkCount: 4,
+        workerProcessExitCounter: 4
+      }
+    }
+  },
+  {
+    enabled: true,
+    name: '4 workers with 6 cpus',
+    config: {
+      daemonix: {
+        workers: {
+          count: 4
+        }
+      },
+      os: {
+        cpuCount: 6
+      },
+      app: {
+        initDelay: 100,
+        dinitDelay: 10
+      }
+    },
+    results: {
+      cluster: {
+        workerProcessForkCount: 4,
+        workerProcessExitCounter: 4
       }
     }
   }
 ];
 
-interface TestBlock {
-  name: string;
-  config: {
-    daemonix: Types.WorkersConfig;
-    os: {
-      cpuCount: number;
-    };
-    app: Mocks.AppAbstractTestSettings;
-  };
-  results: {
-    cluster: {
-      workerProcessForkCount: number;
-      workerProcessExitCounter: number;
-    };
-  };
+interface MocksBlock {
+  daemonix: Daemonix;
+  app: Mocks.AppAbstract;
+  os: Mocks.OS;
+  cluster: Mocks.Cluster;
+  process: Mocks.Process;
+  setTimeout: Mocks.Timeout;
+  logger: Mocks.Logger;
 }
 
-interface TestCase {
-  name: string;
-  app: Types.App;
-}
+function evalLogResults(actual: Mocks.LoggerRecord[], expected: Mocks.LoggerRecord[], messagePrefix: string) {
+  messagePrefix = messagePrefix.trim() + ': ';
+  console.log('actual logs', actual);
+  // covers all the entries in actual that are matches by an entry in expected
+  expected.forEach((expectedEntry, i) => {
+    let actualEntry: LoggerRecord | undefined = undefined;
+    if (i < actual.length) {
+      actualEntry = actual[i];
+    }
 
-function buildCaseSet(caseItem: TestCase) {
-  describe(caseItem.name, () => {
-    it('test 1', async () => {});
-    it('test 2', async () => {});
+    assert.deepStrictEqual(actualEntry, expectedEntry, messagePrefix + `log entry ${i} must match`);
   });
+
+  // if actual has more entries than expected, this will handle those errors
+  if (actual.length > expected.length) {
+    chai.assert.deepStrictEqual(
+      actual.splice(expected.length),
+      [],
+      messagePrefix + `log entries ${expected.length} through ${actual.length - 1} shouldn't exist`
+    );
+  }
 }
 
-function buildBlock(test: TestBlock) {
-  describe(test.name, () => {
-    const cases = [
-      {
-        name: 'test async/await App',
-        app: new Mocks.AppASync(test.config.app)
-      },
-      {
-        name: 'test callback App',
-        app: new Mocks.AppCallback(test.config.app)
-      },
-      {
-        name: 'test async/await:callback App',
-        app: new Mocks.AppMixedAC(test.config.app)
-      },
-      {
-        name: 'test callback:async/await App',
-        app: new Mocks.AppMixedCA(test.config.app)
+function evalResultsPrimaryStarted(daemonixCase: DaemonixCase, mocks: MocksBlock): void {
+  if (daemonixCase.results.logs?.primary?.start) {
+    evalLogResults(mocks.logger.get(), daemonixCase.results.logs.primary.start, 'running daemonix primary');
+  }
+
+  if (daemonixCase.results.cluster) {
+    assert.strictEqual(
+      mocks.cluster.workerProcessForkCount,
+      daemonixCase.results.cluster.workerProcessForkCount,
+      'should have started correct number of workers'
+    );
+  }
+  assert.strictEqual(mocks.cluster.workerProcessExitCounter, 0, 'should have stopped no workers');
+
+  assert.strictEqual(mocks.process.exitCount, 0, 'there should be no exit count for running primary');
+  assert.strictEqual(mocks.process.lastExitCode, -1, 'there should be no exit code for running primary');
+}
+
+function evalResultsWorkerStarted(daemonixCase: DaemonixCase, mocks: MocksBlock): void {
+  console.log('evalResultsWorkerStarted', mocks.logger.get());
+}
+
+function evalResultsPrimaryStopped(daemonixCase: DaemonixCase, mocks: MocksBlock): void {
+  if (daemonixCase.results.logs?.primary?.stopped) {
+    evalLogResults(mocks.logger.get(), daemonixCase.results.logs.primary.stopped, 'stopped daemonix primary');
+  }
+
+  if (daemonixCase.results.cluster) {
+    assert.strictEqual(
+      mocks.cluster.workerProcessForkCount,
+      daemonixCase.results.cluster.workerProcessForkCount,
+      'should have stopped correct number of workers'
+    );
+
+    assert.strictEqual(
+      mocks.cluster.workerProcessExitCounter,
+      daemonixCase.results.cluster.workerProcessExitCounter,
+      'should have stopped all workers'
+    );
+
+    assert.strictEqual(mocks.process.exitCount, 1, 'the primary process must have exited');
+    assert.strictEqual(mocks.process.lastExitCode, 0, 'there should be a correct exit code for stopped primary');
+  }
+}
+
+function evalResultsWorkerStopped(daemonixCase: DaemonixCase, mocks: MocksBlock): void {
+  console.log('evalResultsWorkerStopped', mocks.logger.get());
+}
+
+function getMocks(appCase: AppCase, daemonixCase: DaemonixCase, isPrimary: boolean): MocksBlock {
+  const app = new appCase.App();
+
+  if (daemonixCase.config.app) {
+    (<Mocks.AppAbstract>app).overrideSettings(daemonixCase.config.app);
+  }
+
+  const logger = new Mocks.Logger();
+
+  let daemonix: Daemonix;
+  if (daemonixCase.config.daemonix) {
+    const config: Types.Config = {};
+
+    if (daemonixCase.config.daemonix.log) {
+      config.log = logger.getLogger();
+    }
+    config.workers = daemonixCase.config.daemonix.workers;
+    daemonix = new Daemonix(<Types.App>app, config);
+  } else {
+    daemonix = new Daemonix(<Types.App>app);
+  }
+
+  const timeout = new Mocks.Timeout();
+
+  // inject mocked dependencies
+  daemonix['_os'] = new Mocks.OS(daemonixCase.config.os.cpuCount);
+  daemonix['_cluster'] = new Mocks.Cluster(isPrimary);
+  daemonix['_process'] = new Mocks.Process(isPrimary ? 1 : 2);
+  daemonix['_setTimeout'] = timeout.getTimeout();
+
+  return {
+    daemonix: daemonix,
+    app: <Mocks.AppAbstract>app,
+    os: <Mocks.OS>daemonix['_os'],
+    cluster: <Mocks.Cluster>daemonix['_cluster'],
+    process: <Mocks.Process>daemonix['_process'],
+    setTimeout: <Mocks.Timeout>timeout,
+    logger: <Mocks.Logger>logger
+  };
+}
+
+function buildTest(
+  appCase: AppCase,
+  daemonixCase: DaemonixCase,
+  isPrimary: boolean,
+  runMode: string,
+  shutdownMode: 'SIGTERM' | 'SIGINT' | 'CODE-ASYNC' | 'CODE-CALLBACK'
+) {
+  const testName = `${daemonixCase.name}: ${
+    isPrimary ? 'Primary' : 'Worker'
+  } Process: Run mode ${runMode}: Shutdown mode ${shutdownMode}`;
+
+  if (!daemonixCase.enabled) {
+    it.skip(testName, () => {
+      //NO-OP
+    });
+    return;
+  }
+
+  it(
+    testName,
+    async () => {
+      log('DEBUG 5');
+      const mocks = getMocks(appCase, daemonixCase, isPrimary);
+
+      log('DEBUG 6');
+
+      // start daemonix
+      let isPrimaryActual: Types.ProcessTypeValues | undefined;
+      switch (runMode) {
+        case 'async':
+          log('DEBUG 7');
+          isPrimaryActual = <Types.ProcessTypeValues>await mocks.daemonix.run();
+          break;
+        case 'callback':
+          log('DEBUG 8');
+          isPrimaryActual = <Types.ProcessTypeValues | undefined>(
+            await new Promise<Types.ProcessTypeValues | undefined>((resolve, reject) => {
+              mocks.daemonix.run((err, type) => {
+                if (err) {
+                  return reject(err);
+                }
+                resolve(type);
+              });
+            })
+          );
+          break;
       }
-    ];
+      log('DEBUG 9');
 
-    cases.forEach(buildCaseSet);
-  });
+      // test that the return code from run() is the correct one.
+      if (isPrimary) {
+        chai.assert.strictEqual(
+          isPrimaryActual,
+          mocks.daemonix.CONSTANTS.PROCESS_TYPES.PRIMARY,
+          'run type must match for primary'
+        );
+      } else {
+        chai.assert.strictEqual(
+          isPrimaryActual,
+          mocks.daemonix.CONSTANTS.PROCESS_TYPES.WORKER,
+          'run type must match for worker'
+        );
+      }
+
+      log('DEBUG 10');
+
+      // let events settle
+      await wait(10);
+
+      log('DEBUG 11');
+      if (isPrimary) {
+        log('DEBUG 12');
+        evalResultsPrimaryStarted(daemonixCase, mocks);
+      } else {
+        log('DEBUG 13');
+        evalResultsWorkerStarted(daemonixCase, mocks);
+      }
+      log('DEBUG 14');
+
+      // stop daemonix
+      switch (shutdownMode) {
+        case 'SIGTERM':
+          log('DEBUG 15');
+          mocks.daemonix['_process'].emit('SIGTERM');
+          break;
+        case 'SIGINT':
+          log('DEBUG 16');
+          mocks.daemonix['_process'].emit('SIGINT');
+          break;
+        case 'CODE-ASYNC':
+          log('DEBUG 17');
+          await mocks.daemonix.stop();
+          break;
+        case 'CODE-CALLBACK':
+          log('DEBUG 18');
+          await new Promise<void>((resolve, reject) =>
+            mocks.daemonix.stop(err => {
+              if (err) {
+                return reject(err);
+              }
+              resolve();
+            })
+          );
+          break;
+      }
+      log('DEBUG 19');
+
+      // let events settle
+      await wait(10);
+      log('DEBUG 20');
+
+      switch (runMode) {
+        case 'async':
+          log('DEBUG 21');
+          // all events should be settles by the time this returns
+          await mocks.daemonix.waitForShutdown();
+          break;
+        case 'callback':
+          log('DEBUG 22');
+          await new Promise<void>((resolve, reject) => {
+            mocks.daemonix.waitForShutdown(err => {
+              if (err) {
+                return reject(err);
+              }
+              resolve();
+            });
+          });
+          break;
+      }
+
+      log('DEBUG 23');
+      if (isPrimary) {
+        log('DEBUG 24');
+        evalResultsPrimaryStopped(daemonixCase, mocks);
+      } else {
+        log('DEBUG 25');
+        evalResultsWorkerStopped(daemonixCase, mocks);
+      }
+      log('DEBUG 26');
+    },
+    daemonixCase.config.timeout ? daemonixCase.config.timeout : 5000
+  );
 }
 
-describe('Daemonix', () => {
-  TESTS.forEach(buildBlock);
+function buildTestPrimaryOrWorker(appCase: AppCase, daemonixCase: DaemonixCase, isPrimary: boolean): void {
+  ['async', 'callback'].forEach(runMode =>
+    buildTest(appCase, daemonixCase, isPrimary, runMode, daemonixCase.config.shutdownMode || 'SIGINT')
+  );
+}
+
+describe.skip('Test Primary Logic', () => {
+  DaemonixCases.forEach(daemonixCase => buildTestPrimaryOrWorker(AppCases[0], daemonixCase, true));
 });
 
-// describe('Daemonix', function () {
-//   describe('master', function () {
-//     it('should work with a default config', function () {
-//       // eslint-disable-next-line no-new
-//       new Daemonix(container);
-//
-//       globalProcess.emit('SIGINT');
-//
-//       // eslint-disable-next-line no-new
-//       new Daemonix(container);
-//
-//       globalProcess.emit('SIGTERM');
-//
-//       assert.strictEqual(globalCluster.forkCount, 4);
-//       assert.strictEqual(globalCluster.exitCount, 4);
-//       assert.strictEqual(killCount, 4);
-//     });
-//
-//     it('should restart the worker with a default config', function (done) {
-//       // eslint-disable-next-line no-new
-//       new Daemonix(container);
-//
-//       globalCluster.killWorker();
-//
-//       realSetTimeout(function () {
-//         try {
-//           assert.strictEqual(lastSetTimeout, 1000);
-//           lastSetTimeout = null;
-//           assert.strictEqual(globalCluster.forkCount, 3);
-//           assert.strictEqual(globalCluster.exitCount, 1);
-//
-//           done();
-//         } catch (e) {
-//           done(e);
-//         }
-//       }, 500);
-//     });
-//
-//     it('should restart the worker with a custom config', function (done) {
-//       container.app = App;
-//       container.workers = {
-//         count: 3,
-//         restartTimeout: 3000
-//       };
-//
-//       // eslint-disable-next-line no-new
-//       new Daemonix(container);
-//
-//       globalCluster.killWorker();
-//       globalCluster.killWorker();
-//
-//       realSetTimeout(function () {
-//         try {
-//           assert.strictEqual(lastSetTimeout, 3000);
-//           lastSetTimeout = null;
-//           assert.strictEqual(globalCluster.forkCount, 5);
-//           assert.strictEqual(globalCluster.exitCount, 2);
-//
-//           done();
-//         } catch (e) {
-//           done(e);
-//         }
-//       }, 100);
-//     });
-//
-//     it('should start the correct number of workers for specified count', function () {
-//       container.app = App;
-//       container.workers = {
-//         count: 1
-//       };
-//
-//       // eslint-disable-next-line no-new
-//       new Daemonix(container);
-//
-//       assert.strictEqual(globalCluster.forkCount, 1);
-//
-//       container.app = App;
-//       container.workers = {
-//         count: 10
-//       };
-//
-//       // eslint-disable-next-line no-new
-//       new Daemonix(container);
-//
-//       assert.strictEqual(globalCluster.forkCount, 11);
-//     });
-//
-//     it('should start the correct number of workers for auto count', function () {
-//       container.app = App;
-//       container.workers = {
-//         count: 'auto'
-//       };
-//
-//       // eslint-disable-next-line no-new
-//       new Daemonix(container);
-//
-//       assert.strictEqual(globalCluster.forkCount, globalOs?.cpus().length);
-//     });
-//   });
-//
-//   describe('worker', function () {
-//     beforeEach(function () {
-//       globalCluster.isMaster = false;
-//     });
-//
-//     it('should instantiate, init and dinit App, once each', function (done) {
-//       // eslint-disable-next-line no-new
-//       new Daemonix(container);
-//
-//       globalProcess.emit('SIGTERM');
-//       globalProcess.emit('SIGTERM');
-//       globalProcess.emit('SIGINT');
-//       globalProcess.emit('SIGTERM');
-//       globalProcess.emit('SIGINT');
-//       globalProcess.emit('SIGTERM');
-//
-//       realSetTimeout(function () {
-//         try {
-//           assert.strictEqual(AppEnv, 'testing');
-//           assert.strictEqual(AppConstructorCount, 1);
-//           assert.strictEqual(AppInitCount, 1);
-//           assert.strictEqual(AppDinitCount, 1);
-//           assert.strictEqual(globalProcess.exitCount, 1);
-//
-//           done();
-//         } catch (e) {
-//           done(e);
-//         }
-//       }, 100);
-//     });
-//
-//     it('should instantiate, init and that is all', function () {
-//       // eslint-disable-next-line no-new
-//       new Daemonix(container);
-//
-//       globalProcess.emit('SIGINT');
-//
-//       assert.strictEqual(AppEnv, 'testing');
-//       assert.strictEqual(AppConstructorCount, 1);
-//       assert.strictEqual(AppInitCount, 1);
-//       assert.strictEqual(AppDinitCount, 0);
-//     });
-//   });
-// });
+function buildAppWorkerCase(appCase: AppCase): void {
+  if (appCase.enabled) {
+    describe(appCase.name, () =>
+      DaemonixCases.forEach(daemonixCase => buildTestPrimaryOrWorker(appCase, daemonixCase, false))
+    );
+  } else {
+    describe.skip(appCase.name, () =>
+      DaemonixCases.forEach(daemonixCase => buildTestPrimaryOrWorker(appCase, daemonixCase, false))
+    );
+  }
+}
+
+describe('Test Worker Logic', () => {
+  AppCases.forEach(buildAppWorkerCase);
+});

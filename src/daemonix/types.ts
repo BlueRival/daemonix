@@ -1,4 +1,4 @@
-export type LogCallback = (level: string, message: string, stack?: string) => void;
+export type LogCallback = (level: string, message: string, meta?: string | object | null | [] | boolean) => void;
 
 export type AppInitMethodAsync = () => Promise<void>;
 export type AppInitMethodCallback = (cb: (err: Error | null) => void) => void;
@@ -81,7 +81,7 @@ export interface WorkersConfig {
 
 export interface Config {
   log?: LogCallback;
-  workers: WorkersConfig;
+  workers?: WorkersConfig;
 }
 
 export type ProcessTypeValues = 0 | 1;

@@ -9,15 +9,18 @@
   },
   "scripts": {
     "lint": "eslint --ext .ts --config .eslintrc.js --ignore-path .gitignore src",
-    "test": "jest --verbose --coverage"
+    "test": "jest --verbose --maxConcurrency 1 --runInBand --bail --detectOpenHandles --coverage --coverageReporters=text",
+    "test:coverage": "jest --verbose --maxConcurrency 1 --runInBand --bail --detectOpenHandles --coverage"
   },
   "devDependencies": {
     "@types/async": "^3.2.21",
+    "@types/chai": "^4.3.9",
     "@types/jest": "^29.5.5",
     "@types/node": "^20.8.4",
     "@typescript-eslint/eslint-plugin": "^6.7.5",
     "@typescript-eslint/parser": "^6.7.5",
     "async": "^3.2.4",
+    "chai": "^4.3.10",
     "eslint": "^8.51.0",
     "eslint-config-prettier": "^9.0.0",
     "eslint-plugin-prettier": "^5.0.1",

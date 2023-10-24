@@ -2,7 +2,7 @@ import cluster from 'cluster';
 import os from 'os';
 import { hasOwn, isAsync, noop } from '../utilities';
 import * as Types from './types';
-import { SetTimeout } from './types'; // re-export constants
+import { SetTimeout, WorkersConfig } from './types'; // re-export constants
 import * as CONSTANTS from './constants';
 
 // re-export constants
@@ -13,7 +13,7 @@ const DefaultConfig: Types.Config = {
   log: noop,
   workers: {
     restartOnException: true,
-    count: 2,
+    count: 'auto',
     restartTimeout: 1000,
     shutdownTimeout: 30000
   }
@@ -23,15 +23,28 @@ export default class Daemonix {
   public readonly CONSTANTS = CONSTANTS; // expose constants
 
   private readonly _app: Types.App; // An instance of the app to run in the cluster
-  private _log: Types.LogCallback = <Types.LogCallback>DefaultConfig.log; // by default logging goes nowhere
+  private readonly _log: Types.LogCallback = <Types.LogCallback>DefaultConfig.log; // by default logging goes nowhere
   private _os: Types.GlobalOS = os; // we reference the global OS module, so we can mock it in tests
   private _cluster: Types.GlobalCluster = cluster; // we reference the global cluster module, so we can mock it in tests
   private _process: Types.GlobalProcess = process; // we reference the global process module, so we can mock it in tests
   private _setTimeout: SetTimeout = setTimeout; // we reference the global setTimeout, so we can mock it in tests
-  private _workersConfig: Types.WorkersConfig = DefaultConfig.workers; // worker configurations
-  private _shuttingDown: boolean = false; // tracking state
+  private _workersConfig: Types.WorkersConfig = <WorkersConfig>DefaultConfig.workers; // worker configurations
+  private _shutdownPromise: Promise<void> | null = null; // tracking state
+  private _shutdownPromiseResolve: (() => void) | null = null; // tracking state
 
-  constructor(app: Types.App, config: Types.Config) {
+  /**
+   * life cycle is stopped, running, shutting_down, stopped, process exit.
+   *
+   * Once the shutting_down state has been achieved, the status can never return to running. And,
+   * Daemonix will exit or kill the process one way or another. In fact, after status shutting_down,
+   * the stopped status is set immediately before process.exit(#) is called, providing a possibly infinitely
+   * small opportunity to do anything before the process is destroyed by the OS.
+   *
+   * @private
+   */
+  private _status: 'stopped' | 'running' | 'shutting_down' = 'stopped';
+
+  constructor(app: Types.App, config?: Types.Config) {
     this._app = app;
 
     // a little error checking
@@ -39,10 +52,18 @@ export default class Daemonix {
       throw new Error('Daemonix requires an App');
     }
 
-    // pull in override configs
-    for (const key in DefaultConfig.workers) {
-      if (hasOwn(config.workers, key)) {
-        this._workersConfig[key] = config.workers[key];
+    if (config) {
+      if (config.log) {
+        this._log = config.log;
+      }
+
+      if (config.workers) {
+        // pull in override configs
+        for (const key in DefaultConfig.workers) {
+          if (hasOwn(config.workers, key)) {
+            this._workersConfig[key] = config.workers[key];
+          }
+        }
       }
     }
   }
@@ -73,6 +94,53 @@ export default class Daemonix {
     this._process.exit(0);
   }
 
+  public waitForShutdown(done?: (err: Error | null) => void): Promise<void> | void {
+    const waitForShutdownPromise = this._waitForShutdown();
+
+    if (done) {
+      waitForShutdownPromise.then(() => done(null)).catch(done);
+    } else {
+      return waitForShutdownPromise;
+    }
+  }
+
+  public _waitForShutdown(): Promise<void> {
+    // someone else already asked for the promise
+    if (this._shutdownPromise) {
+      return this._shutdownPromise;
+    }
+
+    // if daemonix is not running, resolve immediately
+    if ('stopped' == this._status) {
+      return new Promise<void>(resolve => resolve());
+    }
+
+    // daemonix is running, create a cached promise
+    this._shutdownPromise = new Promise<void>(resolve => {
+      // daemonix is still running
+      this._shutdownPromiseResolve = () => {
+        // once we are ready to resolve, we need to clear out the promise
+        this._shutdownPromiseResolve = null;
+        this._shutdownPromise = null;
+
+        resolve();
+      };
+    });
+
+    return this._shutdownPromise;
+  }
+
+  private _isShuttingDown(): boolean {
+    return this._status === 'shutting_down';
+  }
+
+  private _callShutdownResolve() {
+    this._status = 'stopped';
+    if (this._shutdownPromiseResolve) {
+      this._shutdownPromiseResolve();
+    }
+  }
+
   /**
    * Starts the Daemonix management process.
    *
@@ -101,9 +169,11 @@ export default class Daemonix {
   public run(
     done?: (err: Error | null, type?: Types.ProcessTypeValues) => void
   ): Promise<Types.ProcessTypeValues> | void {
+    this._log('info', 'primary started', { pid: this._process.pid });
+
     const runPromise = this._run();
 
-    if (done && isAsync(done)) {
+    if (done) {
       runPromise.then(type => done(null, type)).catch(done);
     } else {
       return runPromise;
@@ -111,6 +181,12 @@ export default class Daemonix {
   }
 
   private async _run(): Promise<Types.ProcessTypeValues> {
+    if (this._isShuttingDown()) {
+      throw new Error('daemonix can not be restarted after shutdown without creating a new process');
+    }
+
+    this._status = 'running';
+
     this._restartOnExceptionWarning();
 
     // first thing, handle uncaught exceptions
@@ -146,10 +222,6 @@ export default class Daemonix {
 
     // catches kill [pid] a.k.a. kill 15 [pid]
     this._process.on('SIGTERM', terminationHandlerScope('SIGTERM'));
-
-    // determine if master is shutting down, used to determine when to spawn a
-    // worker when another worker has died.
-    this._shuttingDown = false;
 
     // determine what we are and get started
     if (this._cluster.isPrimary || this._cluster.isMaster) {
@@ -195,7 +267,7 @@ export default class Daemonix {
   public stop(done?: (err: Error | null) => void): Promise<void> | void {
     const runPromise = this._stop();
 
-    if (done && isAsync(done)) {
+    if (done) {
       runPromise.then(() => done(null)).catch(done);
     } else {
       return runPromise;
@@ -220,7 +292,10 @@ export default class Daemonix {
   }
 
   private _signalWorkers(signal: 'SIGKILL' | 'SIGTERM') {
-    this._applyWorkersAction(worker => worker.kill(signal));
+    this._applyWorkersAction(worker => {
+      this._log('info', `signaled worker ${worker.process.pid} with ${signal}`);
+      worker.kill(signal);
+    });
   }
 
   /**
@@ -235,7 +310,7 @@ export default class Daemonix {
 
     switch (this._workersConfig.count) {
       case 'auto':
-        targetWorkerCount = this._os.cpus().length;
+        targetWorkerCount = Math.max(this._os.cpus().length, 2);
         break;
 
       default:
@@ -257,9 +332,10 @@ export default class Daemonix {
       return count;
     };
 
+    let forceDownTimeout: NodeJS.Timeout | null = null;
     // override termination handler for primary process
     this._terminationHandler = async (type: string) => {
-      this._log('info', `Primary process received ${type} signal`);
+      this._log('info', `primary process received ${type} signal`);
 
       const force = () => {
         this._signalWorkers('SIGKILL'); // force workers down
@@ -267,16 +343,16 @@ export default class Daemonix {
       };
 
       // we are already shutting down but another signal came in, force down
-      if (this._shuttingDown) {
+      if (this._isShuttingDown()) {
         force();
         return;
       }
-      this._shuttingDown = true;
+      this._status = 'shutting_down';
 
       this._signalWorkers('SIGTERM');
 
       // we have shutdownTimeout milliseconds before force!
-      this._setTimeout(force, <number>this._workersConfig.shutdownTimeout);
+      forceDownTimeout = this._setTimeout(force, <number>this._workersConfig.shutdownTimeout);
     };
 
     this._cluster.on('fork', worker => {
@@ -291,12 +367,18 @@ export default class Daemonix {
     this._cluster.on('exit', worker => {
       // see if this is a planned exit of a worker process, or if the worker exited by accident, such as an
       // uncaught exception
-      if (this._shuttingDown) {
+      if (this._isShuttingDown()) {
         this._log('info', 'worker ' + worker.process.pid + ' shutdown');
 
         // we may do a keep alive thing in the future, but for now this.is ok
         if (workerCount() < 1) {
           this._log('info', 'workers exited, shutting down daemon');
+
+          if (forceDownTimeout) {
+            clearTimeout(forceDownTimeout);
+            forceDownTimeout = null;
+          }
+          this._callShutdownResolve();
           this._process.exit(0);
         }
       } else {
@@ -337,10 +419,10 @@ export default class Daemonix {
       }
 
       // only handle termination once
-      if (this._shuttingDown) {
+      if (this._isShuttingDown()) {
         return;
       }
-      this._shuttingDown = true;
+      this._status = 'shutting_down';
 
       let doneCalled = false;
       let doneTimeout: NodeJS.Timeout | null = null;
@@ -352,6 +434,7 @@ export default class Daemonix {
 
         if (!doneCalled) {
           doneCalled = true;
+          this._callShutdownResolve();
           this._process.exit(0);
         }
       };
