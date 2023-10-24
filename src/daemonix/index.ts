@@ -169,7 +169,7 @@ export default class Daemonix {
   public run(
     done?: (err: Error | null, type?: Types.ProcessTypeValues) => void
   ): Promise<Types.ProcessTypeValues> | void {
-    this._log('info', 'primary started', { pid: this._process.pid });
+    this._log('info', `${this.isPrimary ? 'primary' : 'worker'} started`, { pid: this._process.pid });
 
     const runPromise = this._run();
 
@@ -224,7 +224,7 @@ export default class Daemonix {
     this._process.on('SIGTERM', terminationHandlerScope('SIGTERM'));
 
     // determine what we are and get started
-    if (this._cluster.isPrimary || this._cluster.isMaster) {
+    if (this.isPrimary) {
       // fall back to deprecated value if primary is not found
       await this._startPrimary();
       return this.CONSTANTS.PROCESS_TYPES.PRIMARY;
@@ -289,6 +289,10 @@ export default class Daemonix {
         }
       }
     }
+  }
+
+  get isPrimary(): boolean {
+    return this._cluster.isPrimary || this._cluster.isMaster;
   }
 
   private _signalWorkers(signal: 'SIGKILL' | 'SIGTERM') {
@@ -409,14 +413,15 @@ export default class Daemonix {
 
     // override termination handler for worker process
     this._terminationHandler = async type => {
-      this._log('info', `Worker process received ${type} signal`);
-
       // some operating systems signal parent and child processes with Ctrl+c
       // on the keyboard. we want to ignore that in the child and wait for the
       // master process to pass SIGTERM
       if (type === 'SIGINT') {
+        this._log('info', `worker process ignored ${type} signal`);
         return;
       }
+
+      this._log('info', `worker process handling ${type} signal`);
 
       // only handle termination once
       if (this._isShuttingDown()) {
@@ -443,13 +448,14 @@ export default class Daemonix {
       doneTimeout = this._setTimeout(
         () => {
           doneTimeout = null;
-          this._log('warning', 'app.dinit() timed out');
+          this._log('warning', 'app.dinit() timed out, forcing shutdown');
           done();
         },
         <number>this._workersConfig.shutdownTimeout
       );
 
       try {
+        this._log('info', 'starting app.dinit()');
         // handle both async and callback init methods
         if (isAsync(app.dinit)) {
           await (app.dinit as Types.AppDinitMethodAsync)();
@@ -463,6 +469,7 @@ export default class Daemonix {
             });
           });
         }
+        this._log('info', 'finished app.dinit()');
 
         done();
       } catch (err) {
@@ -478,6 +485,7 @@ export default class Daemonix {
     };
 
     try {
+      this._log('info', 'starting app.init()');
       // handle both async and callback init methods
       if (isAsync(app.init)) {
         await (app.init as Types.AppInitMethodAsync)();
@@ -491,6 +499,7 @@ export default class Daemonix {
           });
         });
       }
+      this._log('info', 'finished app.init()');
     } catch (err) {
       if (err instanceof Error) {
         this._log('error', 'app init err: ' + err.message, err.stack);

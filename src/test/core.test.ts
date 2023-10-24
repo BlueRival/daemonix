@@ -1,14 +1,14 @@
-let lastLogTime = 0;
-
-const originalLog = console.log;
-
-function log(...args: any[]): void {
-  const now = new Date().getTime();
-  const elapsedTime = lastLogTime == 0 ? 0 : now - lastLogTime;
-  lastLogTime = now;
-  args.unshift(`[${new Date().toISOString()} +${elapsedTime}ms]`);
-  originalLog.apply(console, args);
-}
+// let lastLogTime = 0;
+//
+// const originalLog = console.log;
+//
+// function log(...args: any[]): void {
+//   const now = new Date().getTime();
+//   const elapsedTime = lastLogTime == 0 ? 0 : now - lastLogTime;
+//   lastLogTime = now;
+//   args.unshift(`[${new Date().toISOString()} +${elapsedTime}ms]`);
+//   originalLog.apply(console, args);
+// }
 
 import * as Mocks from './mocks';
 import { LoggerRecord } from './mocks';
@@ -30,17 +30,17 @@ const AppCases: AppCase[] = [
     App: Mocks.AppASync
   },
   {
-    enabled: false,
+    enabled: true,
     name: 'Testing with callback App',
     App: Mocks.AppCallback
   },
   {
-    enabled: false,
+    enabled: true,
     name: 'Testing with async/await:callback App',
     App: Mocks.AppMixedAC
   },
   {
-    enabled: false,
+    enabled: true,
     name: 'Testing with callback:async/await App',
     App: Mocks.AppMixedCA
   }
@@ -134,6 +134,21 @@ const DaemonixCases: DaemonixCase[] = [
             { level: 'info', message: 'worker 100 shutdown', meta: undefined },
             { level: 'info', message: 'worker 101 shutdown', meta: undefined },
             { level: 'info', message: 'workers exited, shutting down daemon', meta: undefined }
+          ]
+        },
+        worker: {
+          start: [
+            { level: 'info', message: 'worker started', meta: { pid: 100 } },
+            { level: 'info', message: 'starting app.init()', meta: undefined },
+            { level: 'info', message: 'finished app.init()', meta: undefined }
+          ],
+          stopped: [
+            { level: 'info', message: 'worker started', meta: { pid: 100 } },
+            { level: 'info', message: 'starting app.init()', meta: undefined },
+            { level: 'info', message: 'finished app.init()', meta: undefined },
+            { level: 'info', message: 'worker process handling SIGTERM signal', meta: undefined },
+            { level: 'info', message: 'starting app.dinit()', meta: undefined },
+            { level: 'info', message: 'finished app.dinit()', meta: undefined }
           ]
         }
       }
@@ -290,6 +305,22 @@ const DaemonixCases: DaemonixCase[] = [
             { level: 'info', message: 'worker 100 shutdown', meta: undefined },
             { level: 'info', message: 'worker 101 shutdown', meta: undefined },
             { level: 'info', message: 'workers exited, shutting down daemon', meta: undefined }
+          ]
+        },
+        worker: {
+          start: [
+            { level: 'info', message: 'worker started', meta: { pid: 100 } },
+            { level: 'info', message: 'starting app.init()', meta: undefined },
+            { level: 'info', message: 'finished app.init()', meta: undefined }
+          ],
+          stopped: [
+            { level: 'info', message: 'worker started', meta: { pid: 100 } },
+            { level: 'info', message: 'starting app.init()', meta: undefined },
+            { level: 'info', message: 'finished app.init()', meta: undefined },
+            { level: 'info', message: 'worker process ignored SIGINT signal', meta: undefined },
+            { level: 'info', message: 'worker process handling SIGTERM signal', meta: undefined },
+            { level: 'info', message: 'starting app.dinit()', meta: undefined },
+            { level: 'info', message: 'finished app.dinit()', meta: undefined }
           ]
         }
       }
@@ -555,7 +586,7 @@ interface MocksBlock {
 
 function evalLogResults(actual: Mocks.LoggerRecord[], expected: Mocks.LoggerRecord[], messagePrefix: string) {
   messagePrefix = messagePrefix.trim() + ': ';
-  console.log('actual logs', actual);
+  // console.log('actual logs', actual);
   // covers all the entries in actual that are matches by an entry in expected
   expected.forEach((expectedEntry, i) => {
     let actualEntry: LoggerRecord | undefined = undefined;
@@ -595,7 +626,9 @@ function evalResultsPrimaryStarted(daemonixCase: DaemonixCase, mocks: MocksBlock
 }
 
 function evalResultsWorkerStarted(daemonixCase: DaemonixCase, mocks: MocksBlock): void {
-  console.log('evalResultsWorkerStarted', mocks.logger.get());
+  if (daemonixCase.results.logs?.worker?.start) {
+    evalLogResults(mocks.logger.get(), daemonixCase.results.logs.worker.start, 'running daemonix worker');
+  }
 }
 
 function evalResultsPrimaryStopped(daemonixCase: DaemonixCase, mocks: MocksBlock): void {
@@ -622,7 +655,9 @@ function evalResultsPrimaryStopped(daemonixCase: DaemonixCase, mocks: MocksBlock
 }
 
 function evalResultsWorkerStopped(daemonixCase: DaemonixCase, mocks: MocksBlock): void {
-  console.log('evalResultsWorkerStopped', mocks.logger.get());
+  if (daemonixCase.results.logs?.worker?.stopped) {
+    evalLogResults(mocks.logger.get(), daemonixCase.results.logs.worker.stopped, 'running daemonix worker');
+  }
 }
 
 function getMocks(appCase: AppCase, daemonixCase: DaemonixCase, isPrimary: boolean): MocksBlock {
@@ -652,7 +687,7 @@ function getMocks(appCase: AppCase, daemonixCase: DaemonixCase, isPrimary: boole
   // inject mocked dependencies
   daemonix['_os'] = new Mocks.OS(daemonixCase.config.os.cpuCount);
   daemonix['_cluster'] = new Mocks.Cluster(isPrimary);
-  daemonix['_process'] = new Mocks.Process(isPrimary ? 1 : 2);
+  daemonix['_process'] = new Mocks.Process(isPrimary ? 1 : 100);
   daemonix['_setTimeout'] = timeout.getTimeout();
 
   return {
@@ -687,20 +722,23 @@ function buildTest(
   it(
     testName,
     async () => {
-      log('DEBUG 5');
+      // log('Running', testName, 'Primary?', isPrimary);
+      // log'DEBUG 5');
       const mocks = getMocks(appCase, daemonixCase, isPrimary);
 
-      log('DEBUG 6');
+      // log'DEBUG 6');
+
+      chai.assert.strictEqual(mocks.daemonix.isPrimary, isPrimary, 'isPrimary getter should be correct');
 
       // start daemonix
       let isPrimaryActual: Types.ProcessTypeValues | undefined;
       switch (runMode) {
         case 'async':
-          log('DEBUG 7');
+          // log'DEBUG 7');
           isPrimaryActual = <Types.ProcessTypeValues>await mocks.daemonix.run();
           break;
         case 'callback':
-          log('DEBUG 8');
+          // log'DEBUG 8');
           isPrimaryActual = <Types.ProcessTypeValues | undefined>(
             await new Promise<Types.ProcessTypeValues | undefined>((resolve, reject) => {
               mocks.daemonix.run((err, type) => {
@@ -713,54 +751,45 @@ function buildTest(
           );
           break;
       }
-      log('DEBUG 9');
+      // log'DEBUG 9');
 
-      // test that the return code from run() is the correct one.
-      if (isPrimary) {
-        chai.assert.strictEqual(
-          isPrimaryActual,
-          mocks.daemonix.CONSTANTS.PROCESS_TYPES.PRIMARY,
-          'run type must match for primary'
-        );
-      } else {
-        chai.assert.strictEqual(
-          isPrimaryActual,
-          mocks.daemonix.CONSTANTS.PROCESS_TYPES.WORKER,
-          'run type must match for worker'
-        );
-      }
+      chai.assert.strictEqual(
+        isPrimaryActual,
+        isPrimary ? mocks.daemonix.CONSTANTS.PROCESS_TYPES.PRIMARY : mocks.daemonix.CONSTANTS.PROCESS_TYPES.WORKER,
+        'run type primary/worker must match'
+      );
 
-      log('DEBUG 10');
+      // log'DEBUG 10');
 
       // let events settle
       await wait(10);
 
-      log('DEBUG 11');
+      // log'DEBUG 11');
       if (isPrimary) {
-        log('DEBUG 12');
+        // log'DEBUG 12');
         evalResultsPrimaryStarted(daemonixCase, mocks);
       } else {
-        log('DEBUG 13');
+        // log'DEBUG 13');
         evalResultsWorkerStarted(daemonixCase, mocks);
       }
-      log('DEBUG 14');
+      // log'DEBUG 14');
 
       // stop daemonix
       switch (shutdownMode) {
         case 'SIGTERM':
-          log('DEBUG 15');
+          // log'DEBUG 15');
           mocks.daemonix['_process'].emit('SIGTERM');
           break;
         case 'SIGINT':
-          log('DEBUG 16');
+          // log'DEBUG 16');
           mocks.daemonix['_process'].emit('SIGINT');
           break;
         case 'CODE-ASYNC':
-          log('DEBUG 17');
+          // log'DEBUG 17');
           await mocks.daemonix.stop();
           break;
         case 'CODE-CALLBACK':
-          log('DEBUG 18');
+          // log'DEBUG 18');
           await new Promise<void>((resolve, reject) =>
             mocks.daemonix.stop(err => {
               if (err) {
@@ -771,20 +800,26 @@ function buildTest(
           );
           break;
       }
-      log('DEBUG 19');
+      // log'DEBUG 19');
 
       // let events settle
       await wait(10);
-      log('DEBUG 20');
+      // log'DEBUG 20');
+
+      // Worker processes don't respond ot SIGINT.
+      // There will be log entries for the SIGINT signal we can test for later.
+      if (shutdownMode === 'SIGINT' && !isPrimary) {
+        await mocks.daemonix.stop();
+      }
 
       switch (runMode) {
         case 'async':
-          log('DEBUG 21');
+          // log'DEBUG 21');
           // all events should be settles by the time this returns
           await mocks.daemonix.waitForShutdown();
           break;
         case 'callback':
-          log('DEBUG 22');
+          // log'DEBUG 22');
           await new Promise<void>((resolve, reject) => {
             mocks.daemonix.waitForShutdown(err => {
               if (err) {
@@ -796,15 +831,15 @@ function buildTest(
           break;
       }
 
-      log('DEBUG 23');
+      // log'DEBUG 23');
       if (isPrimary) {
-        log('DEBUG 24');
+        // log'DEBUG 24');
         evalResultsPrimaryStopped(daemonixCase, mocks);
       } else {
-        log('DEBUG 25');
+        // log'DEBUG 25');
         evalResultsWorkerStopped(daemonixCase, mocks);
       }
-      log('DEBUG 26');
+      // log'DEBUG 26');
     },
     daemonixCase.config.timeout ? daemonixCase.config.timeout : 5000
   );
@@ -816,7 +851,7 @@ function buildTestPrimaryOrWorker(appCase: AppCase, daemonixCase: DaemonixCase, 
   );
 }
 
-describe.skip('Test Primary Logic', () => {
+describe('Test Primary Logic', () => {
   DaemonixCases.forEach(daemonixCase => buildTestPrimaryOrWorker(AppCases[0], daemonixCase, true));
 });
 
