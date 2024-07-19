@@ -131,25 +131,25 @@ export class ClusterWorker extends EventEmitter implements Types.ClusterWorker {
 
     this.process.on('exit', (code, signal) => {
       this.killCount++;
-      this.emit('exit', code, signal);
+      setTimeout(() => this.emit('exit', code, signal), 1);
     });
   }
 
   public kill(signal?: 'SIGKILL' | 'SIGTERM', code: number = 0): void {
-    setTimeout(() => {
-      this.process.emit('exit', code, signal);
-    }, 1);
+    setTimeout(() => this.process.emit('exit', code, signal), 1);
   }
 }
 
 export class Process extends EventEmitter implements Types.GlobalProcess {
   public exitCount = 0;
   public lastExitCode = -1;
-  public killedPidHistory: (number | string | undefined)[] = [];
+  public killedPidHistory: { pid: number; signal: number | string | undefined }[] = [];
+  public argv: string[] = [];
 
-  constructor(pid: number) {
+  constructor(pid: number, args: string[] = []) {
     super();
     this.pid = pid;
+    this.argv = args;
   }
 
   exit(code?: number): void {
@@ -158,7 +158,7 @@ export class Process extends EventEmitter implements Types.GlobalProcess {
   }
 
   kill(pid: number, signal?: string | number): true {
-    this.killedPidHistory.push(signal);
+    this.killedPidHistory.push({ pid, signal });
     return true;
   }
 
@@ -190,10 +190,10 @@ export class Cluster extends EventEmitter implements Types.GlobalCluster {
       this.workerProcessExitCounter++;
       const worker = this.workers[myPid];
       delete this.workers[myPid];
-      this.emit('exit', worker, code, signal);
+      setTimeout(() => this.emit('exit', worker, code, signal), 1);
     });
 
-    this.emit('fork', this.workers[myPid]);
+    setTimeout(() => this.emit('fork', this.workers[myPid]), 1);
 
     return this.workers[myPid];
   }
@@ -232,6 +232,40 @@ export class Timeout {
   }
 }
 
+interface SpawnedProcessParams {
+  command: string;
+  args?: ReadonlyArray<string>;
+  options?: {
+    detached?: boolean;
+    stdio?: Types.StdioOptions | Types.StdioOptions[];
+  };
+}
+
+export class Spawned implements Types.SpawnProcess {
+  public unref(): void {}
+}
+
+export class Spawner implements Types.SpawnContainer {
+  public spawnedProcesses: SpawnedProcessParams[] = [];
+
+  public spawn(
+    command: string,
+    args?: ReadonlyArray<string>,
+    options?: {
+      detached?: boolean;
+      stdio?: Types.StdioOptions | Types.StdioOptions[];
+    }
+  ): Types.SpawnProcess {
+    this.spawnedProcesses.push({
+      command,
+      args,
+      options
+    });
+
+    return new Spawned();
+  }
+}
+
 export interface LoggerRecord {
   level: string;
   message: string;
@@ -243,6 +277,7 @@ export class Logger {
 
   public getLogger(): Types.LogCallback {
     return (level: string, message: string, meta?: any): void => {
+      // console.log(`[${level}] [${message}]`, meta);
       this.entries.push({ level, message, meta });
     };
   }

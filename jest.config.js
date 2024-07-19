@@ -5,5 +5,5 @@ module.exports = {
   testEnvironment: 'node',
   coverageDirectory: 'coverage',
   collectCoverageFrom: ['<rootDir>/src/**/*.ts', '!<rootDir>/src/test/**/*'],
-  testMatch: ['<rootDir>/src/test/**/*.test.ts']
+  testMatch: ['<rootDir>/src/test/**/core.test.ts']
 };

@@ -12,8 +12,29 @@ export interface App {
   dinit: AppDinitMethod;
 }
 
+export interface SpawnProcess {
+  unref: () => void;
+}
+
+export type StdioOptions = 'pipe' | 'inherit' | 'ignore' | 'overlapped' | 0 | 1 | 2;
+
+export type SpawnFunction = (
+  command: string,
+  args?: ReadonlyArray<string>,
+  options?: {
+    detached?: boolean;
+    stdio?: StdioOptions | StdioOptions[];
+  }
+) => SpawnProcess;
+
+export interface SpawnContainer {
+  spawn: SpawnFunction;
+}
+
 export interface GlobalProcess {
   pid: number;
+
+  argv: string[];
 
   emit(event: 'uncaughtException', error: Error): boolean;
 
