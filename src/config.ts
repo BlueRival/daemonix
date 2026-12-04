@@ -1,0 +1,66 @@
+// The config a caller passes to Daemonix: its schema, its defaults and its types.
+
+import { z } from 'zod';
+import { parseWith, type Unchecked } from './parse';
+
+// More workers than this in one cluster is taken as a mistake. 'auto' is not held to it.
+const MAX_WORKER_COUNT = 4096;
+
+// The longest delay a Node.js timer holds. Above it, Node.js sets the delay to 1 ms.
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+const DEFAULT_RESTART_TIMEOUT_MS = 1000;
+const DEFAULT_SHUTDOWN_TIMEOUT_MS = 30_000;
+
+const logLevelSchema = z.enum(['error', 'info', 'warning']);
+
+// What a log line carries besides its message: a stack trace, or the id of a process.
+const logMetaSchema = z.union([z.string(), z.strictObject({ pid: z.int() })]);
+
+const logFunctionSchema = z.function({
+  input: [logLevelSchema, z.string(), logMetaSchema.optional()],
+  output: z.void(),
+});
+
+/** Receives every line Daemonix logs. */
+export type LogCallback = z.infer<typeof logFunctionSchema>;
+
+// The caller's own function is kept as it is: the schema only checks that it is a function.
+const logSchema = z.custom<LogCallback>(
+  value => logFunctionSchema.safeParse(value).success,
+  'expected a function',
+);
+
+const silent: LogCallback = () => {};
+
+const timeoutSchema = z.int().min(0).max(MAX_TIMEOUT_MS);
+
+const workersSchema = z.strictObject({
+  count: z
+    .union([z.literal('auto'), z.int().min(1).max(MAX_WORKER_COUNT)])
+    .default('auto'),
+  restartOnException: z.boolean().default(true),
+  restartTimeout: timeoutSchema.default(DEFAULT_RESTART_TIMEOUT_MS),
+  shutdownTimeout: timeoutSchema.default(DEFAULT_SHUTDOWN_TIMEOUT_MS),
+});
+
+const configSchema = z
+  .strictObject({
+    log: logSchema.default(() => silent),
+    workers: workersSchema.prefault({}),
+  })
+  .prefault({});
+
+/** The config as a caller writes it: every setting is optional. */
+export type Config = z.input<typeof configSchema>;
+
+/** The worker settings as a caller writes them. */
+export type WorkersConfig = z.input<typeof workersSchema>;
+
+/** The config with every default filled in. */
+export type ResolvedConfig = z.output<typeof configSchema>;
+
+/** The config with every default filled in. Throws when a setting is not valid. */
+export function parseConfig(input: Unchecked): ResolvedConfig {
+  return parseWith(configSchema, input, 'daemonix config is not valid');
+}
