@@ -269,19 +269,41 @@ enough memory for the number of workers that `'auto'` starts.
 |                                      4 |                       4 |            4 GB |          8 GB |
 |                                      8 |                       8 |            8 GB |         16 GB |
 
-Below 2 CPUs the two workers share what there is. That keeps the app up when one worker dies, but it adds no
-capacity. Give a production container at least 2 CPUs.
+### Too little CPU is harmless
 
-### The memory limit of each process
+A Node.js process that gets less CPU than it wants keeps working. It only gets slower. Nothing fails, and nothing has
+to be configured: each process uses whatever share of a CPU it is given.
 
-Every Node.js process has a limit on its heap, set with
-[`--max-old-space-size`](https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib). Close to the limit the
-process slows down, because it spends more of its time collecting garbage. At the limit it exits with an out of memory
-error, and Daemonix starts a new worker.
+- This is why two workers on 1 CPU, or on half a CPU, are harmless. They share what there is. The second worker adds
+  no capacity, but it keeps the app answering when the first one dies.
+- One Node.js process cannot overload the CPU of a machine, however many cores the machine has. It runs your
+  JavaScript on one thread, so one core is the most it uses.
 
-The heap is not all the memory a process uses. Buffers, compiled code, and stacks are outside it. So the memory you
-give each process has to be larger than its heap limit. If it is not, the container runs out of memory before any
-worker reaches its own limit, and the kernel kills the whole container instead of one worker.
+### Too little memory is not
+
+Memory is the real problem. Nothing slows a process down as it uses more memory. It keeps taking more until it hits
+a limit, and there are two limits to hit.
+
+| Limit                    | What reaches it                                                  | What happens                                                                    |
+| ------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| The heap of one process  | Code in that process that keeps too much in memory               | That process slows to a crawl, then exits with an out of memory error           |
+| The memory of the system | All processes together, when there are more than the memory fits | The kernel kills processes, or the whole container. The entire app can go down. |
+
+**The heap of one process.** Every Node.js process has a limit on its heap, set with
+[`--max-old-space-size`](https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib). The limit is per process and
+does not grow with the machine. Left at its default, it depends on the version of Node.js and on the memory of the
+machine: Node.js 26 on a machine with 128 GB gives each process about 4 GB, and no more. Close to the limit the process
+is crippled, because it spends more and more of its time collecting garbage. At the limit it exits with an out of
+memory error, and Daemonix starts a new worker.
+
+**The memory of the system.** The limit of one process says nothing about all of them together. With more processes
+than `system memory / memory per process`, runaway memory use does not stop at one worker. It exhausts the physical
+memory of the machine or the container, and takes everything down with it.
+
+So plan memory per process, and set the heap limit yourself instead of relying on the default. The heap is not all
+the memory a process uses: buffers, compiled code, and stacks are outside it. The memory you give each process has to
+be larger than its heap limit. If it is not, the container runs out of memory before any worker reaches its own
+limit, and the kernel kills the whole container instead of one worker.
 
 Set the heap limit to about three quarters of the memory of each process. Node.js recommends the same share: 1536 on
 a machine with 2 GiB.
@@ -339,28 +361,34 @@ handling them together is not scope creep — it is the smallest honest unit of 
 
 Legend: ✅ first-class · ⚠️ partial / awkward / opinionated · ❌ not supported · ➖ explicitly out of scope (good thing)
 
-| Concern                                                   | **Daemonix** | **Orchestrator (systemd / Docker / k8s)** | **Daemonix + Orchestrator** | PM2         | forever | naught | nodemon | native `cluster` |
-| --------------------------------------------------------- | ------------ | ----------------------------------------- | --------------------------- | ----------- | ------- | ------ | ------- | ---------------- |
-| Pure library (no global install, no daemon binary)        | ✅           | ❌                                        | ✅                          | ❌          | ❌      | ❌     | ❌      | ✅               |
-| Single, narrow responsibility (SRP)                       | ✅           | ✅                                        | ✅                          | ❌          | ⚠️      | ⚠️     | ⚠️      | ✅               |
-| Multi-CPU clustering with auto worker count               | ✅           | ❌                                        | ✅                          | ✅          | ❌      | ✅     | ❌      | ⚠️ (manual)      |
-| Coherent POSIX signal handling (SIGINT/SIGTERM funneled)  | ✅           | ⚠️                                        | ✅                          | ⚠️          | ❌      | ⚠️     | ❌      | ❌               |
-| Graceful shutdown lifecycle (`init` / `dinit`)            | ✅           | ❌                                        | ✅                          | ⚠️ (events) | ❌      | ⚠️     | ❌      | ❌               |
-| Bounded shutdown timeout with forced kill                 | ✅           | ✅                                        | ✅                          | ✅          | ❌      | ⚠️     | ❌      | ❌               |
-| Restart on uncaught exception (controlled)                | ✅           | ⚠️ (whole container)                      | ✅                          | ✅          | ✅      | ✅     | ⚠️      | ❌               |
-| Auto start/stop with the server, container, or cluster    | ❌           | ✅                                        | ✅                          | ⚠️          | ❌      | ❌     | ❌      | ❌               |
-| 12-factor logs to stdout/stderr (no log files)            | ✅           | ✅                                        | ✅                          | ❌ (own)    | ❌      | ⚠️     | ⚠️      | ✅               |
-| 12-factor config from the environment                     | ✅           | ✅                                        | ✅                          | ⚠️ (JSON)   | ⚠️      | ⚠️     | ⚠️      | ✅               |
-| No PID files, no state on disk                            | ✅           | ✅                                        | ✅                          | ❌          | ❌      | ❌     | ❌      | ✅               |
-| Container-native (PID 1 friendly, no double supervisor)   | ✅           | ✅                                        | ✅                          | ❌          | ❌      | ⚠️     | ❌      | ✅               |
-| Works under any orchestrator (k8s, ECS, Nomad, Cloud Run) | ✅           | n/a                                       | ✅                          | ⚠️          | ⚠️      | ⚠️     | ❌      | ✅               |
-| Tiny dependency footprint                                 | ✅ (2 deps)  | n/a                                       | ✅ (2 deps)                 | ❌ (large)  | ⚠️      | ⚠️     | ⚠️      | ✅               |
-| TypeScript types shipped                                  | ✅           | n/a                                       | ✅                          | ⚠️          | ❌      | ❌     | ⚠️      | ✅ (via @types)  |
-| Bundles a deploy / monitoring / log-rotation product      | ➖           | ➖                                        | ➖                          | ✅ (PM2+)   | ❌      | ❌     | ❌      | ➖               |
-| File-watching / dev reload                                | ➖           | ❌                                        | ➖                          | ✅          | ✅      | ❌     | ✅      | ❌               |
-| Windows support                                           | ➖           | ⚠️                                        | ➖                          | ✅          | ✅      | ❌     | ✅      | ✅               |
+| Concern                                                   | **Daemonix** | **Orchestrator (systemd / Docker / k8s)** | **Daemonix + Orchestrator**    | PM2           | forever | naught | nodemon | native `cluster` |
+| --------------------------------------------------------- | ------------ | ----------------------------------------- | ------------------------------ | ------------- | ------- | ------ | ------- | ---------------- |
+| Pure library (no global install, no daemon binary)        | ✅           | ❌                                        | ✅                             | ❌            | ❌      | ❌     | ❌      | ✅               |
+| Single, narrow responsibility (SRP)                       | ✅           | ✅                                        | ✅                             | ❌            | ⚠️      | ⚠️     | ⚠️      | ✅               |
+| Multi-CPU clustering with auto worker count               | ✅           | ❌                                        | ✅                             | ✅            | ❌      | ✅     | ❌      | ⚠️ (manual)      |
+| Coherent POSIX signal handling (SIGINT/SIGTERM funneled)  | ✅           | ⚠️                                        | ✅                             | ⚠️            | ❌      | ⚠️     | ❌      | ❌               |
+| Graceful shutdown lifecycle (`init` / `dinit`)            | ✅           | ❌                                        | ✅                             | ⚠️ (events)   | ❌      | ⚠️     | ❌      | ❌               |
+| Bounded shutdown timeout with forced kill                 | ✅           | ✅                                        | ✅                             | ✅            | ❌      | ⚠️     | ❌      | ❌               |
+| Restart on uncaught exception (controlled)                | ✅           | ⚠️ (whole container)                      | ✅                             | ✅            | ✅      | ✅     | ⚠️      | ❌               |
+| Keeps Node.js processes from running out of memory        | ❌           | ⚠️ (kills the whole container)            | ⚠️ (kills the whole container) | ⚠️ (restarts) | ❌      | ❌     | ❌      | ❌               |
+| Auto start/stop with the server, container, or cluster    | ❌           | ✅                                        | ✅                             | ⚠️            | ❌      | ❌     | ❌      | ❌               |
+| 12-factor logs to stdout/stderr (no log files)            | ✅           | ✅                                        | ✅                             | ❌ (own)      | ❌      | ⚠️     | ⚠️      | ✅               |
+| 12-factor config from the environment                     | ✅           | ✅                                        | ✅                             | ⚠️ (JSON)     | ⚠️      | ⚠️     | ⚠️      | ✅               |
+| No PID files, no state on disk                            | ✅           | ✅                                        | ✅                             | ❌            | ❌      | ❌     | ❌      | ✅               |
+| Container-native (PID 1 friendly, no double supervisor)   | ✅           | ✅                                        | ✅                             | ❌            | ❌      | ⚠️     | ❌      | ✅               |
+| Works under any orchestrator (k8s, ECS, Nomad, Cloud Run) | ✅           | n/a                                       | ✅                             | ⚠️            | ⚠️      | ⚠️     | ❌      | ✅               |
+| Tiny dependency footprint                                 | ✅ (2 deps)  | n/a                                       | ✅ (2 deps)                    | ❌ (large)    | ⚠️      | ⚠️     | ⚠️      | ✅               |
+| TypeScript types shipped                                  | ✅           | n/a                                       | ✅                             | ⚠️            | ❌      | ❌     | ⚠️      | ✅ (via @types)  |
+| Bundles a deploy / monitoring / log-rotation product      | ➖           | ➖                                        | ➖                             | ✅ (PM2+)     | ❌      | ❌     | ❌      | ➖               |
+| File-watching / dev reload                                | ➖           | ❌                                        | ➖                             | ✅            | ✅      | ❌     | ✅      | ❌               |
+| Windows support                                           | ➖           | ⚠️                                        | ➖                             | ✅            | ✅      | ❌     | ✅      | ✅               |
 
 The rows marked ➖ for Daemonix are **deliberate non-goals**. We treat the absence of those features as a feature.
+
+No tool in the table keeps a Node.js process from exhausting its heap, or all of them together from exhausting the
+memory of the system. None of them controls how much memory your code uses. An orchestrator can only kill the
+container once it is over its memory limit, and PM2 can only restart a process once it is over a size you set. Both
+act after the memory is gone. Preventing it is sizing: see [Sizing CPU and Memory](#sizing-cpu-and-memory).
 
 A few notes on how to read the matrix:
 

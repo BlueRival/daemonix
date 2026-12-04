@@ -55,6 +55,36 @@ describe('rebuildBranch', function () {
     assert.strictEqual(git(repo, ['rev-parse', 'change']), before);
   });
 
+  it('moves a branch without commits of its own to the new tip', function () {
+    git(repo, ['branch', 'behind', 'main~1']);
+
+    const result = rebuildBranch({
+      repo,
+      branch: 'behind',
+      onto: 'main',
+      bot: BOT,
+    });
+
+    assert.deepStrictEqual(result, { status: 'rebuilt', commits: 0 });
+    assert.strictEqual(
+      git(repo, ['rev-parse', 'behind']),
+      git(repo, ['rev-parse', 'main']),
+    );
+  });
+
+  it('leaves out a commit whose change the new tip already has', function () {
+    git(repo, ['checkout', '-q', 'change']);
+    write(repo, 'b.txt', 'b\n');
+    commitAll(repo, 'Add b as well');
+    git(repo, ['checkout', '-q', 'main']);
+
+    assert.deepStrictEqual(rebuild(), { status: 'rebuilt', commits: 1 });
+    assert.strictEqual(
+      git(repo, ['log', '--format=%s', 'main..change']),
+      'Add a',
+    );
+  });
+
   it('reports a conflict and leaves the branch as it is', function () {
     git(repo, ['checkout', '-q', 'change']);
     write(repo, 'b.txt', 'other\n');
