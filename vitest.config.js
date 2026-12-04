@@ -12,7 +12,13 @@ module.exports = defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov'],
       include: ['src/**'],
-      thresholds: { lines: 90, branches: 90, functions: 90, statements: 90 },
+      // Every line and branch of src is run by a test. Keep it so.
+      thresholds: {
+        lines: 100,
+        branches: 100,
+        functions: 100,
+        statements: 100,
+      },
     },
   },
 });

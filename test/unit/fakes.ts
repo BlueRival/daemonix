@@ -39,7 +39,8 @@ export class FakeWorker implements WorkerLike {
 export class FakeCluster extends EventEmitter implements ClusterLike {
   readonly isPrimary: boolean;
   readonly forked: FakeWorker[] = [];
-  workers: Record<string, FakeWorker> = {};
+  // As Node.js types it: the list may be absent, and so may an entry of it.
+  workers: Record<string, FakeWorker | undefined> | undefined = {};
 
   constructor(isPrimary: boolean) {
     super();
@@ -57,7 +58,9 @@ export class FakeCluster extends EventEmitter implements ClusterLike {
   /** The worker process ends, and the cluster stops listing it. */
   exit(worker: FakeWorker): void {
     this.workers = Object.fromEntries(
-      Object.entries(this.workers).filter(([, listed]) => listed !== worker),
+      Object.entries(this.workers ?? {}).filter(
+        ([, listed]) => listed !== worker,
+      ),
     );
     this.emit('exit', worker);
   }
@@ -69,8 +72,10 @@ export class FakeCluster extends EventEmitter implements ClusterLike {
 
   /** Every worker that is listed ends. */
   exitAll(): void {
-    for (const worker of Object.values(this.workers)) {
-      this.exit(worker);
+    for (const worker of Object.values(this.workers ?? {})) {
+      if (worker !== undefined) {
+        this.exit(worker);
+      }
     }
   }
 }

@@ -227,6 +227,27 @@ describe('the primary process: shutdown', () => {
     assert.deepEqual(system.timers.delays, [RESTART_TIMEOUT]);
   });
 
+  it('signals only the workers the cluster lists', async () => {
+    const { system } = await start({ isPrimary: true, workers: { count: 2 } });
+    const [first, second] = system.cluster.forked;
+    assert.ok(first && second);
+    system.cluster.workers = { gone: undefined, [String(second.pid)]: second };
+
+    system.process.signal('SIGTERM');
+
+    assert.deepEqual(signalsOf(system.cluster.forked), [[], ['SIGTERM']]);
+  });
+
+  it('signals no worker when the cluster has no list of workers', async () => {
+    const { system } = await start({ isPrimary: true, workers: { count: 1 } });
+    system.cluster.workers = undefined;
+
+    system.process.signal('SIGTERM');
+
+    assert.deepEqual(signalsOf(system.cluster.forked), [[]]);
+    assert.deepEqual(system.timers.delays, [SHUTDOWN_TIMEOUT]);
+  });
+
   it('stops every worker when stop() is called', async () => {
     const { daemonix, system } = await start({
       isPrimary: true,

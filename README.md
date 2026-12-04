@@ -804,8 +804,8 @@ against `main`.
 
 Things to do:
 
-- Use Node.js 22.12 or newer to work on Daemonix. The test tool needs it. Running Daemonix in your own app does not:
-  `engines` in `package.json` says which versions it runs on.
+- Use Node.js 22.13 or newer to work on Daemonix. The test tool and the lint need it. Running Daemonix in your own
+  app does not: `engines` in `package.json` says which versions it runs on.
 - The source is TypeScript, in `src`. `npm run build` compiles it into `dist`, which is what the package publishes.
   `dist` is not in git.
 - Run `npm run lint`, `npm run typecheck` and `npm test` before you open the pull request. The pull request runs them
@@ -818,6 +818,8 @@ Things to do:
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two
   user files it checks are in `test/consumer`.
 - Code style and patterns must conform to `eslint.config.js` and to Prettier. A commit formats, lints and type checks.
+  The lint covers the TypeScript files too, and limits how long and how branched a function in `src` may be.
+- No `any`, no `unknown`, no type assertion and no `!` after a value. `npm test` fails on each of them.
 - Code must be awesome!
 
 ### Releases

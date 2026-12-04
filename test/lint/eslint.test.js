@@ -10,6 +10,8 @@ const paths = [];
 paths.push(...glob.sync(`${process.cwd()}/*.js`));
 paths.push(...glob.sync(`${process.cwd()}/bin/**/*.js`));
 paths.push(...glob.sync(`${process.cwd()}/test/**/*.js`));
+paths.push(...glob.sync(`${process.cwd()}/src/**/*.{ts,mts}`));
+paths.push(...glob.sync(`${process.cwd()}/test/**/*.{ts,mts,cts}`));
 
 // instantiate ESLint, use eslint.config.js (flat config)
 let eslint = null;

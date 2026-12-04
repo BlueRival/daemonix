@@ -24,7 +24,8 @@ export class PrimaryRole implements Role {
   // True while this process is stopping to make room for a new primary process.
   #startsCopy = false;
 
-  #cancelForce: Cancel = () => {};
+  // Stops the timer that forces the shutdown. Empty until a shutdown has begun.
+  #forceTimers: readonly Cancel[] = [];
 
   constructor(context: Context) {
     this.#context = context;
@@ -117,9 +118,10 @@ export class PrimaryRole implements Role {
     const { config, lifecycle, system } = this.#context;
     lifecycle.set(status);
     this.#signalWorkers('SIGTERM');
-    this.#cancelForce = system.after(config.workers.shutdownTimeout, () => {
+    const cancelForce = system.after(config.workers.shutdownTimeout, () => {
       this.#force();
     });
+    this.#forceTimers = [...this.#forceTimers, cancelForce];
     if (this.#runningWorkers < 1) {
       this.#finish();
     }
@@ -138,7 +140,9 @@ export class PrimaryRole implements Role {
   // Every worker has exited.
   #finish(): void {
     this.#context.config.log('info', 'workers exited, shutting down daemonix');
-    this.#cancelForce();
+    for (const cancel of this.#forceTimers) {
+      cancel();
+    }
     this.#startCopy();
     finishAndExit(this.#context, EXIT_OK);
   }

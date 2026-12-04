@@ -159,6 +159,25 @@ describe('Daemonix with callbacks', () => {
     assert.equal(error?.message, 'daemonix can run only once in a process');
   });
 
+  it('reports a failure that is not an Error as an Error', async () => {
+    const { daemonix, system } = create({
+      isPrimary: true,
+      workers: { count: 1 },
+    });
+    // Code outside Daemonix may throw anything, also a value that is not an Error.
+    const thrown: string = 'the cluster is broken';
+    system.cluster.fork = () => {
+      throw thrown;
+    };
+
+    const error = await new Promise<Error | null>(resolve => {
+      daemonix.run(resolve);
+    });
+
+    assert.ok(error instanceof Error);
+    assert.equal(error.message, 'the cluster is broken');
+  });
+
   it('reports from stop() and from waitForShutdown() when the workers have exited', async () => {
     const { daemonix, system } = await start({
       isPrimary: true,

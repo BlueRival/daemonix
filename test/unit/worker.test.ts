@@ -192,6 +192,25 @@ describe('a worker process', () => {
     });
   });
 
+  it('logs an unknown error when the app fails to stop with something that is not an Error', async () => {
+    const app = {
+      calls: [],
+      init: (): Promise<void> => Promise.resolve(),
+      dinit: (): Promise<void> => Promise.reject('just text'),
+    };
+    const { daemonix, system, log } = await start({ isPrimary: false, app });
+
+    system.process.signal('SIGTERM');
+    await daemonix.waitForShutdown();
+
+    assert.deepEqual(log.lines.at(-1), {
+      level: 'error',
+      message: 'app dinit err: unknown error',
+    });
+    system.timers.passEventLoop();
+    assert.deepEqual(system.process.exits, [0]);
+  });
+
   it('exits once when the app stops after the shutdown timeout', async () => {
     let finishDinit = (): void => {};
     const app = {
