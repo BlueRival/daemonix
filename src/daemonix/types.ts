@@ -1,4 +1,8 @@
-export type LogCallback = (level: string, message: string, meta?: string | object | null | [] | boolean) => void;
+export type LogCallback = (
+  level: string,
+  message: string,
+  meta?: string | object | null | [] | boolean,
+) => void;
 
 export type AppInitMethodAsync = () => Promise<void>;
 export type AppInitMethodCallback = (cb: (err: Error | null) => void) => void;
@@ -16,7 +20,8 @@ export interface SpawnProcess {
   unref: () => void;
 }
 
-export type StdioOptions = 'pipe' | 'inherit' | 'ignore' | 'overlapped' | 0 | 1 | 2;
+export type StdioOptions =
+  'pipe' | 'inherit' | 'ignore' | 'overlapped' | 0 | 1 | 2;
 
 export type SpawnFunction = (
   command: string,
@@ -24,7 +29,7 @@ export type SpawnFunction = (
   options?: {
     detached?: boolean;
     stdio?: StdioOptions | StdioOptions[];
-  }
+  },
 ) => SpawnProcess;
 
 export interface SpawnContainer {
@@ -40,7 +45,10 @@ export interface GlobalProcess {
 
   emit(event: 'SIGINT' | 'SIGTERM', signal?: NodeJS.Signals): boolean;
 
-  on(event: 'uncaughtException', listener: NodeJS.UncaughtExceptionListener): this;
+  on(
+    event: 'uncaughtException',
+    listener: NodeJS.UncaughtExceptionListener,
+  ): this;
 
   on(event: 'SIGINT' | 'SIGTERM', listener: NodeJS.SignalsListener): this;
 
@@ -61,7 +69,11 @@ export interface CpuInfo {
   };
 }
 
-export type SetTimeout = (callback: (...args: any[]) => void, ms: number, ...args: any[]) => NodeJS.Timeout;
+export type SetTimeout = (
+  callback: (...args: any[]) => void,
+  ms: number,
+  ...args: any[]
+) => NodeJS.Timeout;
 
 export interface GlobalOS {
   cpus: () => CpuInfo[];
@@ -88,7 +100,10 @@ export interface GlobalCluster {
 
   on(event: 'fork', listener: (worker: ClusterWorker) => void): this;
 
-  on(event: 'exit', listener: (worker: ClusterWorker, code: number, signal: string) => void): this;
+  on(
+    event: 'exit',
+    listener: (worker: ClusterWorker, code: number, signal: string) => void,
+  ): this;
 
   fork(): ClusterWorker;
 }

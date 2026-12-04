@@ -13,11 +13,12 @@ const DEFAULT_APP_ABSTRACT_TEST_SETTINGS: AppAbstractTestSettings = {
   initErr: undefined,
   initDelay: 10,
   dinitErr: undefined,
-  dinitDelay: 10
+  dinitDelay: 10,
 };
 
 export class AppAbstract {
-  private testSettings: AppAbstractTestSettings = DEFAULT_APP_ABSTRACT_TEST_SETTINGS;
+  private testSettings: AppAbstractTestSettings =
+    DEFAULT_APP_ABSTRACT_TEST_SETTINGS;
   public initCount: number = 0;
   public dinitCount: number = 0;
 
@@ -110,7 +111,10 @@ export class AppMixedCA extends AppAbstract implements Types.App {
   }
 }
 
-export class ClusterWorkerProcess extends EventEmitter implements Types.ClusterWorkerProcess {
+export class ClusterWorkerProcess
+  extends EventEmitter
+  implements Types.ClusterWorkerProcess
+{
   public pid: number;
 
   constructor(pid: number) {
@@ -143,7 +147,10 @@ export class ClusterWorker extends EventEmitter implements Types.ClusterWorker {
 export class Process extends EventEmitter implements Types.GlobalProcess {
   public exitCount = 0;
   public lastExitCode = -1;
-  public killedPidHistory: { pid: number; signal: number | string | undefined }[] = [];
+  public killedPidHistory: {
+    pid: number;
+    signal: number | string | undefined;
+  }[] = [];
   public argv: string[] = [];
 
   constructor(pid: number, args: string[] = []) {
@@ -211,8 +218,8 @@ export class OS implements Types.GlobalOS {
         nice: random(0, 2000),
         sys: random(0, 1000000),
         idle: random(0, 1000),
-        irq: random(0, 10)
-      }
+        irq: random(0, 10),
+      },
     }));
   }
 }
@@ -224,7 +231,11 @@ export class Timeout {
   public getTimeout(): Types.SetTimeout {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const self = this;
-    return function customSetTimeout(callback: (...args: any[]) => void, ms: number, ...args: any[]): NodeJS.Timeout {
+    return function customSetTimeout(
+      callback: (...args: any[]) => void,
+      ms: number,
+      ...args: any[]
+    ): NodeJS.Timeout {
       self.lastSetTimeout = ms;
 
       return self._realSetTimeout(callback, ms, ...args);
@@ -254,12 +265,12 @@ export class Spawner implements Types.SpawnContainer {
     options?: {
       detached?: boolean;
       stdio?: Types.StdioOptions | Types.StdioOptions[];
-    }
+    },
   ): Types.SpawnProcess {
     this.spawnedProcesses.push({
       command,
       args,
-      options
+      options,
     });
 
     return new Spawned();

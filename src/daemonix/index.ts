@@ -16,21 +16,27 @@ const DefaultConfig: Types.Config = {
     restartOnException: true,
     count: 'auto',
     restartTimeout: 1000,
-    shutdownTimeout: 30000
-  }
+    shutdownTimeout: 30000,
+  },
 };
 
 export default class Daemonix {
   public readonly CONSTANTS = CONSTANTS; // expose constants
 
   private readonly _app: Types.App; // An instance of the app to run in the cluster
-  private readonly _log: Types.LogCallback = <Types.LogCallback>DefaultConfig.log; // by default logging goes nowhere
+  private readonly _log: Types.LogCallback = <Types.LogCallback>(
+    DefaultConfig.log
+  ); // by default logging goes nowhere
   private _os: Types.GlobalOS = os; // we reference the global OS module, so we can mock it in tests
   private _cluster: Types.GlobalCluster = cluster; // we reference the global cluster module, so we can mock it in tests
   private _process: Types.GlobalProcess = process; // we reference the global process module, so we can mock it in tests
-  private _spawner: { spawn: Types.SpawnFunction } = { spawn: <Types.SpawnFunction>spawn }; // we reference the global process module, so we can mock it in tests
+  private _spawner: { spawn: Types.SpawnFunction } = {
+    spawn: <Types.SpawnFunction>spawn,
+  }; // we reference the global process module, so we can mock it in tests
   private _setTimeout: SetTimeout = setTimeout; // we reference the global setTimeout, so we can mock it in tests
-  private _workersConfig: Types.WorkersConfig = <WorkersConfig>DefaultConfig.workers; // worker configurations
+  private _workersConfig: Types.WorkersConfig = <WorkersConfig>(
+    DefaultConfig.workers
+  ); // worker configurations
   private _shutdownPromise: Promise<void> | null = null; // tracking state
   private _shutdownPromiseResolve: (() => void) | null = null; // tracking state
   private _currentWorkerCount: number = 0;
@@ -45,7 +51,8 @@ export default class Daemonix {
    *
    * @private
    */
-  private _status: 'stopped' | 'running' | 'shutting_down' | 'restarting' = 'stopped';
+  private _status: 'stopped' | 'running' | 'shutting_down' | 'restarting' =
+    'stopped';
 
   /**
    * Daemonix can only run once. While there are cases where daemonix could restart safely within the same OS level
@@ -92,7 +99,7 @@ export default class Daemonix {
     if (!this._workersConfig.restartOnException) {
       this._log(
         'error',
-        'DAEMONIX RUNNING WITH restartOnException set to FALSE. THIS SHOULD ONLY BE USED FOR DEBUG AND TESTING. DO NOT RUN THIS IN PRODUCTION.'
+        'DAEMONIX RUNNING WITH restartOnException set to FALSE. THIS SHOULD ONLY BE USED FOR DEBUG AND TESTING. DO NOT RUN THIS IN PRODUCTION.',
       );
     }
   }
@@ -106,12 +113,17 @@ export default class Daemonix {
    * @private
    */
   private async _terminationHandler(type: string): Promise<void> {
-    this._log('warn', `process received ${type} signal before daemonix finished initializing`);
+    this._log(
+      'warn',
+      `process received ${type} signal before daemonix finished initializing`,
+    );
     this._callShutdownResolve();
     this._process.exit(0);
   }
 
-  public waitForShutdown(done?: (err: Error | null) => void): Promise<void> | void {
+  public waitForShutdown(
+    done?: (err: Error | null) => void,
+  ): Promise<void> | void {
     const waitForShutdownPromise = this._waitForShutdown();
 
     if (done) {
@@ -148,7 +160,11 @@ export default class Daemonix {
   }
 
   get _isShuttingDown(): boolean {
-    return this._status === 'shutting_down' || this._status === 'stopped' || this._status === 'restarting';
+    return (
+      this._status === 'shutting_down' ||
+      this._status === 'stopped' ||
+      this._status === 'restarting'
+    );
   }
 
   private _callShutdownResolve() {
@@ -187,7 +203,7 @@ export default class Daemonix {
     // Spawn a new instance of the current Node.js primary process, and detach from it
     const child = this._spawner.spawn(process.argv[0], process.argv.slice(1), {
       detached: true,
-      stdio: 'ignore'
+      stdio: 'ignore',
     });
     child.unref();
 
@@ -199,7 +215,7 @@ export default class Daemonix {
         });
         this._process.kill(this._process.pid, 'SIGKILL');
       },
-      <number>this._workersConfig.shutdownTimeout
+      <number>this._workersConfig.shutdownTimeout,
     );
 
     // Exit the current process
@@ -232,7 +248,7 @@ export default class Daemonix {
    *
    */
   public run(
-    done?: (err: Error | null, type?: Types.ProcessTypeValues) => void
+    done?: (err: Error | null, type?: Types.ProcessTypeValues) => void,
   ): Promise<Types.ProcessTypeValues> | void {
     const runPromise = this._run();
 
@@ -245,18 +261,24 @@ export default class Daemonix {
 
   private async _run(): Promise<Types.ProcessTypeValues> {
     if (!this._canRun) {
-      throw new Error('daemonix can not be restarted after shutdown without creating a new process');
+      throw new Error(
+        'daemonix can not be restarted after shutdown without creating a new process',
+      );
     }
     this._canRun = false;
 
-    this._log('info', `${this.isPrimary ? 'primary' : 'worker'} started`, { pid: this._process.pid });
+    this._log('info', `${this.isPrimary ? 'primary' : 'worker'} started`, {
+      pid: this._process.pid,
+    });
 
     this._status = 'running';
 
     this._restartOnExceptionWarning();
 
     // first thing, handle uncaught exceptions
-    this._process.on('uncaughtException', err => this._handleUncaughtException(err));
+    this._process.on('uncaughtException', err =>
+      this._handleUncaughtException(err),
+    );
 
     // graceful shutdown handling, setup
     const terminationHandlerScope = (type: string) => {
@@ -327,7 +349,9 @@ export default class Daemonix {
     await this.waitForShutdown();
   }
 
-  private _applyWorkersAction(action: (worker: Types.ClusterWorker) => void): void {
+  private _applyWorkersAction(
+    action: (worker: Types.ClusterWorker) => void,
+  ): void {
     if (this._cluster.workers) {
       // force shutdown all worker processes
       for (const i in this._cluster.workers) {
@@ -396,7 +420,10 @@ export default class Daemonix {
       this._signalWorkers('SIGTERM');
 
       // we have shutdownTimeout milliseconds before force!
-      forceDownTimeout = this._setTimeout(force, <number>this._workersConfig.shutdownTimeout);
+      forceDownTimeout = this._setTimeout(
+        force,
+        <number>this._workersConfig.shutdownTimeout,
+      );
     };
 
     this._cluster.on('fork', worker => {
@@ -431,11 +458,14 @@ export default class Daemonix {
       } else {
         this._log(
           'warning',
-          `worker ${worker.process.pid} exited unexpectedly, restarting in ${this._workersConfig.restartTimeout}ms`
+          `worker ${worker.process.pid} exited unexpectedly, restarting in ${this._workersConfig.restartTimeout}ms`,
         );
 
         // we are not supposed to be shutting down, restart the worker.
-        this._setTimeout(forkWorker, <number>this._workersConfig.restartTimeout);
+        this._setTimeout(
+          forkWorker,
+          <number>this._workersConfig.restartTimeout,
+        );
       }
     });
 
@@ -494,7 +524,7 @@ export default class Daemonix {
           this._log('warning', 'app.dinit() timed out, forcing shutdown');
           done();
         },
-        <number>this._workersConfig.shutdownTimeout
+        <number>this._workersConfig.shutdownTimeout,
       );
 
       try {

@@ -1,4 +1,11 @@
-import { hasOwn, isAsync, noop, random, shallowMerge, wait } from '../utilities';
+import {
+  hasOwn,
+  isAsync,
+  noop,
+  random,
+  shallowMerge,
+  wait,
+} from '../utilities';
 import chai from 'chai';
 
 describe('utilities', () => {
@@ -14,10 +21,14 @@ describe('utilities', () => {
 
       // Explicitly setting Symbol.toStringTag to mimic native behavior
       Object.defineProperty(testAsyncFunction, Symbol.toStringTag, {
-        value: 'AsyncFunction'
+        value: 'AsyncFunction',
       });
 
-      chai.assert.strictEqual(isAsync(testAsyncFunction), true, 'should detect AsyncFunction via Symbol.toStringTag');
+      chai.assert.strictEqual(
+        isAsync(testAsyncFunction),
+        true,
+        'should detect AsyncFunction via Symbol.toStringTag',
+      );
     });
 
     it('will detect async function via constructor name', () => {
@@ -27,7 +38,11 @@ describe('utilities', () => {
 
       Object.setPrototypeOf(testAsyncFunction, AsyncFunction.prototype);
 
-      chai.assert.strictEqual(isAsync(testAsyncFunction), true, 'should detect AsyncFunction via constructor name');
+      chai.assert.strictEqual(
+        isAsync(testAsyncFunction),
+        true,
+        'should detect AsyncFunction via constructor name',
+      );
     });
 
     it('will detect an async function', () => {
@@ -36,7 +51,7 @@ describe('utilities', () => {
           return prop.length;
         }),
         true,
-        'should detect async function'
+        'should detect async function',
       );
     });
 
@@ -44,7 +59,7 @@ describe('utilities', () => {
       chai.assert.strictEqual(
         isAsync(function () {}),
         false,
-        'should detect normal function'
+        'should detect normal function',
       );
     });
 
@@ -99,9 +114,9 @@ describe('utilities', () => {
         result,
         {
           a: 1,
-          b: 2
+          b: 2,
         },
-        'resultant object should be a combination of the originals even if the originals are modified after merge'
+        'resultant object should be a combination of the originals even if the originals are modified after merge',
       );
     });
   });
@@ -115,15 +130,21 @@ describe('utilities', () => {
       { min: 0, max: 0 },
       { min: 0, max: 5 },
       { min: 1, max: 5 },
-      { min: 5, max: 5 }
+      { min: 5, max: 5 },
     ];
 
     testScenarios.forEach(({ min, max }, index) => {
       it(`should return 5000 random numbers within range for scenario ${index + 1}: [${min}, ${max}]`, () => {
         for (let i = 0; i < 5000; i++) {
           const randomNumber = random(min, max);
-          chai.assert.isTrue(randomNumber >= min, `Random number ${randomNumber} should be >= ${min}`);
-          chai.assert.isTrue(randomNumber <= max, `Random number ${randomNumber} should be <= ${max}`);
+          chai.assert.isTrue(
+            randomNumber >= min,
+            `Random number ${randomNumber} should be >= ${min}`,
+          );
+          chai.assert.isTrue(
+            randomNumber <= max,
+            `Random number ${randomNumber} should be <= ${max}`,
+          );
         }
       });
     });

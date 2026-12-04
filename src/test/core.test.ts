@@ -29,23 +29,23 @@ const AppCases: AppCase[] = [
   {
     enabled: true,
     name: 'Testing with async/await App',
-    App: Mocks.AppASync
+    App: Mocks.AppASync,
   },
   {
     enabled: true,
     name: 'Testing with callback App',
-    App: Mocks.AppCallback
+    App: Mocks.AppCallback,
   },
   {
     enabled: true,
     name: 'Testing with async/await:callback App',
-    App: Mocks.AppMixedAC
+    App: Mocks.AppMixedAC,
   },
   {
     enabled: true,
     name: 'Testing with callback:async/await App',
-    App: Mocks.AppMixedCA
-  }
+    App: Mocks.AppMixedCA,
+  },
 ];
 
 interface MockConfigs {
@@ -101,65 +101,85 @@ const DaemonixCases: DaemonixCase[] = [
       shutdownMode: 'SIGTERM',
       timeout: 60000,
       daemonix: {
-        log: true
+        log: true,
       },
       os: {
-        cpuCount: 1
+        cpuCount: 1,
       },
       app: {
         initDelay: 20,
-        dinitDelay: 15
-      }
+        dinitDelay: 15,
+      },
     },
     results: {
       cluster: {
         workerProcessForkCount: 2,
-        workerProcessExitCounter: 2
+        workerProcessExitCounter: 2,
       },
       daemonix: {
         config: {
           restartOnException: true,
           count: 'auto',
           restartTimeout: 1000,
-          shutdownTimeout: 30000
-        }
+          shutdownTimeout: 30000,
+        },
       },
       logs: {
         primary: {
           start: [
             { level: 'info', message: 'primary started', meta: { pid: 1 } },
             { level: 'info', message: 'worker 100 started', meta: undefined },
-            { level: 'info', message: 'worker 101 started', meta: undefined }
+            { level: 'info', message: 'worker 101 started', meta: undefined },
           ],
           stopped: [
             { level: 'info', message: 'primary started', meta: { pid: 1 } },
             { level: 'info', message: 'worker 100 started', meta: undefined },
             { level: 'info', message: 'worker 101 started', meta: undefined },
-            { level: 'info', message: 'primary process received SIGTERM signal', meta: undefined },
-            { level: 'info', message: 'signaled worker 100 with SIGTERM', meta: undefined },
-            { level: 'info', message: 'signaled worker 101 with SIGTERM', meta: undefined },
+            {
+              level: 'info',
+              message: 'primary process received SIGTERM signal',
+              meta: undefined,
+            },
+            {
+              level: 'info',
+              message: 'signaled worker 100 with SIGTERM',
+              meta: undefined,
+            },
+            {
+              level: 'info',
+              message: 'signaled worker 101 with SIGTERM',
+              meta: undefined,
+            },
             { level: 'info', message: 'worker 100 shutdown', meta: undefined },
             { level: 'info', message: 'worker 101 shutdown', meta: undefined },
-            { level: 'info', message: 'workers exited, shutting down daemonix', meta: undefined }
-          ]
+            {
+              level: 'info',
+              message: 'workers exited, shutting down daemonix',
+              meta: undefined,
+            },
+          ],
         },
         worker: {
           start: [
             { level: 'info', message: 'worker started', meta: { pid: 100 } },
             { level: 'info', message: 'starting app.init()', meta: undefined },
-            { level: 'info', message: 'finished app.init()', meta: undefined }
+            { level: 'info', message: 'finished app.init()', meta: undefined },
           ],
           stopped: [
             { level: 'info', message: 'worker started', meta: { pid: 100 } },
             { level: 'info', message: 'starting app.init()', meta: undefined },
             { level: 'info', message: 'finished app.init()', meta: undefined },
-            { level: 'info', message: 'worker process handling SIGTERM signal', meta: undefined },
+            {
+              level: 'info',
+              message: 'worker process handling SIGTERM signal',
+              meta: undefined,
+            },
             { level: 'info', message: 'starting app.dinit()', meta: undefined },
-            { level: 'info', message: 'finished app.dinit()', meta: undefined }
-          ]
-        }
-      }
-    }
+            { level: 'info', message: 'finished app.dinit()', meta: undefined },
+          ],
+        },
+      },
+    },
   },
   {
     enabled: true,
@@ -168,50 +188,66 @@ const DaemonixCases: DaemonixCase[] = [
       shutdownMode: 'CODE-ASYNC',
       timeout: 60000,
       daemonix: {
-        log: true
+        log: true,
       },
       os: {
-        cpuCount: 1
+        cpuCount: 1,
       },
       app: {
         initDelay: 20,
-        dinitDelay: 15
-      }
+        dinitDelay: 15,
+      },
     },
     results: {
       cluster: {
         workerProcessForkCount: 2,
-        workerProcessExitCounter: 2
+        workerProcessExitCounter: 2,
       },
       daemonix: {
         config: {
           restartOnException: true,
           count: 'auto',
           restartTimeout: 1000,
-          shutdownTimeout: 30000
-        }
+          shutdownTimeout: 30000,
+        },
       },
       logs: {
         primary: {
           start: [
             { level: 'info', message: 'primary started', meta: { pid: 1 } },
             { level: 'info', message: 'worker 100 started', meta: undefined },
-            { level: 'info', message: 'worker 101 started', meta: undefined }
+            { level: 'info', message: 'worker 101 started', meta: undefined },
           ],
           stopped: [
             { level: 'info', message: 'primary started', meta: { pid: 1 } },
             { level: 'info', message: 'worker 100 started', meta: undefined },
             { level: 'info', message: 'worker 101 started', meta: undefined },
-            { level: 'info', message: 'primary process received SIGTERM signal', meta: undefined },
-            { level: 'info', message: 'signaled worker 100 with SIGTERM', meta: undefined },
-            { level: 'info', message: 'signaled worker 101 with SIGTERM', meta: undefined },
+            {
+              level: 'info',
+              message: 'primary process received SIGTERM signal',
+              meta: undefined,
+            },
+            {
+              level: 'info',
+              message: 'signaled worker 100 with SIGTERM',
+              meta: undefined,
+            },
+            {
+              level: 'info',
+              message: 'signaled worker 101 with SIGTERM',
+              meta: undefined,
+            },
             { level: 'info', message: 'worker 100 shutdown', meta: undefined },
             { level: 'info', message: 'worker 101 shutdown', meta: undefined },
-            { level: 'info', message: 'workers exited, shutting down daemonix', meta: undefined }
-          ]
-        }
-      }
-    }
+            {
+              level: 'info',
+              message: 'workers exited, shutting down daemonix',
+              meta: undefined,
+            },
+          ],
+        },
+      },
+    },
   },
   {
     enabled: true,
@@ -220,50 +256,66 @@ const DaemonixCases: DaemonixCase[] = [
       shutdownMode: 'CODE-CALLBACK',
       timeout: 60000,
       daemonix: {
-        log: true
+        log: true,
       },
       os: {
-        cpuCount: 1
+        cpuCount: 1,
       },
       app: {
         initDelay: 20,
-        dinitDelay: 15
-      }
+        dinitDelay: 15,
+      },
     },
     results: {
       cluster: {
         workerProcessForkCount: 2,
-        workerProcessExitCounter: 2
+        workerProcessExitCounter: 2,
       },
       daemonix: {
         config: {
           restartOnException: true,
           count: 'auto',
           restartTimeout: 1000,
-          shutdownTimeout: 30000
-        }
+          shutdownTimeout: 30000,
+        },
       },
       logs: {
         primary: {
           start: [
             { level: 'info', message: 'primary started', meta: { pid: 1 } },
             { level: 'info', message: 'worker 100 started', meta: undefined },
-            { level: 'info', message: 'worker 101 started', meta: undefined }
+            { level: 'info', message: 'worker 101 started', meta: undefined },
           ],
           stopped: [
             { level: 'info', message: 'primary started', meta: { pid: 1 } },
             { level: 'info', message: 'worker 100 started', meta: undefined },
             { level: 'info', message: 'worker 101 started', meta: undefined },
-            { level: 'info', message: 'primary process received SIGTERM signal', meta: undefined },
-            { level: 'info', message: 'signaled worker 100 with SIGTERM', meta: undefined },
-            { level: 'info', message: 'signaled worker 101 with SIGTERM', meta: undefined },
+            {
+              level: 'info',
+              message: 'primary process received SIGTERM signal',
+              meta: undefined,
+            },
+            {
+              level: 'info',
+              message: 'signaled worker 100 with SIGTERM',
+              meta: undefined,
+            },
+            {
+              level: 'info',
+              message: 'signaled worker 101 with SIGTERM',
+              meta: undefined,
+            },
             { level: 'info', message: 'worker 100 shutdown', meta: undefined },
             { level: 'info', message: 'worker 101 shutdown', meta: undefined },
-            { level: 'info', message: 'workers exited, shutting down daemonix', meta: undefined }
-          ]
-        }
-      }
-    }
+            {
+              level: 'info',
+              message: 'workers exited, shutting down daemonix',
+              meta: undefined,
+            },
+          ],
+        },
+      },
+    },
   },
   {
     enabled: true,
@@ -272,116 +324,156 @@ const DaemonixCases: DaemonixCase[] = [
       shutdownMode: 'SIGINT',
       timeout: 60000,
       daemonix: {
-        log: true
+        log: true,
       },
       os: {
-        cpuCount: 1
+        cpuCount: 1,
       },
       app: {
         initDelay: 20,
-        dinitDelay: 15
-      }
+        dinitDelay: 15,
+      },
     },
     results: {
       cluster: {
         workerProcessForkCount: 2,
-        workerProcessExitCounter: 2
+        workerProcessExitCounter: 2,
       },
       daemonix: {
         config: {
           restartOnException: true,
           count: 'auto',
           restartTimeout: 1000,
-          shutdownTimeout: 30000
-        }
+          shutdownTimeout: 30000,
+        },
       },
       logs: {
         primary: {
           start: [
             { level: 'info', message: 'primary started', meta: { pid: 1 } },
             { level: 'info', message: 'worker 100 started', meta: undefined },
-            { level: 'info', message: 'worker 101 started', meta: undefined }
+            { level: 'info', message: 'worker 101 started', meta: undefined },
           ],
           stopped: [
             { level: 'info', message: 'primary started', meta: { pid: 1 } },
             { level: 'info', message: 'worker 100 started', meta: undefined },
             { level: 'info', message: 'worker 101 started', meta: undefined },
-            { level: 'info', message: 'primary process received SIGINT signal', meta: undefined },
-            { level: 'info', message: 'signaled worker 100 with SIGTERM', meta: undefined },
-            { level: 'info', message: 'signaled worker 101 with SIGTERM', meta: undefined },
+            {
+              level: 'info',
+              message: 'primary process received SIGINT signal',
+              meta: undefined,
+            },
+            {
+              level: 'info',
+              message: 'signaled worker 100 with SIGTERM',
+              meta: undefined,
+            },
+            {
+              level: 'info',
+              message: 'signaled worker 101 with SIGTERM',
+              meta: undefined,
+            },
             { level: 'info', message: 'worker 100 shutdown', meta: undefined },
             { level: 'info', message: 'worker 101 shutdown', meta: undefined },
-            { level: 'info', message: 'workers exited, shutting down daemonix', meta: undefined }
-          ]
+            {
+              level: 'info',
+              message: 'workers exited, shutting down daemonix',
+              meta: undefined,
+            },
+          ],
         },
         worker: {
           start: [
             { level: 'info', message: 'worker started', meta: { pid: 100 } },
             { level: 'info', message: 'starting app.init()', meta: undefined },
-            { level: 'info', message: 'finished app.init()', meta: undefined }
+            { level: 'info', message: 'finished app.init()', meta: undefined },
           ],
           stopped: [
             { level: 'info', message: 'worker started', meta: { pid: 100 } },
             { level: 'info', message: 'starting app.init()', meta: undefined },
             { level: 'info', message: 'finished app.init()', meta: undefined },
-            { level: 'info', message: 'worker process ignored SIGINT signal', meta: undefined },
-            { level: 'info', message: 'worker process handling SIGTERM signal', meta: undefined },
+            {
+              level: 'info',
+              message: 'worker process ignored SIGINT signal',
+              meta: undefined,
+            },
+            {
+              level: 'info',
+              message: 'worker process handling SIGTERM signal',
+              meta: undefined,
+            },
             { level: 'info', message: 'starting app.dinit()', meta: undefined },
-            { level: 'info', message: 'finished app.dinit()', meta: undefined }
-          ]
-        }
-      }
-    }
+            { level: 'info', message: 'finished app.dinit()', meta: undefined },
+          ],
+        },
+      },
+    },
   },
   {
     enabled: true,
     name: 'default daemonix config with 2 cpus',
     config: {
       daemonix: {
-        log: true
+        log: true,
       },
       os: {
-        cpuCount: 2
+        cpuCount: 2,
       },
       app: {
         initDelay: 100,
-        dinitDelay: 10
-      }
+        dinitDelay: 10,
+      },
     },
     results: {
       cluster: {
         workerProcessForkCount: 2,
-        workerProcessExitCounter: 2
+        workerProcessExitCounter: 2,
       },
       daemonix: {
         config: {
           restartOnException: true,
           count: 'auto',
           restartTimeout: 1000,
-          shutdownTimeout: 30000
-        }
+          shutdownTimeout: 30000,
+        },
       },
       logs: {
         primary: {
           start: [
             { level: 'info', message: 'primary started', meta: { pid: 1 } },
             { level: 'info', message: 'worker 100 started', meta: undefined },
-            { level: 'info', message: 'worker 101 started', meta: undefined }
+            { level: 'info', message: 'worker 101 started', meta: undefined },
           ],
           stopped: [
             { level: 'info', message: 'primary started', meta: { pid: 1 } },
             { level: 'info', message: 'worker 100 started', meta: undefined },
             { level: 'info', message: 'worker 101 started', meta: undefined },
-            { level: 'info', message: 'primary process received SIGINT signal', meta: undefined },
-            { level: 'info', message: 'signaled worker 100 with SIGTERM', meta: undefined },
-            { level: 'info', message: 'signaled worker 101 with SIGTERM', meta: undefined },
+            {
+              level: 'info',
+              message: 'primary process received SIGINT signal',
+              meta: undefined,
+            },
+            {
+              level: 'info',
+              message: 'signaled worker 100 with SIGTERM',
+              meta: undefined,
+            },
+            {
+              level: 'info',
+              message: 'signaled worker 101 with SIGTERM',
+              meta: undefined,
+            },
             { level: 'info', message: 'worker 100 shutdown', meta: undefined },
             { level: 'info', message: 'worker 101 shutdown', meta: undefined },
-            { level: 'info', message: 'workers exited, shutting down daemonix', meta: undefined }
-          ]
-        }
-      }
-    }
+            {
+              level: 'info',
+              message: 'workers exited, shutting down daemonix',
+              meta: undefined,
+            },
+          ],
+        },
+      },
+    },
   },
   {
     enabled: true,
@@ -389,27 +481,27 @@ const DaemonixCases: DaemonixCase[] = [
     config: {
       daemonix: {},
       os: {
-        cpuCount: 6
+        cpuCount: 6,
       },
       app: {
         initDelay: 100,
-        dinitDelay: 10
-      }
+        dinitDelay: 10,
+      },
     },
     results: {
       cluster: {
         workerProcessForkCount: 6,
-        workerProcessExitCounter: 6
+        workerProcessExitCounter: 6,
       },
       daemonix: {
         config: {
           restartOnException: true,
           count: 'auto',
           restartTimeout: 1000,
-          shutdownTimeout: 30000
-        }
-      }
-    }
+          shutdownTimeout: 30000,
+        },
+      },
+    },
   },
   {
     enabled: true,
@@ -417,31 +509,31 @@ const DaemonixCases: DaemonixCase[] = [
     config: {
       daemonix: {
         workers: {
-          count: 1
-        }
+          count: 1,
+        },
       },
       os: {
-        cpuCount: 4
+        cpuCount: 4,
       },
       app: {
         initDelay: 100,
-        dinitDelay: 10
-      }
+        dinitDelay: 10,
+      },
     },
     results: {
       cluster: {
         workerProcessForkCount: 1,
-        workerProcessExitCounter: 1
+        workerProcessExitCounter: 1,
       },
       daemonix: {
         config: {
           restartOnException: true,
           count: 1,
           restartTimeout: 1000,
-          shutdownTimeout: 30000
-        }
-      }
-    }
+          shutdownTimeout: 30000,
+        },
+      },
+    },
   },
   {
     enabled: true,
@@ -449,31 +541,31 @@ const DaemonixCases: DaemonixCase[] = [
     config: {
       daemonix: {
         workers: {
-          count: 1
-        }
+          count: 1,
+        },
       },
       os: {
-        cpuCount: 2
+        cpuCount: 2,
       },
       app: {
         initDelay: 100,
-        dinitDelay: 10
-      }
+        dinitDelay: 10,
+      },
     },
     results: {
       cluster: {
         workerProcessForkCount: 1,
-        workerProcessExitCounter: 1
+        workerProcessExitCounter: 1,
       },
       daemonix: {
         config: {
           restartOnException: true,
           count: 1,
           restartTimeout: 1000,
-          shutdownTimeout: 30000
-        }
-      }
-    }
+          shutdownTimeout: 30000,
+        },
+      },
+    },
   },
   {
     enabled: true,
@@ -481,31 +573,31 @@ const DaemonixCases: DaemonixCase[] = [
     config: {
       daemonix: {
         workers: {
-          count: 1
-        }
+          count: 1,
+        },
       },
       os: {
-        cpuCount: 6
+        cpuCount: 6,
       },
       app: {
         initDelay: 100,
-        dinitDelay: 10
-      }
+        dinitDelay: 10,
+      },
     },
     results: {
       cluster: {
         workerProcessForkCount: 1,
-        workerProcessExitCounter: 1
+        workerProcessExitCounter: 1,
       },
       daemonix: {
         config: {
           restartOnException: true,
           count: 1,
           restartTimeout: 1000,
-          shutdownTimeout: 30000
-        }
-      }
-    }
+          shutdownTimeout: 30000,
+        },
+      },
+    },
   },
   {
     enabled: true,
@@ -513,23 +605,23 @@ const DaemonixCases: DaemonixCase[] = [
     config: {
       daemonix: {
         workers: {
-          count: 4
-        }
+          count: 4,
+        },
       },
       os: {
-        cpuCount: 1
+        cpuCount: 1,
       },
       app: {
         initDelay: 100,
-        dinitDelay: 10
-      }
+        dinitDelay: 10,
+      },
     },
     results: {
       cluster: {
         workerProcessForkCount: 4,
-        workerProcessExitCounter: 4
-      }
-    }
+        workerProcessExitCounter: 4,
+      },
+    },
   },
   {
     enabled: true,
@@ -537,23 +629,23 @@ const DaemonixCases: DaemonixCase[] = [
     config: {
       daemonix: {
         workers: {
-          count: 4
-        }
+          count: 4,
+        },
       },
       os: {
-        cpuCount: 2
+        cpuCount: 2,
       },
       app: {
         initDelay: 100,
-        dinitDelay: 10
-      }
+        dinitDelay: 10,
+      },
     },
     results: {
       cluster: {
         workerProcessForkCount: 4,
-        workerProcessExitCounter: 4
-      }
-    }
+        workerProcessExitCounter: 4,
+      },
+    },
   },
   {
     enabled: true,
@@ -561,24 +653,24 @@ const DaemonixCases: DaemonixCase[] = [
     config: {
       daemonix: {
         workers: {
-          count: 4
-        }
+          count: 4,
+        },
       },
       os: {
-        cpuCount: 6
+        cpuCount: 6,
       },
       app: {
         initDelay: 100,
-        dinitDelay: 10
-      }
+        dinitDelay: 10,
+      },
     },
     results: {
       cluster: {
         workerProcessForkCount: 4,
-        workerProcessExitCounter: 4
-      }
-    }
-  }
+        workerProcessExitCounter: 4,
+      },
+    },
+  },
 ];
 
 interface MocksBlock {
@@ -592,7 +684,11 @@ interface MocksBlock {
   logger: Mocks.Logger;
 }
 
-function evalLogResults(actual: Mocks.LoggerRecord[], expected: Mocks.LoggerRecord[], messagePrefix: string) {
+function evalLogResults(
+  actual: Mocks.LoggerRecord[],
+  expected: Mocks.LoggerRecord[],
+  messagePrefix: string,
+) {
   messagePrefix = messagePrefix.trim() + ': ';
   // console.log('actual logs', actual);
   // covers all the entries in actual that are matches by an entry in expected
@@ -602,7 +698,11 @@ function evalLogResults(actual: Mocks.LoggerRecord[], expected: Mocks.LoggerReco
       actualEntry = actual[i];
     }
 
-    assert.deepStrictEqual(actualEntry, expectedEntry, messagePrefix + `log entry ${i} must match`);
+    assert.deepStrictEqual(
+      actualEntry,
+      expectedEntry,
+      messagePrefix + `log entry ${i} must match`,
+    );
   });
 
   // if actual has more entries than expected, this will handle those errors
@@ -610,65 +710,118 @@ function evalLogResults(actual: Mocks.LoggerRecord[], expected: Mocks.LoggerReco
     chai.assert.deepStrictEqual(
       actual.splice(expected.length),
       [],
-      messagePrefix + `log entries ${expected.length} through ${actual.length - 1} shouldn't exist`
+      messagePrefix +
+        `log entries ${expected.length} through ${actual.length - 1} shouldn't exist`,
     );
   }
 }
 
-function evalResultsPrimaryStarted(daemonixCase: DaemonixCase, mocks: MocksBlock): void {
+function evalResultsPrimaryStarted(
+  daemonixCase: DaemonixCase,
+  mocks: MocksBlock,
+): void {
   if (daemonixCase.results.logs?.primary?.start) {
-    evalLogResults(mocks.logger.get(), daemonixCase.results.logs.primary.start, 'running daemonix primary');
-  }
-
-  if (daemonixCase.results.cluster) {
-    assert.strictEqual(
-      mocks.cluster.workerProcessForkCount,
-      daemonixCase.results.cluster.workerProcessForkCount,
-      'should have started correct number of workers'
+    evalLogResults(
+      mocks.logger.get(),
+      daemonixCase.results.logs.primary.start,
+      'running daemonix primary',
     );
   }
-  assert.strictEqual(mocks.cluster.workerProcessExitCounter, 0, 'should have stopped no workers');
 
-  assert.strictEqual(mocks.process.exitCount, 0, 'there should be no exit count for running primary');
-  assert.strictEqual(mocks.process.lastExitCode, -1, 'there should be no exit code for running primary');
+  if (daemonixCase.results.cluster) {
+    assert.strictEqual(
+      mocks.cluster.workerProcessForkCount,
+      daemonixCase.results.cluster.workerProcessForkCount,
+      'should have started correct number of workers',
+    );
+  }
+  assert.strictEqual(
+    mocks.cluster.workerProcessExitCounter,
+    0,
+    'should have stopped no workers',
+  );
+
+  assert.strictEqual(
+    mocks.process.exitCount,
+    0,
+    'there should be no exit count for running primary',
+  );
+  assert.strictEqual(
+    mocks.process.lastExitCode,
+    -1,
+    'there should be no exit code for running primary',
+  );
 }
 
-function evalResultsWorkerStarted(daemonixCase: DaemonixCase, mocks: MocksBlock): void {
+function evalResultsWorkerStarted(
+  daemonixCase: DaemonixCase,
+  mocks: MocksBlock,
+): void {
   if (daemonixCase.results.logs?.worker?.start) {
-    evalLogResults(mocks.logger.get(), daemonixCase.results.logs.worker.start, 'running daemonix worker');
+    evalLogResults(
+      mocks.logger.get(),
+      daemonixCase.results.logs.worker.start,
+      'running daemonix worker',
+    );
   }
 }
 
-function evalResultsPrimaryStopped(daemonixCase: DaemonixCase, mocks: MocksBlock): void {
+function evalResultsPrimaryStopped(
+  daemonixCase: DaemonixCase,
+  mocks: MocksBlock,
+): void {
   if (daemonixCase.results.logs?.primary?.stopped) {
-    evalLogResults(mocks.logger.get(), daemonixCase.results.logs.primary.stopped, 'stopped daemonix primary');
+    evalLogResults(
+      mocks.logger.get(),
+      daemonixCase.results.logs.primary.stopped,
+      'stopped daemonix primary',
+    );
   }
 
   if (daemonixCase.results.cluster) {
     assert.strictEqual(
       mocks.cluster.workerProcessForkCount,
       daemonixCase.results.cluster.workerProcessForkCount,
-      'should have stopped correct number of workers'
+      'should have stopped correct number of workers',
     );
 
     assert.strictEqual(
       mocks.cluster.workerProcessExitCounter,
       daemonixCase.results.cluster.workerProcessExitCounter,
-      'should have stopped all workers'
+      'should have stopped all workers',
     );
 
-    assert.strictEqual(mocks.process.exitCount, 1, 'the primary process must have exited');
-    assert.strictEqual(mocks.process.lastExitCode, 0, 'there should be a correct exit code for stopped primary');
+    assert.strictEqual(
+      mocks.process.exitCount,
+      1,
+      'the primary process must have exited',
+    );
+    assert.strictEqual(
+      mocks.process.lastExitCode,
+      0,
+      'there should be a correct exit code for stopped primary',
+    );
   }
 }
 
-function evalResultsWorkerStopped(daemonixCase: DaemonixCase, mocks: MocksBlock): void {
+function evalResultsWorkerStopped(
+  daemonixCase: DaemonixCase,
+  mocks: MocksBlock,
+): void {
   if (daemonixCase.results.logs?.worker?.stopped) {
-    evalLogResults(mocks.logger.get(), daemonixCase.results.logs.worker.stopped, 'running daemonix worker');
+    evalLogResults(
+      mocks.logger.get(),
+      daemonixCase.results.logs.worker.stopped,
+      'running daemonix worker',
+    );
   }
 }
 
-function getMocks(App: MockApp, config: MockConfigs, isPrimary: boolean): MocksBlock {
+function getMocks(
+  App: MockApp,
+  config: MockConfigs,
+  isPrimary: boolean,
+): MocksBlock {
   const app = new App();
 
   if (config.app) {
@@ -695,7 +848,10 @@ function getMocks(App: MockApp, config: MockConfigs, isPrimary: boolean): MocksB
   // inject mocked dependencies
   daemonix['_os'] = new Mocks.OS(config.os?.cpuCount ? config.os?.cpuCount : 1);
   daemonix['_cluster'] = new Mocks.Cluster(isPrimary);
-  daemonix['_process'] = new Mocks.Process(isPrimary ? 1 : 100, config.process?.argv);
+  daemonix['_process'] = new Mocks.Process(
+    isPrimary ? 1 : 100,
+    config.process?.argv,
+  );
   daemonix['_spawner'] = new Mocks.Spawner();
   daemonix['_setTimeout'] = timeout.getTimeout();
 
@@ -707,7 +863,7 @@ function getMocks(App: MockApp, config: MockConfigs, isPrimary: boolean): MocksB
     process: <Mocks.Process>daemonix['_process'],
     spawner: <Mocks.Spawner>daemonix['_spawner'],
     setTimeout: <Mocks.Timeout>timeout,
-    logger: <Mocks.Logger>logger
+    logger: <Mocks.Logger>logger,
   };
 }
 
@@ -716,7 +872,7 @@ function buildTest(
   daemonixCase: DaemonixCase,
   isPrimary: boolean,
   runMode: string,
-  shutdownMode: 'SIGTERM' | 'SIGINT' | 'CODE-ASYNC' | 'CODE-CALLBACK'
+  shutdownMode: 'SIGTERM' | 'SIGINT' | 'CODE-ASYNC' | 'CODE-CALLBACK',
 ) {
   const testName = `${daemonixCase.name}: ${
     isPrimary ? 'Primary' : 'Worker'
@@ -738,7 +894,11 @@ function buildTest(
 
       // log'DEBUG 6');
 
-      chai.assert.strictEqual(mocks.daemonix.isPrimary, isPrimary, 'isPrimary getter should be correct');
+      chai.assert.strictEqual(
+        mocks.daemonix.isPrimary,
+        isPrimary,
+        'isPrimary getter should be correct',
+      );
 
       // start daemonix
       let isPrimaryActual: Types.ProcessTypeValues | undefined;
@@ -750,14 +910,16 @@ function buildTest(
         case 'callback':
           // log'DEBUG 8');
           isPrimaryActual = <Types.ProcessTypeValues | undefined>(
-            await new Promise<Types.ProcessTypeValues | undefined>((resolve, reject) => {
-              mocks.daemonix.run((err, type) => {
-                if (err) {
-                  return reject(err);
-                }
-                resolve(type);
-              });
-            })
+            await new Promise<Types.ProcessTypeValues | undefined>(
+              (resolve, reject) => {
+                mocks.daemonix.run((err, type) => {
+                  if (err) {
+                    return reject(err);
+                  }
+                  resolve(type);
+                });
+              },
+            )
           );
           break;
       }
@@ -765,8 +927,10 @@ function buildTest(
 
       chai.assert.strictEqual(
         isPrimaryActual,
-        isPrimary ? mocks.daemonix.CONSTANTS.PROCESS_TYPES.PRIMARY : mocks.daemonix.CONSTANTS.PROCESS_TYPES.WORKER,
-        'run type primary/worker must match'
+        isPrimary
+          ? mocks.daemonix.CONSTANTS.PROCESS_TYPES.PRIMARY
+          : mocks.daemonix.CONSTANTS.PROCESS_TYPES.WORKER,
+        'run type primary/worker must match',
       );
 
       // log'DEBUG 10');
@@ -806,7 +970,7 @@ function buildTest(
                 return reject(err);
               }
               resolve();
-            })
+            }),
           );
           break;
       }
@@ -851,13 +1015,23 @@ function buildTest(
       }
       // log'DEBUG 26');
     },
-    daemonixCase.config.timeout ? daemonixCase.config.timeout : 5000
+    daemonixCase.config.timeout ? daemonixCase.config.timeout : 5000,
   );
 }
 
-function buildTestPrimaryOrWorker(appCase: AppCase, daemonixCase: DaemonixCase, isPrimary: boolean): void {
+function buildTestPrimaryOrWorker(
+  appCase: AppCase,
+  daemonixCase: DaemonixCase,
+  isPrimary: boolean,
+): void {
   ['async', 'callback'].forEach(runMode =>
-    buildTest(appCase, daemonixCase, isPrimary, runMode, daemonixCase.config.shutdownMode || 'SIGINT')
+    buildTest(
+      appCase,
+      daemonixCase,
+      isPrimary,
+      runMode,
+      daemonixCase.config.shutdownMode || 'SIGINT',
+    ),
   );
 }
 
@@ -880,10 +1054,10 @@ describe('Test Primary Logic', () => {
       Mocks.AppASync,
       {
         daemonix: {
-          log: true
-        }
+          log: true,
+        },
       },
-      true
+      true,
     );
 
     await mocks.daemonix['_terminationHandler']('SIGINT');
@@ -894,11 +1068,12 @@ describe('Test Primary Logic', () => {
       [
         {
           level: 'warn',
-          message: 'process received SIGINT signal before daemonix finished initializing',
-          meta: undefined
-        }
+          message:
+            'process received SIGINT signal before daemonix finished initializing',
+          meta: undefined,
+        },
       ],
-      'should get the warning log entry'
+      'should get the warning log entry',
     );
   });
 
@@ -923,8 +1098,8 @@ describe('Test Primary Logic', () => {
             {
               level: 'error',
               message: 'UNCAUGHT EXCEPTION',
-              meta: 'uncaught exception'
-            }
+              meta: 'uncaught exception',
+            },
           ],
           worker: [
             { level: 'info', message: 'worker started', meta: { pid: 100 } },
@@ -933,9 +1108,9 @@ describe('Test Primary Logic', () => {
             {
               level: 'error',
               message: 'UNCAUGHT EXCEPTION',
-              meta: 'uncaught exception'
-            }
-          ]
+              meta: 'uncaught exception',
+            },
+          ],
         },
         dontRestart: {
           primary: [
@@ -944,7 +1119,7 @@ describe('Test Primary Logic', () => {
               level: 'error',
               message:
                 'DAEMONIX RUNNING WITH restartOnException set to FALSE. THIS SHOULD ONLY BE USED FOR DEBUG AND TESTING. DO NOT RUN THIS IN PRODUCTION.',
-              meta: undefined
+              meta: undefined,
             },
             { level: 'info', message: 'worker 100 started', meta: undefined },
             { level: 'info', message: 'worker 101 started', meta: undefined },
@@ -952,13 +1127,13 @@ describe('Test Primary Logic', () => {
               level: 'error',
               message:
                 'DAEMONIX RUNNING WITH restartOnException set to FALSE. THIS SHOULD ONLY BE USED FOR DEBUG AND TESTING. DO NOT RUN THIS IN PRODUCTION.',
-              meta: undefined
+              meta: undefined,
             },
             {
               level: 'error',
               message: 'UNCAUGHT EXCEPTION',
-              meta: 'uncaught exception'
-            }
+              meta: 'uncaught exception',
+            },
           ],
           worker: [
             { level: 'info', message: 'worker started', meta: { pid: 100 } },
@@ -966,7 +1141,7 @@ describe('Test Primary Logic', () => {
               level: 'error',
               message:
                 'DAEMONIX RUNNING WITH restartOnException set to FALSE. THIS SHOULD ONLY BE USED FOR DEBUG AND TESTING. DO NOT RUN THIS IN PRODUCTION.',
-              meta: undefined
+              meta: undefined,
             },
             { level: 'info', message: 'starting app.init()', meta: undefined },
             { level: 'info', message: 'finished app.init()', meta: undefined },
@@ -974,15 +1149,15 @@ describe('Test Primary Logic', () => {
               level: 'error',
               message:
                 'DAEMONIX RUNNING WITH restartOnException set to FALSE. THIS SHOULD ONLY BE USED FOR DEBUG AND TESTING. DO NOT RUN THIS IN PRODUCTION.',
-              meta: undefined
+              meta: undefined,
             },
             {
               level: 'error',
               message: 'UNCAUGHT EXCEPTION',
-              meta: 'uncaught exception'
-            }
-          ]
-        }
+              meta: 'uncaught exception',
+            },
+          ],
+        },
       };
 
       it.only(testName, async () => {
@@ -992,11 +1167,11 @@ describe('Test Primary Logic', () => {
             daemonix: {
               log: true,
               workers: {
-                restartOnException: restart
-              }
-            }
+                restartOnException: restart,
+              },
+            },
           },
-          isPrimary
+          isPrimary,
         );
 
         await mocks.daemonix.run();
@@ -1004,7 +1179,10 @@ describe('Test Primary Logic', () => {
         // let the process settle
         await wait(100);
 
-        mocks.process.emit('uncaughtException', new Error('uncaught exception'));
+        mocks.process.emit(
+          'uncaughtException',
+          new Error('uncaught exception'),
+        );
 
         // let events settle
         await wait(10);
@@ -1020,27 +1198,42 @@ describe('Test Primary Logic', () => {
             [
               {
                 pid: isPrimary ? 1 : 100,
-                signal: 'SIGTERM'
-              }
+                signal: 'SIGTERM',
+              },
             ],
-            'the exit code history should match'
+            'the exit code history should match',
           );
         }
 
         // we use the process.kill() method instead of process.exit() to handle uncaught exceptions
-        chai.assert.strictEqual(mocks.process.exitCount, 0, 'should not have exited');
+        chai.assert.strictEqual(
+          mocks.process.exitCount,
+          0,
+          'should not have exited',
+        );
 
         const logs = mocks.logger.get();
 
         logs.forEach(entry => {
-          if (entry.level === 'error' && entry.meta && (entry.meta as Error).message) {
+          if (
+            entry.level === 'error' &&
+            entry.meta &&
+            (entry.meta as Error).message
+          ) {
             entry.meta = (entry.meta as Error).message || undefined;
           }
         });
 
-        const expectedLogs = EXPECTED_LOGS[restart ? 'restart' : 'dontRestart'][isPrimary ? 'primary' : 'worker'];
+        const expectedLogs =
+          EXPECTED_LOGS[restart ? 'restart' : 'dontRestart'][
+            isPrimary ? 'primary' : 'worker'
+          ];
 
-        evalLogResults(logs, expectedLogs, 'log entries should reflect the appropriate errors');
+        evalLogResults(
+          logs,
+          expectedLogs,
+          'log entries should reflect the appropriate errors',
+        );
 
         if (!restart) {
           await mocks.daemonix.stop();
@@ -1054,10 +1247,10 @@ describe('Test Primary Logic', () => {
       Mocks.AppASync,
       {
         daemonix: {
-          log: true
-        }
+          log: true,
+        },
       },
-      true
+      true,
     );
 
     await mocks.daemonix.run();
@@ -1077,14 +1270,30 @@ describe('Test Primary Logic', () => {
         { level: 'info', message: 'primary started', meta: { pid: 1 } },
         { level: 'info', message: 'worker 100 started', meta: undefined },
         { level: 'info', message: 'worker 101 started', meta: undefined },
-        { level: 'info', message: 'primary process received SIGTERM signal', meta: undefined },
-        { level: 'info', message: 'signaled worker 100 with SIGTERM', meta: undefined },
-        { level: 'info', message: 'signaled worker 101 with SIGTERM', meta: undefined },
+        {
+          level: 'info',
+          message: 'primary process received SIGTERM signal',
+          meta: undefined,
+        },
+        {
+          level: 'info',
+          message: 'signaled worker 100 with SIGTERM',
+          meta: undefined,
+        },
+        {
+          level: 'info',
+          message: 'signaled worker 101 with SIGTERM',
+          meta: undefined,
+        },
         { level: 'info', message: 'worker 100 shutdown', meta: undefined },
         { level: 'info', message: 'worker 101 shutdown', meta: undefined },
-        { level: 'info', message: 'workers exited, shutting down daemonix', meta: undefined }
+        {
+          level: 'info',
+          message: 'workers exited, shutting down daemonix',
+          meta: undefined,
+        },
       ],
-      'should have exited'
+      'should have exited',
     );
   });
 
@@ -1093,10 +1302,10 @@ describe('Test Primary Logic', () => {
       Mocks.AppASync,
       {
         daemonix: {
-          log: true
-        }
+          log: true,
+        },
       },
-      true
+      true,
     );
 
     await mocks.daemonix.run();
@@ -1123,28 +1332,50 @@ describe('Test Primary Logic', () => {
         { level: 'info', message: 'primary started', meta: { pid: 1 } },
         { level: 'info', message: 'worker 100 started', meta: undefined },
         { level: 'info', message: 'worker 101 started', meta: undefined },
-        { level: 'info', message: 'primary process received SIGTERM signal', meta: undefined },
-        { level: 'info', message: 'signaled worker 100 with SIGTERM', meta: undefined },
-        { level: 'info', message: 'signaled worker 101 with SIGTERM', meta: undefined },
+        {
+          level: 'info',
+          message: 'primary process received SIGTERM signal',
+          meta: undefined,
+        },
+        {
+          level: 'info',
+          message: 'signaled worker 100 with SIGTERM',
+          meta: undefined,
+        },
+        {
+          level: 'info',
+          message: 'signaled worker 101 with SIGTERM',
+          meta: undefined,
+        },
         { level: 'info', message: 'worker 100 shutdown', meta: undefined },
         { level: 'info', message: 'worker 101 shutdown', meta: undefined },
-        { level: 'info', message: 'workers exited, shutting down daemonix', meta: undefined }
+        {
+          level: 'info',
+          message: 'workers exited, shutting down daemonix',
+          meta: undefined,
+        },
       ],
-      'should have exited'
+      'should have exited',
     );
   });
 
-  DaemonixCases.forEach(daemonixCase => buildTestPrimaryOrWorker(AppCases[0], daemonixCase, true));
+  DaemonixCases.forEach(daemonixCase =>
+    buildTestPrimaryOrWorker(AppCases[0], daemonixCase, true),
+  );
 });
 
 function buildAppWorkerCase(appCase: AppCase): void {
   if (appCase.enabled) {
     describe(appCase.name, () =>
-      DaemonixCases.forEach(daemonixCase => buildTestPrimaryOrWorker(appCase, daemonixCase, false))
+      DaemonixCases.forEach(daemonixCase =>
+        buildTestPrimaryOrWorker(appCase, daemonixCase, false),
+      ),
     );
   } else {
     describe.skip(appCase.name, () =>
-      DaemonixCases.forEach(daemonixCase => buildTestPrimaryOrWorker(appCase, daemonixCase, false))
+      DaemonixCases.forEach(daemonixCase =>
+        buildTestPrimaryOrWorker(appCase, daemonixCase, false),
+      ),
     );
   }
 }
