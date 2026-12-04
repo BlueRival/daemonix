@@ -618,3 +618,6 @@ Every change reaches `main` through a pull request, and every merged pull reques
 3. Lint and the tests run on each supported version of Node.js.
 4. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
 5. Every other open pull request is rebuilt on the new `main` and gets its next version.
+
+A pull request from Dependabot needs no scope line and no person. It counts as a revision, and it is merged and
+released by itself once lint and the tests pass on every supported version of Node.js.

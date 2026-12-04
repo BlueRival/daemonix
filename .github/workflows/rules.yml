@@ -81,6 +81,14 @@ jobs:
               git push origin "HEAD:refs/heads/$HEAD_BRANCH"
               ;;
           esac
+      # A dependency update needs no person: once every required check passes, GitHub
+      # merges it, which releases it as a revision.
+      - name: Merge a dependency update when its checks pass
+        if: steps.bot.outputs.token && github.event.pull_request.user.login == 'dependabot[bot]'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --merge "$PULL_REQUEST"
       # The bot cannot push to a fork. There the author sets the version, and this checks it.
       - name: Check the version of a fork
         if: ${{ !steps.bot.outputs.token }}
