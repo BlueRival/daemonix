@@ -25,6 +25,7 @@ CLI tool.
 
 - [Basic Usage](#basic-usage)
 - [Advanced Usage](#advanced-usage)
+- [Sizing CPU and Memory](#sizing-cpu-and-memory)
 - [Comparison](#comparison)
   - [Feature Matrix](#feature-matrix)
   - [Why not PM2?](#why-not-pm2)
@@ -143,7 +144,7 @@ const log: Logger = (level, message, meta) => {
 };
 
 const workers: WorkersOptions = {
-  count: 'auto', // number > 0, or 'auto'. 'auto' uses one worker per CPU core with a minimum of 2 workers. default: 1 worker
+  count: 'auto', // number > 0, or 'auto'. 'auto' uses one worker per available CPU with a minimum of 2 workers. default: 2 workers
   restartTimeout: 1000, // number of milliseconds to wait before restarting a failed worker. default: 1000
   shutdownTimeout: 30000, // number of milliseconds to wait on app.dinit() to return before the worker is killed. default: 30000
   exitOnException: true, // if TRUE, a child process will exit on uncaught exception and restart. We HIGHLY recommend only setting this to FALSE for testing. default: TRUE
@@ -181,7 +182,7 @@ daemonix({
     // meta can be an Error or some other simple JSON object
   },
   workers: {
-    count: 'auto', // number > 0, or 'auto'. 'auto' uses one worker per CPU core with a minimum of 2 workers. default: 1 worker
+    count: 'auto', // number > 0, or 'auto'. 'auto' uses one worker per available CPU with a minimum of 2 workers. default: 2 workers
     restartTimeout: 1000, // number of milliseconds to wait before restarting a failed worker. default: 1000
     shutdownTimeout: 30000, // number of milliseconds to wait on app.dinit() to return before the worker is killed. default: 30000
     exitOnException: true, // if TRUE, a child process will exit on uncaught exception and restart. We HIGHLY recommend only setting this to FALSE for testing. default: TRUE
@@ -200,13 +201,32 @@ your fancy logging system, we recommend just hitting stderr or some log file. Ei
 
 ### workers field
 
-#### workers.count: default 1
+#### workers.count: default 2
 
-The number of worker processes.
+The number of worker processes: a number above 0, or `'auto'`.
 
-Why do we default to two workers on auto even if the system only has 1 CPU? If your process dies due to an uncaught
-exception, you don't want to take down your entire server. Having a minimum of two workers prevents this from happening.
-If you need to scale differently, you can set this dynamically in your bootstrap file.
+- A number is used as given.
+- `'auto'` starts one worker for each CPU the process may use, and never fewer than 2.
+
+`'auto'` finds the CPU count by itself. There is no setting for it, and the same code runs on a laptop, a virtual
+machine, and a container:
+
+1. If a CPU limit applies to the process, the limit is the count, rounded up. A limit of 2.5 CPUs counts as 3, and
+   a limit of 0.5 CPU counts as 1. This is the limit set by Docker `--cpus`, Kubernetes `resources.limits.cpu`, or an
+   ECS task. Daemonix reads it from the Linux cgroup files, at every level from the process's own cgroup up to the
+   root, and uses the smallest one.
+2. If no limit applies, the count is the number of CPUs the process can run on, from
+   [`os.availableParallelism()`](https://nodejs.org/api/os.html#osavailableparallelism). On a Node.js version older
+   than 18.14, which lacks that function, it is the number of cores.
+3. A count of 1 becomes 2.
+
+The count and what decided it are logged once at start, at level `info`: `auto worker count: 3 (cgroup quota)`.
+
+Why two workers on auto even if the system only has 1 CPU? If your process dies due to an uncaught exception, you
+don't want to take down your entire server. Having a minimum of two workers prevents this from happening. If you need
+to scale differently, set a number.
+
+[Sizing CPU and Memory](#sizing-cpu-and-memory) says how much CPU and memory to give the count that `'auto'` picks.
 
 #### workers.restartTimeout: default 1000
 
@@ -225,6 +245,60 @@ be set between 2x and 3x times expected shutdown time.
 This should only be set to FALSE for testing and debugging. NEVER release production code with this set to FALSE. Only
 set this to FALSE if you have an uncaught exception firing and you are trying to debug application state without the
 process exiting.
+
+## Sizing CPU and Memory
+
+A Node.js process runs your JavaScript on one thread, so one process uses about one CPU core and no more. Capacity
+comes from running more processes, and each process needs its own memory. Three rules follow:
+
+| Rule                                     | Why                                                                                    |
+| ---------------------------------------- | -------------------------------------------------------------------------------------- |
+| One Node.js process per CPU core         | Fewer leaves cores idle. More makes processes wait for each other.                     |
+| At least 2 processes                     | When one dies, the other keeps answering while Daemonix restarts the first.            |
+| 1 GB of memory per process, ideally 2 GB | Each process has its own heap and its own heap limit, and needs room above that limit. |
+
+`workers.count: 'auto'` applies the first two rules for you. The third is yours: give the machine or the container
+enough memory for the number of workers that `'auto'` starts.
+
+| CPUs given to the machine or container | Workers `'auto'` starts | Memory, minimum | Memory, ideal |
+| -------------------------------------: | ----------------------: | --------------: | ------------: |
+|                                    0.5 |                       2 |            2 GB |          4 GB |
+|                                      1 |                       2 |            2 GB |          4 GB |
+|                                      2 |                       2 |            2 GB |          4 GB |
+|                                    2.5 |                       3 |            3 GB |          6 GB |
+|                                      4 |                       4 |            4 GB |          8 GB |
+|                                      8 |                       8 |            8 GB |         16 GB |
+
+Below 2 CPUs the two workers share what there is. That keeps the app up when one worker dies, but it adds no
+capacity. Give a production container at least 2 CPUs.
+
+### The memory limit of each process
+
+Every Node.js process has a limit on its heap, set with
+[`--max-old-space-size`](https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib). Close to the limit the
+process slows down, because it spends more of its time collecting garbage. At the limit it exits with an out of memory
+error, and Daemonix starts a new worker.
+
+The heap is not all the memory a process uses. Buffers, compiled code, and stacks are outside it. So the memory you
+give each process has to be larger than its heap limit. If it is not, the container runs out of memory before any
+worker reaches its own limit, and the kernel kills the whole container instead of one worker.
+
+Set the heap limit to about three quarters of the memory of each process. Node.js recommends the same share: 1536 on
+a machine with 2 GiB.
+
+| Memory per process | Heap limit                  | Room above the heap |
+| -----------------: | --------------------------- | ------------------: |
+|     1 GB (minimum) | `--max-old-space-size=768`  |              256 MB |
+|       2 GB (ideal) | `--max-old-space-size=1536` |              512 MB |
+
+Set it in `NODE_OPTIONS`, so that the master process and every worker get the same limit:
+
+```bash
+NODE_OPTIONS=--max-old-space-size=1536 node server.js
+```
+
+The master process is one more process. It only starts and watches the workers and never runs your app, so it stays
+small and fits in the room above the heaps.
 
 ## Comparison
 
@@ -464,10 +538,9 @@ tool in your OS.
   Daemonix will create all of the worker processes.
   - Master Mode
     - Daemonix will see that it started as the master process.
-    - Daemonix will determine the number of works needed based on options passed to `daemonix()`. Default for number
-      of workers is `auto`, which indicates one worker per CPU core. Note that a single CPU core with
-      Hyper-Threading
-      will only get one worker in `auto` mode. If an exact, positive integer is supplied in options, then that exact
+    - Daemonix will determine the number of works needed based on options passed to `daemonix()`. The default is 2
+      workers. With `auto`, it is one worker per CPU the process may use, with a minimum of 2; see
+      [workers.count](#workerscount-default-2). If an exact, positive integer is supplied in options, then that exact
       number of workers will be used regardless of CPU count.
     - Daemonix will create a [Node.JS cluster](https://nodejs.org/docs/latest-v12.x/api/cluster.html)
     - Daemonix will create the number of workers needed.
