@@ -44,6 +44,7 @@
       "files": ["src/**", "lint/**"],
       "rules": {
         "complexity": ["error", { "max": 8 }],
+        "daemonix/cognitive-complexity": "error",
         "max-depth": ["error", 3],
         "max-lines": [
           "error",

@@ -822,8 +822,8 @@ Things to do:
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two
   user files it checks are in `test/consumer`.
 - Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.
-  The lint covers every JavaScript and TypeScript file, and limits how long and how branched a function in `src` may
-  be. The lint rules of Daemonix's own are in `lint/rules.mts`, and their tests in `test/lint`.
+  The lint covers every JavaScript and TypeScript file, and limits how long, how branched and how hard to follow a
+  function in `src` may be. The lint rules of Daemonix's own are in `lint/rules.mts`, and their tests in `test/lint`.
 - No `any`, no `unknown`, no type assertion, no `!` after a value, and no function that calls itself. `npm run lint`
   fails on each of them.
 - Code must be awesome!

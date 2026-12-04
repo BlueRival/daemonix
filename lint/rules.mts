@@ -148,10 +148,176 @@ const noRecursion: Rule = {
   },
 };
 
+// Cognitive complexity, the measure of SonarSource, says how hard a function is to follow.
+// - 1 for each if, else if, else, switch, loop, catch, ternary, run of one logical operator,
+//   and break or continue with a label.
+// - An if, a switch, a loop, a catch and a ternary add 1 more for each of those five that
+//   they are in. An else if is no deeper than its if.
+// - A function inside another is counted on its own.
+const COGNITIVE_LIMIT = 10;
+
+// With the if, the kinds of syntax that add 1 more for each of them that they are in.
+const NESTING_KINDS = [
+  'SwitchStatement',
+  'ForStatement',
+  'ForInStatement',
+  'ForOfStatement',
+  'WhileStatement',
+  'DoWhileStatement',
+  'CatchClause',
+  'ConditionalExpression',
+];
+
+// The count of one function while the linter is in it. Only `Counts` changes it.
+interface Count {
+  score: number;
+  depth: number;
+}
+
+// The counts of the functions the linter is in, innermost last. Code outside every function
+// is not counted.
+class Counts {
+  readonly #counts: Count[] = [];
+
+  startFunction(): void {
+    this.#counts.push({ score: 0, depth: 0 });
+  }
+
+  /** Ends the innermost function and gives its score. */
+  endFunction(): number {
+    return this.#counts.pop()?.score ?? 0;
+  }
+
+  /** Adds to the score of the innermost function. */
+  add(score: number): void {
+    const count = this.#counts.at(-1);
+    if (count !== undefined) {
+      count.score += score;
+    }
+  }
+
+  /** Goes into a kind of syntax that nests: 1, and 1 for each such one around it. */
+  nest(): void {
+    const count = this.#counts.at(-1);
+    if (count !== undefined) {
+      count.score += 1 + count.depth;
+      count.depth += 1;
+    }
+  }
+
+  /** Leaves what `nest` went into. */
+  unnest(): void {
+    const count = this.#counts.at(-1);
+    if (count !== undefined) {
+      count.depth -= 1;
+    }
+  }
+}
+
+function nestingHandlers(counts: Counts): Visitor {
+  const enter = (): void => {
+    counts.nest();
+  };
+  const leave = (): void => {
+    counts.unnest();
+  };
+  return Object.fromEntries(
+    NESTING_KINDS.flatMap((kind): [string, () => void][] => [
+      [kind, enter],
+      [`${kind}:exit`, leave],
+    ]),
+  );
+}
+
+// An else if is the if that another if has as its else. It adds 1 and does not nest.
+function ifHandlers(counts: Counts): Visitor {
+  const elseIfs = new Set<number>();
+  return {
+    IfStatement(node) {
+      const { alternate } = node;
+      if (elseIfs.has(node.start)) {
+        counts.add(1);
+      } else {
+        counts.nest();
+      }
+      if (alternate?.type === 'IfStatement') {
+        elseIfs.add(alternate.start);
+      } else if (alternate !== null) {
+        counts.add(1);
+      }
+    },
+    'IfStatement:exit'(node) {
+      if (!elseIfs.has(node.start)) {
+        counts.unnest();
+      }
+    },
+  };
+}
+
+// A run of one logical operator adds 1 where it starts: `a && b && c` adds 1, and
+// `a && b || c` adds 2. A break or a continue adds 1 when it has a label.
+function flatHandlers(counts: Counts): Visitor {
+  return {
+    LogicalExpression(node) {
+      const { parent } = node;
+      const continuesRun =
+        parent.type === 'LogicalExpression' &&
+        parent.operator === node.operator;
+      if (!continuesRun) {
+        counts.add(1);
+      }
+    },
+    BreakStatement(node) {
+      if (node.label !== null) {
+        counts.add(1);
+      }
+    },
+    ContinueStatement(node) {
+      if (node.label !== null) {
+        counts.add(1);
+      }
+    },
+  };
+}
+
+// What a rule is given for one file.
+type Context = Parameters<NonNullable<Rule['create']>>[0];
+
+// What a report points at.
+type Reported = NonNullable<Parameters<Context['report']>[0]['node']>;
+
+const cognitiveComplexity: Rule = {
+  create: context => {
+    const counts = new Counts();
+    const start = (): void => {
+      counts.startFunction();
+    };
+    const end = (node: Reported): void => {
+      const score = counts.endFunction();
+      if (score > COGNITIVE_LIMIT) {
+        const message = `This function has a cognitive complexity of ${score}, over ${COGNITIVE_LIMIT}. Split it into smaller functions.`;
+        context.report({ node, message });
+      }
+    };
+    return {
+      ...nestingHandlers(counts),
+      ...ifHandlers(counts),
+      ...flatHandlers(counts),
+      FunctionDeclaration: start,
+      'FunctionDeclaration:exit': end,
+      FunctionExpression: start,
+      'FunctionExpression:exit': end,
+      ArrowFunctionExpression: start,
+      'ArrowFunctionExpression:exit': end,
+    };
+  },
+};
+
 export default {
   meta: { name: 'daemonix' },
   rules: {
     camelcase,
+    'cognitive-complexity': cognitiveComplexity,
     'dot-notation': dotNotation,
     'no-recursion': noRecursion,
     'no-unknown': noUnknown,
