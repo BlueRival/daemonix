@@ -289,29 +289,49 @@ a limit, and there are two limits to hit.
 | The heap of one process  | Code in that process that keeps too much in memory               | That process slows to a crawl, then exits with an out of memory error           |
 | The memory of the system | All processes together, when there are more than the memory fits | The kernel kills processes, or the whole container. The entire app can go down. |
 
-**The heap of one process.** Every Node.js process has a limit on its heap, set with
-[`--max-old-space-size`](https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib). The limit is per process and
-does not grow with the machine. Left at its default, it depends on the version of Node.js and on the memory of the
-machine: Node.js 26 on a machine with 128 GB gives each process about 4 GB, and no more. Close to the limit the process
-is crippled, because it spends more and more of its time collecting garbage. At the limit it exits with an out of
-memory error, and Daemonix starts a new worker.
+**The heap of one process.** Every Node.js process has a limit on its heap. Close to the limit the process is crippled,
+because it spends more and more of its time collecting garbage. At the limit it exits with an out of memory error, and
+Daemonix starts a new worker.
 
-**The memory of the system.** The limit of one process says nothing about all of them together. With more processes
-than `system memory / memory per process`, runaway memory use does not stop at one worker. It exhausts the physical
-memory of the machine or the container, and takes everything down with it.
+Left alone, Node.js picks the limit from the memory the process can see. That is the memory limit of the container,
+or the memory of the machine when there is no limit.
 
-So plan memory per process, and set the heap limit yourself instead of relying on the default. The heap is not all
-the memory a process uses: buffers, compiled code, and stacks are outside it. The memory you give each process has to
-be larger than its heap limit. If it is not, the container runs out of memory before any worker reaches its own
-limit, and the kernel kills the whole container instead of one worker.
+| Memory the process can see | Heap limit Node.js picks for each process |
+| -------------------------: | ----------------------------------------- |
+|             Less than 4 GB | About half of that memory                 |
+|    4 GB to less than 15 GB | About 2 GB                                |
+|              15 GB or more | About 4 GB                                |
 
-Set the heap limit to about three quarters of the memory of each process. Node.js recommends the same share: 1536 on
-a machine with 2 GiB.
+This is what Node.js 22, 24 and 26 do on a 64-bit system. The release tests of Daemonix measure it in containers on
+each of those versions.
 
-| Memory per process | Heap limit                  | Room above the heap |
-| -----------------: | --------------------------- | ------------------: |
-|     1 GB (minimum) | `--max-old-space-size=768`  |              256 MB |
-|       2 GB (ideal) | `--max-old-space-size=1536` |              512 MB |
+**The memory of the system.** Node.js picks that limit for each process as if the process had all of the memory to
+itself. It does not know about the other workers. Add up the limits of the workers, with 1 GB of memory per worker
+(minimum) and with 2 GB per worker (ideal):
+
+| Workers | Memory, minimum | Limits Node.js picks, added up | Memory, ideal | Limits Node.js picks, added up |
+| ------: | --------------: | ------------------------------ | ------------: | ------------------------------ |
+|       2 |            2 GB | 2 GB (2 x 1 GB)                |          4 GB | 4 GB (2 x 2 GB)                |
+|       3 |            3 GB | 4.5 GB (3 x 1.5 GB)            |          6 GB | 6 GB (3 x 2 GB)                |
+|       4 |            4 GB | 8 GB (4 x 2 GB)                |          8 GB | 8 GB (4 x 2 GB)                |
+|       8 |            8 GB | 16 GB (8 x 2 GB)               |         16 GB | 32 GB (8 x 4 GB)               |
+
+In every row the limits add up to all of the memory, or to more than there is. And the heap is not all the memory a
+process uses: buffers, compiled code, and stacks are outside it. So with the limits Node.js picks, runaway memory use
+does not stop at one worker. The machine or the container runs out of memory before any worker reaches its own limit,
+and the kernel kills processes, or the whole container, instead of Node.js ending one worker.
+
+So plan memory per process, and set the heap limit yourself with
+[`--max-old-space-size`](https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib). Set it to about three
+quarters of the memory of each process. Node.js recommends the same share: 1536 on a machine with 2 GiB.
+
+| Memory per process | Heap limit                  | Left for everything outside the heap |
+| -----------------: | --------------------------- | -----------------------------------: |
+|     1 GB (minimum) | `--max-old-space-size=768`  |                         About 200 MB |
+|       2 GB (ideal) | `--max-old-space-size=1536` |                         About 450 MB |
+
+The option limits the main part of the heap. Node.js adds a small part for new objects on top of it, 24 to 96 MB in
+the release tests, which is why less is left than the plain difference.
 
 Set it in `NODE_OPTIONS`, so that the master process and every worker get the same limit:
 
@@ -722,7 +742,8 @@ Every change reaches `main` through a pull request, and every merged pull reques
    not set the version by hand. In a pull request from a fork the bot cannot push, so there the author sets it, and
    a check says which version it must be.
 3. Lint and the tests run on each supported version of Node.js. So does a real run: Daemonix is started on a virtual
-   machine and in containers with different CPU limits, and the number of workers that `'auto'` starts is checked.
+   machine and in containers with different CPU and memory limits. The number of workers that `'auto'` starts is
+   checked, and so is the heap limit each worker gets.
    `node test/real/run.js` does the same run on your own machine. The real run is repeated before the package is
    published.
 4. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
