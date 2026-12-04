@@ -16,24 +16,12 @@ class App {
   }
 }
 
-const realExit = process.exit;
-process.exit = code => {
-  console.error(
-    process.pid,
-    'exit',
-    code,
-    new Error().stack.split('\n').slice(2, 6).join(' | '),
-  );
-  realExit(code);
-};
-['SIGTERM', 'SIGINT'].forEach(signal =>
-  process.on(signal, () => console.error(process.pid, 'got', signal)),
-);
-
 const seen = { target: null, source: null, started: 0 };
 
 function log(level, message, meta) {
-  console.error(process.pid, level, message, meta || '');
+  if (level !== 'info') {
+    console.error(level, message, meta || '');
+  }
   const auto = /^auto worker count: (\d+) \((.+)\)$/.exec(message);
   if (auto) {
     seen.target = Number(auto[1]);

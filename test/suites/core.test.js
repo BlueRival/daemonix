@@ -101,7 +101,10 @@ describe('Daemonix', function () {
         self.workers[pid].process.on('exit', function () {
           self.exitCount++;
           let worker = self.workers[pid];
-          delete self.workers[pid];
+          // the real cluster keeps a worker listed while its channel to the master is still open
+          if (!self.keepExitedWorkers) {
+            delete self.workers[pid];
+          }
           self.emit('exit', worker);
         });
 
@@ -215,6 +218,20 @@ describe('Daemonix', function () {
         assert.strictEqual(container.cluster.forkCount, 2);
         assert.strictEqual(container.cluster.exitCount, 2);
         assert.strictEqual(killCount, 2);
+      });
+
+      it('should exit once every worker has exited, even while the cluster still lists them', function () {
+        const container = config.async ? containerAsync : containerCb;
+        container.cluster.keepExitedWorkers = true;
+
+        // eslint-disable-next-line no-new
+        new Daemonix(container);
+
+        globalProcess.emit('SIGTERM');
+
+        assert.strictEqual(container.cluster.exitCount, 2);
+        assert.strictEqual(globalProcess.exitCount, 1);
+        assert.strictEqual(globalProcess.lastExitCode, 0);
       });
 
       it('should restart the worker with a default config', function (done) {
