@@ -807,8 +807,8 @@ Things to do:
 - Work on Daemonix with the latest LTS version of Node.js, which is Node.js 26 today. `.nvmrc` names it, so
   `nvm use` selects it. Lint, the type check, the build and the release run on that version only. Older versions of
   Node.js are used for one thing: testing that Daemonix still runs on them. `engines` in `package.json` says which
-  versions those are. A check on every pull request fails when a newer LTS version exists than the one `.nvmrc`
-  names.
+  versions those are. From the day a newer LTS version exists than the one `.nvmrc` names, every pull request
+  fails until Daemonix is moved to it. `.github/workflows/ci.yml` says how.
 - The source is TypeScript, in `src`. `npm run build` compiles it into `dist`, which is what the package publishes.
   `dist` is not in git.
 - Run `npm run lint`, `npm run typecheck` and `npm test` before you open the pull request. The pull request runs them

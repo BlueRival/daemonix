@@ -20,9 +20,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The latest LTS version of Node.js there is, whatever .nvmrc says.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: .nvmrc
+          node-version: lts/*
+      # Fails from the day a newer LTS version exists than the one .nvmrc names. Each real
+      # run below then fails too, so nothing is merged and nothing is released until
+      # Daemonix is moved to that version. ci.yml says how.
+      - name: .nvmrc names the latest LTS version of Node.js
+        run: test "$(cat .nvmrc)" = "$(node --print 'process.versions.node.split(".")[0]')"
       - run: npm ci
       # Builds the package first: see "prepack" in package.json.
       - name: Pack the package as it is published

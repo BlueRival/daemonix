@@ -3,6 +3,13 @@ name: CI
 # On every pull request. Daemonix is worked on with the latest LTS version of Node.js, which
 # .nvmrc names: lint, the type check and the build run on that version only. The tests run
 # on that version and on each older version that Node.js still supports.
+#
+# From the day a newer LTS version exists than the one .nvmrc names, the Pack job of the
+# real runs fails, and every real run with it. To move to the new version:
+#   1. Set .nvmrc to it.
+#   2. Add it to the list of versions here and in real.yml, and move "latest_lts" to it.
+#   3. In the rule set of the main branch on GitHub, add its two checks to the required
+#      checks: "Test (Node <version>)" and "Real run / Node <version>".
 on:
   pull_request:
   # Also by hand, for a branch that has no pull request.
@@ -45,21 +52,6 @@ jobs:
       # Builds the package, then checks its types as a user of the package sees them.
       - if: matrix.latest_lts
         run: npm run typecheck:package
-
-  # Fails on the day a newer LTS version of Node.js exists than the one .nvmrc names. Then
-  # set .nvmrc to it, add it to each list of versions in these workflows, and mark it as
-  # the latest there.
-  latest-lts:
-    name: .nvmrc names the latest LTS
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: lts/*
-      - run: test "$(cat .nvmrc)" = "$(node --print 'process.versions.node.split(".")[0]')"
 
   real:
     name: Real run
