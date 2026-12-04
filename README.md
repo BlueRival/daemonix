@@ -700,6 +700,8 @@ against `main`.
 
 Things to do:
 
+- Use Node.js 22.12 or newer to work on Daemonix. The test tool needs it. Running Daemonix in your own app does not:
+  `engines` in `package.json` says which versions it runs on.
 - Run `npm run lint` and `npm test` before you open the pull request. The pull request runs both again on Node.js 22,
   24 and 26, which are the versions Node.js still supports.
 - Add tests with your change. `npm test` fails when coverage drops below its limits, which are set in
