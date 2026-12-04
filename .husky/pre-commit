@@ -51,7 +51,8 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-# Run formatter and linter using the locally installed dev dependencies.
+# Run formatter, linter and type check using the locally installed dev dependencies.
 # `npx` resolves these from ./node_modules/.bin without needing global installs.
 npx --no-install prettier --write . || exit 1
 npx --no-install eslint . || exit 1
+npx --no-install tsc -p tsconfig.json || exit 1

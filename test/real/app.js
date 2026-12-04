@@ -1,7 +1,11 @@
 'use strict';
 
-// A real run of Daemonix with workers.count 'auto'. Once every worker has started and has
-// sent the limit of its heap, it prints one line of JSON,
+// A real run of Daemonix with workers.count 'auto'.
+//
+//   node test/real/app.js <folder of the built daemonix package>
+//
+// Once every worker has started and has sent the limit of its heap, it prints one line of
+// JSON,
 //
 //   {"workers": <number started>, "source": "<what decided it>",
 //    "memoryMiB": <memory this process can see>, "heapMiB": [<each different heap limit>]}
@@ -10,8 +14,10 @@
 
 const cluster = require('cluster');
 const os = require('os');
+const path = require('path');
 const v8 = require('v8');
-const daemonix = require('../..');
+
+const { Daemonix } = require(path.resolve(process.argv[2]));
 
 const MIB = 1024 * 1024;
 
@@ -74,4 +80,9 @@ if (cluster.isPrimary) {
   });
 }
 
-daemonix({ app: App, log, workers: { count: 'auto' } });
+new Daemonix(new App(), { log, workers: { count: 'auto' } })
+  .run()
+  .catch(error => {
+    console.error(error);
+    process.exit(1);
+  });

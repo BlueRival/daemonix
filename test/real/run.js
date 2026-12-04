@@ -1,13 +1,21 @@
 'use strict';
 
-// Runs test/real/app.js for real and checks the number of workers it starts and the heap
-// limit each worker gets.
+// Runs a built daemonix package for real and checks what it does.
 //
-//   node test/real/run.js                  on this machine, which has no CPU or memory limit
-//   node test/real/run.js node:22-slim     in containers of that image, with CPU and memory limits
+//   node test/real/run.js <package folder>                 on this machine
+//   node test/real/run.js <package folder> node:22-slim    in containers of that image, with CPU and memory limits
+//
+// <package folder> is the folder of a built daemonix package inside this repository: `.`
+// after `npm run build`, or the folder that a packed daemonix was installed into.
+//
+// On this machine it checks that require and import both load the package, the number of
+// workers that 'auto' starts, the heap limit each worker gets, and the new primary process
+// that follows an uncaught exception in the primary. In containers it checks the number of
+// workers and the heap limit under each CPU and memory limit.
 //
 // Exits with 1 when any run differs from what is expected.
 
+const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
@@ -15,10 +23,10 @@ const { spawnSync } = require('child_process');
 const root = path.resolve(__dirname, '../..');
 const cores = os.availableParallelism();
 
-// What a run must report for a process that can run on `runnable` CPUs under a limit of
-// `limit` CPUs. No limit is Infinity. `memoryMiB` is the memory limit the process must see,
-// and `heapOption` the value of --max-old-space-size that the run sets; each is null when
-// the run sets none.
+// What a run of app.js must report for a process that can run on `runnable` CPUs under a
+// limit of `limit` CPUs. No limit is Infinity. `memoryMiB` is the memory limit the process
+// must see, and `heapOption` the value of --max-old-space-size that the run sets; each is
+// null when the run sets none.
 function expected({ runnable, limit, memoryMiB = null, heapOption = null }) {
   const limited = Number.isFinite(limit);
   return {
@@ -71,15 +79,65 @@ const containerCases = [
   },
 ];
 
-function hostRun() {
-  return {
-    label: 'this machine',
-    command: process.execPath,
-    args: ['test/real/app.js'],
+function parse(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {};
+  }
+}
+
+// The checks that did not pass, as text. None means the run did what is wanted.
+function failed(checks) {
+  return checks.filter(([pass]) => !pass).map(([, fault]) => fault);
+}
+
+// The reasons a run of app.js differs from what is wanted.
+function appFaults(want) {
+  return (status, got) => {
+    const heaps = got.heapMiB || [];
+    const [low, high] = heapRange({
+      memoryMiB: got.memoryMiB,
+      heapOption: want.heapOption,
+    });
+    return failed([
+      [status === 0, `exit ${status}`],
+      [got.workers === want.workers, `expected ${want.workers} workers`],
+      [got.source === want.source, `expected source ${want.source}`],
+      [
+        want.memoryMiB === null || got.memoryMiB === want.memoryMiB,
+        `expected to see ${want.memoryMiB} MiB of memory`,
+      ],
+      [heaps.length === 1, 'expected one heap limit for all workers'],
+      [
+        heaps.every(heap => heap >= low && heap <= high),
+        `expected a heap limit from ${low} to ${high} MiB`,
+      ],
+    ]);
   };
 }
 
-function containerRun(image, options) {
+// The reasons the output of a run is not exactly the wanted value.
+function exactFaults(want) {
+  const wanted = JSON.stringify(want);
+  return (status, got) =>
+    failed([
+      [status === 0, `exit ${status}`],
+      [JSON.stringify(got) === wanted, `expected ${wanted}`],
+    ]);
+}
+
+function appOnHost(packageFolder) {
+  return {
+    label: 'workers and heap limit on this machine',
+    command: process.execPath,
+    args: ['test/real/app.js', packageFolder],
+    faults: appFaults(expected({ runnable: cores, limit: Infinity })),
+  };
+}
+
+function appInContainer(packageFolder, image, containerCase) {
+  const { options } = containerCase;
   const mount = ['--volume', `${root}:/app:ro`, '--workdir', '/app'];
   return {
     label: `${image} ${options.join(' ') || 'no limit'}`,
@@ -92,52 +150,82 @@ function containerRun(image, options) {
       image,
       'node',
       'test/real/app.js',
+      packageFolder,
     ],
+    faults: appFaults(expected(containerCase)),
   };
 }
 
-function parse(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return {};
-  }
+const LOADED = {
+  daemonixIsAClass: true,
+  defaultIsDaemonix: true,
+  processTypes: { PRIMARY: 0, WORKER: 1 },
+};
+
+// Loads the package by its name, as a user of it does. Run from the package folder, where
+// Node.js finds a package under its own name.
+function requireCheck(packageFolder) {
+  const script = `
+    const loaded = require('daemonix');
+    console.log(JSON.stringify({
+      daemonixIsAClass: typeof loaded.Daemonix === 'function',
+      defaultIsDaemonix: loaded.default === loaded.Daemonix,
+      processTypes: loaded.CONSTANTS.PROCESS_TYPES,
+    }));`;
+  return {
+    label: "require('daemonix')",
+    command: process.execPath,
+    args: ['-e', script],
+    cwd: path.resolve(root, packageFolder),
+    faults: exactFaults(LOADED),
+  };
 }
 
-// The reasons a run differs from what is wanted. None means it passed.
-function faults(status, got, want) {
-  const heaps = got.heapMiB || [];
-  const [low, high] = heapRange({
-    memoryMiB: got.memoryMiB,
-    heapOption: want.heapOption,
-  });
-  const checks = [
-    [status === 0, `exit ${status}`],
-    [got.workers === want.workers, `expected ${want.workers} workers`],
-    [got.source === want.source, `expected source ${want.source}`],
-    [
-      want.memoryMiB === null || got.memoryMiB === want.memoryMiB,
-      `expected to see ${want.memoryMiB} MiB of memory`,
-    ],
-    [heaps.length === 1, 'expected one heap limit for all workers'],
-    [
-      heaps.every(heap => heap >= low && heap <= high),
-      `expected a heap limit from ${low} to ${high} MiB`,
-    ],
-  ];
-  return checks.filter(([pass]) => !pass).map(([, fault]) => fault);
+function importCheck(packageFolder) {
+  const script = `
+    import Default, { CONSTANTS, Daemonix } from 'daemonix';
+    console.log(JSON.stringify({
+      daemonixIsAClass: typeof Daemonix === 'function',
+      defaultIsDaemonix: Default === Daemonix,
+      processTypes: CONSTANTS.PROCESS_TYPES,
+    }));`;
+  return {
+    label: "import Daemonix from 'daemonix'",
+    command: process.execPath,
+    args: ['--input-type=module', '-e', script],
+    cwd: path.resolve(root, packageFolder),
+    faults: exactFaults(LOADED),
+  };
+}
+
+// The new primary process must get the Node.js option and the arguments of the first one,
+// and must start only after both workers of the first one have stopped their app.
+function newPrimaryCheck(packageFolder, notesFile) {
+  const nodeOption = '--max-old-space-size=300';
+  return {
+    label: 'new primary process after an uncaught exception in the primary',
+    command: process.execPath,
+    args: [nodeOption, 'test/real/copy.js', packageFolder, notesFile],
+    faults: exactFaults({
+      newPrimary: true,
+      nodeOptions: [nodeOption],
+      arguments: [packageFolder, notesFile],
+      workers: 2,
+      stoppedBefore: 2,
+    }),
+  };
 }
 
 // Runs one case. Returns true when it did what is wanted. The timeout only ends a run that
 // hangs.
-function check({ label, command, args }, want) {
+function check({ label, command, args, cwd = root, faults }) {
   const result = spawnSync(command, args, {
-    cwd: root,
+    cwd,
     encoding: 'utf8',
     timeout: 120000,
   });
   const output = (result.stdout || '').trim();
-  const found = faults(result.status, parse(output), want);
+  const found = faults(result.status, parse(output));
   const pass = found.length === 0;
   console.log(`${pass ? 'pass' : 'FAIL'}  ${label}: ${output || 'no output'}`);
   if (!pass) {
@@ -146,11 +234,28 @@ function check({ label, command, args }, want) {
   return pass;
 }
 
-const image = process.argv[2];
-const runs = image
-  ? containerCases.map(c => [containerRun(image, c.options), expected(c)])
-  : [[hostRun(), expected({ runnable: cores, limit: Infinity })]];
+function hostRuns(packageFolder, scratch) {
+  return [
+    requireCheck(packageFolder),
+    importCheck(packageFolder),
+    appOnHost(packageFolder),
+    newPrimaryCheck(packageFolder, path.join(scratch, 'notes')),
+  ];
+}
 
-console.log(`${cores} CPUs on this machine`);
-const results = runs.map(([run, want]) => check(run, want));
-process.exitCode = results.every(Boolean) ? 0 : 1;
+function main([packageFolder, image]) {
+  if (!packageFolder) {
+    console.error('usage: node test/real/run.js <package folder> [image]');
+    return 1;
+  }
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'daemonix-real-'));
+  const runs = image
+    ? containerCases.map(c => appInContainer(packageFolder, image, c))
+    : hostRuns(packageFolder, scratch);
+  console.log(`${cores} CPUs on this machine`);
+  const results = runs.map(check);
+  fs.rmSync(scratch, { recursive: true, force: true });
+  return results.every(Boolean) ? 0 : 1;
+}
+
+process.exitCode = main(process.argv.slice(2));

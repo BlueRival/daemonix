@@ -41,7 +41,9 @@ jobs:
           fi
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm test
+      # Builds the package first: see "prepack" in package.json.
       - run: npm publish
       - name: GitHub release
         env:

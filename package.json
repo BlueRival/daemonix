@@ -7,10 +7,22 @@
     "type": "git",
     "url": "git+https://github.com/BlueRival/daemonix.git"
   },
-  "types": "types/index.d.ts",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
   "dependencies": {
-    "async": "^3.2.6",
-    "doublescore": "^1.0.2",
     "zod": "4.6.7"
   },
   "overrides": {
@@ -33,23 +45,24 @@
     "process"
   ],
   "engines": {
-    "node": ">=16.0.0"
+    "node": ">=22.0.0"
   },
   "scripts": {
+    "build": "node bin/build.js",
     "format": "prettier --write .",
     "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "typecheck:package": "npm run build && tsc -p test/consumer/tsconfig.json",
     "test-watch": "vitest",
     "test": "vitest run --coverage",
+    "test:real": "npm run build && node test/real/run.js .",
+    "prepack": "npm run build",
     "prepare": "husky"
   },
   "license": "MIT",
   "files": [
-    "index.js",
-    "lib",
+    "dist",
     "LICENSE",
-    "package-lock.json",
-    "package.json",
-    "README.md",
-    "types"
+    "README.md"
   ]
 }

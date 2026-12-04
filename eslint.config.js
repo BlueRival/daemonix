@@ -4,7 +4,7 @@ const js = require('@eslint/js');
 const globals = require('globals');
 
 module.exports = [
-  { ignores: ['coverage/**'] },
+  { ignores: ['coverage/**', 'dist/**', '.real/**'] },
   js.configs.recommended,
   {
     languageOptions: {

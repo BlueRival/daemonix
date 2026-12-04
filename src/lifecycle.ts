@@ -12,10 +12,6 @@ export class Lifecycle {
   #status: Status = 'stopped';
   #waiting: (() => void)[] = [];
 
-  get status(): Status {
-    return this.#status;
-  }
-
   /** True from the moment a stop was asked for. Also true before run(). */
   get isShuttingDown(): boolean {
     return this.#status !== 'running';

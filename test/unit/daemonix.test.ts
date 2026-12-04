@@ -5,12 +5,19 @@ import DefaultExport, {
   Daemonix,
   type Types,
 } from '../../src/index';
+import ImportEntry, * as importEntry from '../../src/index.mjs';
 import { asyncApp } from './fakes';
 import { create, start } from './setup';
 
 describe('Daemonix', () => {
   it('is the default export and a named export', () => {
     assert.equal(DefaultExport, Daemonix);
+  });
+
+  it('is the same class for import as for require', () => {
+    assert.equal(ImportEntry, Daemonix);
+    assert.equal(importEntry.Daemonix, Daemonix);
+    assert.equal(importEntry.CONSTANTS, CONSTANTS);
   });
 
   it('names the two kinds of process', () => {

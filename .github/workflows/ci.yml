@@ -1,8 +1,10 @@
 name: CI
 
-# Lint and tests on every pull request, on each Node.js version that Node.js still supports.
+# Lint, type check and tests on every pull request, on each Node.js version that Node.js still supports.
 on:
   pull_request:
+  # Also by hand, for a branch that has no pull request.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,7 +26,10 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm test
+      # Builds the package, then checks its types as a user of the package sees them.
+      - run: npm run typecheck:package
 
   real:
     name: Real run

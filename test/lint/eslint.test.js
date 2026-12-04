@@ -8,7 +8,7 @@ const assert = require('assert');
 const paths = [];
 
 paths.push(...glob.sync(`${process.cwd()}/*.js`));
-paths.push(...glob.sync(`${process.cwd()}/lib/**/*.js`));
+paths.push(...glob.sync(`${process.cwd()}/bin/**/*.js`));
 paths.push(...glob.sync(`${process.cwd()}/test/**/*.js`));
 
 // instantiate ESLint, use eslint.config.js (flat config)

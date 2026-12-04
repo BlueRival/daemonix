@@ -1,8 +1,11 @@
 name: Real runs
 
-# Starts Daemonix for real and checks the number of workers that 'auto' starts: on the
-# virtual machine of the runner, and in containers with and without CPU limits. Runs on
-# each Node.js version that Node.js still supports. Other workflows call this one.
+# Packs Daemonix as it is published, installs that package, and runs it for real. On the
+# virtual machine of the runner: require and import of the package, the number of workers
+# that 'auto' starts, and the new primary process after an uncaught exception. In
+# containers: the number of workers and the heap limit, with and without CPU and memory
+# limits. Runs on each Node.js version that Node.js still supports. Other workflows call
+# this one.
 on:
   workflow_call:
 
@@ -24,11 +27,22 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
-      # Only what a user of the package gets: no development dependencies.
-      - run: npm ci --omit=dev --ignore-scripts
+      - run: npm ci
+      # Builds the package first: see "prepack" in package.json.
+      - name: Pack the package as it is published
+        run: npm pack
+      # Only what a user of the package gets: the packed package and the packages it needs,
+      # in a folder of its own. The build and the development packages are removed, so no
+      # run can load a file that is not in the packed package.
+      - name: Install the packed package
+        run: |
+          mkdir .real
+          echo '{ "private": true }' > .real/package.json
+          npm install --prefix .real --ignore-scripts ./daemonix-*.tgz
+          rm -rf node_modules dist
       - name: On the virtual machine
-        run: node test/real/run.js
+        run: node test/real/run.js .real/node_modules/daemonix
       - name: In containers, with and without CPU limits
         env:
           IMAGE: node:${{ matrix.node }}-slim
-        run: node test/real/run.js "$IMAGE"
+        run: node test/real/run.js .real/node_modules/daemonix "$IMAGE"

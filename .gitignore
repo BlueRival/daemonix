@@ -43,3 +43,7 @@ node_modules
 *.iml
 etc
 coverage
+
+# The packed package, installed for the real runs
+.real
+*.tgz

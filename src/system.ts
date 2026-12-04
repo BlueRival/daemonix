@@ -61,8 +61,10 @@ export interface System {
   readonly after: (milliseconds: number, callback: () => void) => Cancel;
 }
 
+// The new process gets the output and error streams of this one, so what it logs goes where
+// the logs of this process went.
 function startDetached(command: string, args: readonly string[]): void {
-  spawn(command, args, { detached: true, stdio: 'ignore' }).unref();
+  spawn(command, args, { detached: true, stdio: 'inherit' }).unref();
 }
 
 function after(milliseconds: number, callback: () => void): Cancel {
