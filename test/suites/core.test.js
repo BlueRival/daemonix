@@ -371,29 +371,31 @@ describe('Daemonix', function () {
         assert.strictEqual(container.cluster.forkCount, 2);
       });
 
-      it('should restart the worker with a default config', function (done) {
+      // resolves when the cluster has started this many workers in total
+      const started = total =>
+        new Promise(resolve => {
+          cluster.on('fork', () => {
+            if (cluster.forkCount === total) {
+              resolve();
+            }
+          });
+        });
+
+      it('should restart the worker with a default config', async function () {
         const container = config.async ? containerAsync : containerCb;
 
         // eslint-disable-next-line no-new
         new Daemonix(container);
 
+        const restarted = started(3);
         container.cluster.killWorker();
+        await restarted;
 
-        realSetTimeout(function () {
-          try {
-            assert.strictEqual(lastSetTimeout, 1000);
-            lastSetTimeout = null;
-            assert.strictEqual(container.cluster.forkCount, 3);
-            assert.strictEqual(container.cluster.exitCount, 1);
-
-            done();
-          } catch (e) {
-            done(e);
-          }
-        }, 500);
+        assert.strictEqual(lastSetTimeout, 1000);
+        assert.strictEqual(container.cluster.exitCount, 1);
       });
 
-      it('should restart the worker with a custom config', function (done) {
+      it('should restart the worker with a custom config', async function () {
         const container = config.async ? containerAsync : containerCb;
         container.app = config.async ? AppAsync : AppCB;
         container.workers = {
@@ -404,21 +406,13 @@ describe('Daemonix', function () {
         // eslint-disable-next-line no-new
         new Daemonix(container);
 
+        const restarted = started(5);
         cluster.killWorker();
         cluster.killWorker();
+        await restarted;
 
-        realSetTimeout(function () {
-          try {
-            assert.strictEqual(lastSetTimeout, 3000);
-            lastSetTimeout = null;
-            assert.strictEqual(cluster.forkCount, 5);
-            assert.strictEqual(cluster.exitCount, 2);
-
-            done();
-          } catch (e) {
-            done(e);
-          }
-        }, 100);
+        assert.strictEqual(lastSetTimeout, 3000);
+        assert.strictEqual(cluster.exitCount, 2);
       });
 
       it('should start the correct number of workers for specified count 1', function () {
@@ -623,8 +617,11 @@ describe('Daemonix', function () {
         assert.strictEqual(AppEnv, 'development');
       });
 
-      it('should instantiate, init and dinit App, once each for multiple SIGTERM and SIGINT signals', function (done) {
+      it('should instantiate, init and dinit App, once each for multiple SIGTERM and SIGINT signals', async function () {
         const container = config.async ? containerAsync : containerCb;
+        const exited = new Promise(resolve =>
+          globalProcess.once('mock-exit', resolve),
+        );
 
         // eslint-disable-next-line no-new
         new Daemonix(container);
@@ -636,19 +633,15 @@ describe('Daemonix', function () {
         globalProcess.emit('SIGINT');
         globalProcess.emit('SIGTERM');
 
-        realSetTimeout(function () {
-          try {
-            assert.strictEqual(AppEnv, 'testing');
-            assert.strictEqual(AppConstructor, 1);
-            assert.strictEqual(AppInit, 1);
-            assert.strictEqual(AppDinit, 1);
-            assert.strictEqual(globalProcess.exitCount, 1);
+        assert.strictEqual(await exited, 0);
+        // one more turn of the event loop, so a second dinit or exit would have happened by now
+        await new Promise(resolve => setImmediate(resolve));
 
-            done();
-          } catch (e) {
-            done(e);
-          }
-        }, 100);
+        assert.strictEqual(AppEnv, 'testing');
+        assert.strictEqual(AppConstructor, 1);
+        assert.strictEqual(AppInit, 1);
+        assert.strictEqual(AppDinit, 1);
+        assert.strictEqual(globalProcess.exitCount, 1);
       });
 
       it('should instantiate, init and that is all for only SIGINT signal', function () {
