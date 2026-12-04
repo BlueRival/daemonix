@@ -82,13 +82,22 @@ jobs:
               ;;
           esac
       # A dependency update needs no person: once every required check passes, GitHub
-      # merges it, which releases it as a revision.
+      # merges it, which releases it as a revision. The exception is a major update of a
+      # runtime dependency. Users of the package install those, so such an update can break
+      # them while the tests here still pass. It waits for a person.
       - name: Merge a dependency update when its checks pass
         if: steps.bot.outputs.token && github.event.pull_request.user.login == 'dependabot[bot]'
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           PULL_REQUEST: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --auto --merge "$PULL_REQUEST"
+        run: |
+          held="$(node .github/scripts/major-runtime-updates.js)"
+          if [ -n "$held" ]; then
+            echo "::notice::Not merged automatically: this is a major update of $held."
+            gh pr merge --disable-auto "$PULL_REQUEST"
+          else
+            gh pr merge --auto --merge "$PULL_REQUEST"
+          fi
       # The bot cannot push to a fork. There the author sets the version, and this checks it.
       - name: Check the version of a fork
         if: ${{ !steps.bot.outputs.token }}

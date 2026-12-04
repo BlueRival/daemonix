@@ -619,5 +619,7 @@ Every change reaches `main` through a pull request, and every merged pull reques
 4. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
 5. Every other open pull request is rebuilt on the new `main` and gets its next version.
 
-A pull request from Dependabot needs no scope line and no person. It counts as a revision, and it is merged and
-released by itself once lint and the tests pass on every supported version of Node.js.
+A pull request from Dependabot needs no scope line. It counts as a revision, and it is merged and released by itself
+once lint and the tests pass on every supported version of Node.js. The one exception is a major update of a
+runtime dependency (an entry under `dependencies` in `package.json`): users of the package install those, so it
+waits for a person to merge it.
