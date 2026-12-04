@@ -92,34 +92,52 @@ const dotNotation: Rule = {
   }),
 };
 
-// A function that calls itself by its own name. `inside` holds the names of the functions the
-// visitor is in, outermost first: the name a function is declared with, or the name of the
-// variable it is assigned to. Calls through `this` are not followed.
+// What a rule gives the linter: one function for each kind of syntax node it visits.
+type Visitor = ReturnType<NonNullable<Rule['create']>>;
+
+interface FunctionNames {
+  /** The names of the functions the visitor is in, outermost first. */
+  readonly inside: readonly (string | undefined)[];
+  /** Keeps `inside` up to date while the linter walks the file. */
+  readonly visitor: Visitor;
+}
+
+// A function is known by the name it is declared with, or by the name of the variable it is
+// assigned to. A function with neither has no name to call itself by.
+function trackFunctionNames(): FunctionNames {
+  const inside: (string | undefined)[] = [];
+  const assignedNames = new Map<number, string>();
+  const leave = (): void => {
+    inside.pop();
+  };
+  const visitor: Visitor = {
+    VariableDeclarator(node) {
+      if (node.id.type === 'Identifier' && node.init !== null) {
+        assignedNames.set(node.init.start, node.id.name);
+      }
+    },
+    FunctionDeclaration(node) {
+      inside.push(node.id?.name);
+    },
+    'FunctionDeclaration:exit': leave,
+    FunctionExpression(node) {
+      inside.push(node.id?.name ?? assignedNames.get(node.start));
+    },
+    'FunctionExpression:exit': leave,
+    ArrowFunctionExpression(node) {
+      inside.push(assignedNames.get(node.start));
+    },
+    'ArrowFunctionExpression:exit': leave,
+  };
+  return { inside, visitor };
+}
+
+// A function that calls itself by its own name. Calls through `this` are not followed.
 const noRecursion: Rule = {
   create: context => {
-    const inside: (string | undefined)[] = [];
-    const assignedNames = new Map<number, string>();
-    const leave = (): void => {
-      inside.pop();
-    };
+    const { inside, visitor } = trackFunctionNames();
     return {
-      VariableDeclarator(node) {
-        if (node.id.type === 'Identifier' && node.init !== null) {
-          assignedNames.set(node.init.start, node.id.name);
-        }
-      },
-      FunctionDeclaration(node) {
-        inside.push(node.id?.name);
-      },
-      'FunctionDeclaration:exit': leave,
-      FunctionExpression(node) {
-        inside.push(node.id?.name ?? assignedNames.get(node.start));
-      },
-      'FunctionExpression:exit': leave,
-      ArrowFunctionExpression(node) {
-        inside.push(assignedNames.get(node.start));
-      },
-      'ArrowFunctionExpression:exit': leave,
+      ...visitor,
       CallExpression(node) {
         const { callee } = node;
         if (callee.type === 'Identifier' && inside.includes(callee.name)) {

@@ -39,9 +39,9 @@
   },
   "overrides": [
     {
-      // How large and how branched a unit of the library may be, and what it may not read:
-      // the environment, the clock and random numbers are passed in.
-      "files": ["src/**"],
+      // How large and how branched a unit of the library or of a lint rule may be, and what
+      // it may not read: the environment, the clock and random numbers are passed in.
+      "files": ["src/**", "lint/**"],
       "rules": {
         "complexity": ["error", { "max": 8 }],
         "max-depth": ["error", 3],
