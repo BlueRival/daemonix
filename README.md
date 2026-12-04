@@ -332,11 +332,16 @@ primary process are killed at once. An uncaught exception during a shutdown does
 The new primary process is not a child of your service manager. Whether it keeps running depends on what started the
 first one:
 
-| What started Daemonix                                | What happens to the new primary process                                                                                                  |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| A shell, or anything that does not watch the process | It keeps running.                                                                                                                        |
-| A container, with Daemonix as the first process      | The container ends when the first primary process exits, and the new one ends with it. The orchestrator restarts the container.          |
-| systemd, with its default `KillMode=control-group`   | The service stops when the first primary process exits, and systemd ends the processes that remain. `Restart=` starts the service again. |
+| What started Daemonix                                | What happens to the new primary process                                                                                                                     |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A shell, or anything that does not watch the process | It keeps running.                                                                                                                                           |
+| A container, with Daemonix as the first process      | The container ends when the first primary process exits, and the new one ends with it. The restart policy of the container decides whether it starts again. |
+| systemd, with its default `KillMode=control-group`   | The service stops when the first primary process exits, and systemd ends the processes that remain. `Restart=` decides whether the service starts again.    |
+
+Under a container or systemd, use a setting that restarts after every exit: `--restart always` for Docker,
+`Restart=always` for systemd. The first primary process exits with code 0 when the workers stopped in time. A setting
+that restarts only after a failure, such as `--restart on-failure` or `Restart=on-failure`, takes code 0 as a normal
+stop and leaves the service stopped.
 
 With `workers.restartOnException: false`, nothing of this happens: the exception is logged and the process keeps
 running.
