@@ -688,7 +688,10 @@ Every change reaches `main` through a pull request, and every merged pull reques
 2. The release bot adds a commit to the branch that sets that version in `package.json` and `package-lock.json`. Do
    not set the version by hand. In a pull request from a fork the bot cannot push, so there the author sets it, and
    a check says which version it must be.
-3. Lint and the tests run on each supported version of Node.js.
+3. Lint and the tests run on each supported version of Node.js. So does a real run: Daemonix is started on a virtual
+   machine and in containers with different CPU limits, and the number of workers that `'auto'` starts is checked.
+   `node test/real/run.js` does the same run on your own machine. The real run is repeated before the package is
+   published.
 4. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
 5. Every other open pull request is rebuilt on the new `main` and gets its next version.
 

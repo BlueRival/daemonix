@@ -10,8 +10,13 @@ permissions:
   contents: read
 
 jobs:
+  real:
+    name: Real run
+    uses: ./.github/workflows/real.yml
+
   publish:
     name: Publish to npm
+    needs: real
     runs-on: ubuntu-latest
     permissions:
       contents: write # creates the GitHub release
