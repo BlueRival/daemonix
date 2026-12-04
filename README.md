@@ -826,6 +826,9 @@ Things to do:
   function in `src` may be. The lint rules of Daemonix's own are in `lint/rules.mts`, and their tests in `test/lint`.
 - No `any`, no `unknown`, no type assertion, no `!` after a value, and no function that calls itself. `npm run lint`
   fails on each of them.
+- No comment that switches a lint rule or the type check off for the code next to it, such as
+  `// oxlint-disable-next-line` or `// @ts-ignore`. `npm run lint` fails on each of them: `lint/suppressions.mts`
+  reads every JavaScript and TypeScript file for them. A rule changes only in `.oxlintrc.json` or `tsconfig.json`.
 - Code must be awesome!
 
 ### Releases

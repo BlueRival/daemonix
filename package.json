@@ -44,7 +44,7 @@
   "scripts": {
     "build": "node bin/build.js",
     "format": "prettier --write .",
-    "lint": "oxlint",
+    "lint": "oxlint && node lint/suppressions.mts",
     "typecheck": "tsc -p tsconfig.json",
     "typecheck:package": "npm run build && tsc -p test/consumer/tsconfig.json",
     "test-watch": "vitest",
