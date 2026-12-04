@@ -25,3 +25,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+
+  real:
+    name: Real run
+    uses: ./.github/workflows/real.yml
