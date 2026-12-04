@@ -11,6 +11,7 @@ describe('Daemonix', function () {
   let containerCb = null;
   let containerAsync = null;
   let logEntries = null;
+  let files = null;
   let AppConstructor = null;
   let AppEnv = null;
   let AppInit = null;
@@ -29,6 +30,7 @@ describe('Daemonix', function () {
 
   beforeEach(function () {
     logEntries = [];
+    files = {};
 
     AppEnv = null;
     AppConstructor = 0;
@@ -134,10 +136,8 @@ describe('Daemonix', function () {
     cluster = new Cluster();
 
     os = {
-      cpus: function () {
-        return {
-          length: this.cpuLength,
-        };
+      availableParallelism: function () {
+        return this.cpuLength;
       },
       cpuLength: 3,
     };
@@ -167,10 +167,19 @@ describe('Daemonix', function () {
 
     globalProcess = new GlobalProcess();
 
+    // reads the cgroup files a test set up; any other file is missing
+    const readFile = path => {
+      if (!(path in files)) {
+        throw new Error('ENOENT: ' + path);
+      }
+      return files[path];
+    };
+
     containerCb = {
       app: AppCB,
       cluster: cluster,
       os: os,
+      readFile: readFile,
       process: globalProcess,
       log: scribe,
     };
@@ -179,6 +188,7 @@ describe('Daemonix', function () {
       app: AppAsync,
       cluster: cluster,
       os: os,
+      readFile: readFile,
       process: globalProcess,
       log: scribe,
     };
@@ -332,6 +342,39 @@ describe('Daemonix', function () {
         new Daemonix(container);
 
         assert.strictEqual(cluster.forkCount, 9);
+      });
+
+      it('should start workers for the CPU limit of the container, not the cores of the host', function () {
+        os.cpuLength = 16;
+        files['/proc/self/cgroup'] = '0::/\n';
+        files['/sys/fs/cgroup/cpu.max'] = '300000 100000\n';
+        const container = config.async ? containerAsync : containerCb;
+        container.app = config.async ? AppAsync : AppCB;
+        container.workers = {
+          count: 'auto',
+        };
+
+        // eslint-disable-next-line no-new
+        new Daemonix(container);
+
+        assert.strictEqual(cluster.forkCount, 3);
+        const logged = logEntries.map(entry => entry[1]);
+        assert.ok(logged.includes('auto worker count: 3 (cgroup quota)'));
+      });
+
+      it('should use a numeric count as given under a CPU limit', function () {
+        files['/proc/self/cgroup'] = '0::/\n';
+        files['/sys/fs/cgroup/cpu.max'] = '100000 100000\n';
+        const container = config.async ? containerAsync : containerCb;
+        container.app = config.async ? AppAsync : AppCB;
+        container.workers = {
+          count: 3,
+        };
+
+        // eslint-disable-next-line no-new
+        new Daemonix(container);
+
+        assert.strictEqual(cluster.forkCount, 3);
       });
     });
 
