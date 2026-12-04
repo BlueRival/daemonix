@@ -97,3 +97,49 @@ describe('highestVersion', function () {
     assert.strictEqual(highestVersion([]), '0.0.0');
   });
 });
+
+describe('majorRuntimeUpdates', function () {
+  const {
+    majorRuntimeUpdates,
+  } = require('../../.github/scripts/release-rules');
+  const base = {
+    dependencies: { async: '^3.2.6', doublescore: '^1.0.2' },
+    devDependencies: { vitest: '^3.1.3' },
+  };
+
+  it('names a runtime dependency whose major version changes', function () {
+    const head = {
+      ...base,
+      dependencies: { async: '^4.0.0', doublescore: '^1.0.2' },
+    };
+    assert.deepStrictEqual(majorRuntimeUpdates(base, head), ['async']);
+  });
+
+  it('names a runtime dependency that is added or removed', function () {
+    const head = { ...base, dependencies: { async: '^3.2.6', other: '1.0.0' } };
+    assert.deepStrictEqual(majorRuntimeUpdates(base, head), [
+      'doublescore',
+      'other',
+    ]);
+  });
+
+  it('names nothing for a minor or revision update of a runtime dependency', function () {
+    const head = {
+      ...base,
+      dependencies: { async: '^3.9.0', doublescore: '~1.0.3' },
+    };
+    assert.deepStrictEqual(majorRuntimeUpdates(base, head), []);
+  });
+
+  it('names nothing for any update of a development dependency', function () {
+    const head = {
+      ...base,
+      devDependencies: { vitest: '^9.0.0', eslint: '^10.0.0' },
+    };
+    assert.deepStrictEqual(majorRuntimeUpdates(base, head), []);
+  });
+
+  it('reads a package without runtime dependencies', function () {
+    assert.deepStrictEqual(majorRuntimeUpdates({}, {}), []);
+  });
+});

@@ -88,4 +88,34 @@ function highestVersion(versions) {
   return sorted.length > 0 ? sorted[sorted.length - 1].join('.') : '0.0.0';
 }
 
-module.exports = { readChangeScope, nextVersion, highestVersion };
+// The major version a dependency range allows: the first number in it. A range without a
+// number, such as a tag or an address, stands for itself.
+function majorOf(range) {
+  const match = /\d+/.exec(range);
+  return match ? match[0] : range;
+}
+
+// The runtime dependencies that differ in major version between two package.json contents,
+// including one that only exists on one side. Users of the package install these, so such
+// an update can break them while the tests of the package still pass. Development
+// dependencies are left out: users never install them.
+function majorRuntimeUpdates(base, head) {
+  const before = base.dependencies || {};
+  const after = head.dependencies || {};
+  const names = [
+    ...new Set([...Object.keys(before), ...Object.keys(after)]),
+  ].sort();
+  return names.filter(
+    name =>
+      !(name in before) ||
+      !(name in after) ||
+      majorOf(before[name]) !== majorOf(after[name]),
+  );
+}
+
+module.exports = {
+  readChangeScope,
+  nextVersion,
+  highestVersion,
+  majorRuntimeUpdates,
+};
