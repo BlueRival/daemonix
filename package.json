@@ -5,7 +5,7 @@
   "author": "Anthony Hildoer <anthony@bluerival.com>",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/BlueRival/daemonix.git"
+    "url": "git+https://github.com/BlueRival/daemonix.git"
   },
   "types": "types/index.d.ts",
   "dependencies": {
