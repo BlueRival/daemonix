@@ -11,7 +11,12 @@ const reader = files => path => {
   return files[path];
 };
 
-const hostWith = cores => ({ availableParallelism: () => cores });
+// A host with this many cores. Inside a container with a CPU limit, Node.js reports fewer
+// CPUs to run on than the host has cores.
+const hostWith = (cores, runnable = cores) => ({
+  availableParallelism: () => runnable,
+  cpus: () => new Array(cores).fill({}),
+});
 
 const v2 = (cpuMax, cgroup = '/') => ({
   '/proc/self/cgroup': `0::${cgroup}\n`,
@@ -97,10 +102,16 @@ describe('availableCpus', function () {
     });
   });
 
-  it('uses the CPUs the process can run on when they are fewer than the limit', function () {
+  it('uses the limit, not the lower count Node.js reports under that limit', function () {
+    const os = hostWith(4, 2);
+    const cpus = availableCpus({ os, readFile: reader(v2('250000 100000\n')) });
+    assert.deepStrictEqual(cpus, { count: 3, source: 'cgroup quota' });
+  });
+
+  it('uses the cores of the host when the limit is above them', function () {
     assert.deepStrictEqual(count(v2('800000 100000\n'), 2), {
       count: 2,
-      source: 'availableParallelism',
+      source: 'cgroup quota',
     });
   });
 

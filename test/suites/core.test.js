@@ -139,6 +139,9 @@ describe('Daemonix', function () {
       availableParallelism: function () {
         return this.cpuLength;
       },
+      cpus: function () {
+        return new Array(this.cpuLength).fill({});
+      },
       cpuLength: 3,
     };
 
