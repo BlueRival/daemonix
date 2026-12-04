@@ -17,7 +17,7 @@ const cores = os.availableParallelism();
 // What 'auto' must report for a process that can run on `runnable` CPUs under a limit of
 // `limit` CPUs. No limit is Infinity.
 function expected({ runnable, limit }) {
-  const limited = Math.ceil(limit) < runnable;
+  const limited = Number.isFinite(limit);
   return {
     workers: Math.max(2, limited ? Math.ceil(limit) : runnable),
     source: limited ? 'cgroup quota' : 'availableParallelism',
