@@ -87,6 +87,7 @@ describe('nextVersion', function () {
 describe('highestVersion', function () {
   it('compares each part as a number', function () {
     assert.strictEqual(highestVersion(['0.9.0', '0.10.0', '0.2.30']), '0.10.0');
+    assert.strictEqual(highestVersion(['1.2.9', '1.2.10', '1.2.3']), '1.2.10');
   });
 
   it('skips anything that is not X.Y.Z and falls back to 0.0.0', function () {
