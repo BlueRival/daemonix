@@ -18,7 +18,10 @@ class App {
 
 const seen = { target: null, source: null, started: 0 };
 
-function log(level, message) {
+function log(level, message, meta) {
+  if (level !== 'info') {
+    console.error(level, message, meta || '');
+  }
   const auto = /^auto worker count: (\d+) \((.+)\)$/.exec(message);
   if (auto) {
     seen.target = Number(auto[1]);
