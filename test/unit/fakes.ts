@@ -127,6 +127,15 @@ export class FakeTimers {
     return this.#waiting.map(timer => timer.milliseconds);
   }
 
+  /** One pass of the event loop: every waiting timer of 0 ms fires. */
+  passEventLoop(): void {
+    const due = this.#waiting.filter(timer => timer.milliseconds === 0);
+    this.#waiting = this.#waiting.filter(timer => timer.milliseconds !== 0);
+    for (const timer of due) {
+      timer.callback();
+    }
+  }
+
   /** The time of the first waiting timer with this delay is up. */
   fire(milliseconds: number): void {
     const timer = this.#waiting.find(

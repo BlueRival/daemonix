@@ -1,7 +1,7 @@
 // The primary process: it starts the workers, replaces the ones that die, and stops them.
 
 import { availableCpus } from './cpu-count';
-import type { Context, Role } from './role';
+import { finishAndExit, type Context, type Role } from './role';
 import type { Cancel, KillSignal, StopSignal, WorkerLike } from './system';
 
 // With 'auto', never fewer than this: while one worker restarts, another still answers.
@@ -137,12 +137,10 @@ export class PrimaryRole implements Role {
 
   // Every worker has exited.
   #finish(): void {
-    const { config, lifecycle, system } = this.#context;
-    config.log('info', 'workers exited, shutting down daemonix');
+    this.#context.config.log('info', 'workers exited, shutting down daemonix');
     this.#cancelForce();
     this.#startCopy();
-    lifecycle.finish();
-    system.process.exit(EXIT_OK);
+    finishAndExit(this.#context, EXIT_OK);
   }
 
   // The workers did not exit in time, or a second request to stop came in.

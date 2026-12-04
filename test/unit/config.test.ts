@@ -44,7 +44,11 @@ describe('parseConfig', () => {
   it.each([
     ['a count below 1', { workers: { count: 0 } }, 'workers.count'],
     ['a count that is not whole', { workers: { count: 1.5 } }, 'workers.count'],
-    ['a count as text', { workers: { count: '4' } }, 'workers.count'],
+    [
+      'a count as text',
+      { workers: { count: '4' } },
+      "workers.count: expected 'auto' or a whole number from 1 to 4096",
+    ],
     ['a count above 4096', { workers: { count: 4097 } }, 'workers.count'],
     [
       'a negative restart timeout',

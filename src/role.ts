@@ -20,3 +20,18 @@ export interface Role {
   /** An uncaught exception was thrown in this process. */
   fail(): void;
 }
+
+/**
+ * A graceful shutdown is finished: everyone who waits for it is told, and then the process
+ * exits. The exit comes one pass of the event loop later, so the code that waited runs
+ * first. An exit in the same pass would end the process before that code ran.
+ */
+export function finishAndExit(
+  { lifecycle, system }: Context,
+  code: number,
+): void {
+  lifecycle.finish();
+  system.after(0, () => {
+    system.process.exit(code);
+  });
+}

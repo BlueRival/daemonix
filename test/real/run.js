@@ -9,8 +9,9 @@
 // after `npm run build`, or the folder that a packed daemonix was installed into.
 //
 // On this machine it checks that require and import both load the package, the number of
-// workers that 'auto' starts, the heap limit each worker gets, and the new primary process
-// that follows an uncaught exception in the primary. In containers it checks the number of
+// workers that 'auto' starts, the heap limit each worker gets, that stop() and
+// waitForShutdown() report before the exit, and the new primary process that follows an
+// uncaught exception in the primary. In containers it checks the number of
 // workers and the heap limit under each CPU and memory limit.
 //
 // Exits with 1 when any run differs from what is expected.
@@ -216,6 +217,16 @@ function newPrimaryCheck(packageFolder, notesFile) {
   };
 }
 
+// stop() and waitForShutdown() must both report before the primary process exits.
+function waitCheck(packageFolder) {
+  return {
+    label: 'stop() and waitForShutdown() report before the exit',
+    command: process.execPath,
+    args: ['test/real/wait.js', packageFolder],
+    faults: exactFaults({ reported: ['stop', 'waitForShutdown'], exit: 0 }),
+  };
+}
+
 // Runs one case. Returns true when it did what is wanted. The timeout only ends a run that
 // hangs.
 function check({ label, command, args, cwd = root, faults }) {
@@ -239,6 +250,7 @@ function hostRuns(packageFolder, scratch) {
     requireCheck(packageFolder),
     importCheck(packageFolder),
     appOnHost(packageFolder),
+    waitCheck(packageFolder),
     newPrimaryCheck(packageFolder, path.join(scratch, 'notes')),
   ];
 }

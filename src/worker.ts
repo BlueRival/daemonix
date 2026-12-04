@@ -1,7 +1,7 @@
 // A worker process: it runs the app.
 
 import { callApp } from './app';
-import type { Context, Role } from './role';
+import { finishAndExit, type Context, type Role } from './role';
 import type { StopSignal } from './system';
 
 const EXIT_OK = 0;
@@ -16,7 +16,7 @@ export class WorkerRole implements Role {
   }
 
   async start(): Promise<void> {
-    const { app, config, lifecycle, system } = this.#context;
+    const { app, config, system } = this.#context;
     try {
       config.log('info', 'starting app.init()');
       await callApp(done => app.init(done));
@@ -26,7 +26,7 @@ export class WorkerRole implements Role {
         'app init err',
         caught instanceof Error ? caught : undefined,
       );
-      lifecycle.finish();
+      // No wait for those who wait for a shutdown: the app never ran.
       system.process.exit(EXIT_INIT_FAILED);
     }
   }
@@ -50,9 +50,8 @@ export class WorkerRole implements Role {
   // The state of a process is not known after an uncaught exception, so the app is not
   // asked to clean up: the process ends at once and the primary starts a new worker.
   fail(): void {
-    const { lifecycle, system } = this.#context;
-    lifecycle.finish();
-    system.process.kill(system.process.pid, 'SIGKILL');
+    const { process } = this.#context.system;
+    process.kill(process.pid, 'SIGKILL');
   }
 
   async #shutDown(): Promise<void> {
@@ -80,8 +79,7 @@ export class WorkerRole implements Role {
       return;
     }
     this.#exited = true;
-    this.#context.lifecycle.finish();
-    this.#context.system.process.exit(EXIT_OK);
+    finishAndExit(this.#context, EXIT_OK);
   }
 
   // What the app threw or reported, or nothing when that was not an Error.

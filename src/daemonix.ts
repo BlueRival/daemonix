@@ -5,7 +5,7 @@ import { parseConfig, type Config } from './config';
 import * as CONSTANTS from './constants';
 import { Lifecycle } from './lifecycle';
 import { PrimaryRole } from './primary';
-import type { Context, Role } from './role';
+import { finishAndExit, type Context, type Role } from './role';
 import { nodeSystem, type System } from './system';
 import type { ProcessTypeValues } from './types';
 import { WorkerRole } from './worker';
@@ -133,11 +133,10 @@ export class Daemonix {
   }
 
   async #stop(): Promise<void> {
-    const { config, lifecycle, system } = this.#context;
+    const { config, lifecycle } = this.#context;
     if (this.#role === undefined) {
       config.log('warning', 'stop() was called before run(), exiting');
-      lifecycle.finish();
-      system.process.exit(EXIT_OK);
+      finishAndExit(this.#context, EXIT_OK);
       return;
     }
     this.#role.terminate('SIGTERM');

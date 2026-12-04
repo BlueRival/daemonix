@@ -37,7 +37,10 @@ const timeoutSchema = z.int().min(0).max(MAX_TIMEOUT_MS);
 
 const workersSchema = z.strictObject({
   count: z
-    .union([z.literal('auto'), z.int().min(1).max(MAX_WORKER_COUNT)])
+    .union(
+      [z.literal('auto'), z.int().min(1).max(MAX_WORKER_COUNT)],
+      `expected 'auto' or a whole number from 1 to ${MAX_WORKER_COUNT}`,
+    )
     .default('auto'),
   restartOnException: z.boolean().default(true),
   restartTimeout: timeoutSchema.default(DEFAULT_RESTART_TIMEOUT_MS),

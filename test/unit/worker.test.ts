@@ -52,6 +52,7 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
     await daemonix.waitForShutdown();
 
     assert.deepEqual(app.calls, ['init', 'dinit']);
+    system.timers.passEventLoop();
     assert.deepEqual(system.process.exits, [0]);
     assert.deepEqual(system.timers.delays, []);
     assert.deepEqual(log.messages.slice(3), [
@@ -85,6 +86,7 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
     system.process.signal('SIGTERM');
     await daemonix.waitForShutdown();
 
+    system.timers.passEventLoop();
     assert.deepEqual(system.process.exits, [0]);
     assert.deepEqual(log.lines.at(-1), {
       level: 'error',
@@ -104,6 +106,7 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
     assert.deepEqual(system.process.exits, []);
     system.timers.fire(SHUTDOWN_TIMEOUT);
 
+    system.timers.passEventLoop();
     assert.deepEqual(system.process.exits, [0]);
     assert.deepEqual(log.at('warning'), [
       'app.dinit() timed out, forcing shutdown',
@@ -131,18 +134,18 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
     await daemonix.stop();
 
     assert.deepEqual(app.calls, ['init', 'dinit']);
+    system.timers.passEventLoop();
     assert.deepEqual(system.process.exits, [0]);
   });
 
   it('kills itself at once on an uncaught exception, without stopping the app', async () => {
-    const { daemonix, system, app, log } = await start({
+    const { system, app, log } = await start({
       isPrimary: false,
       app: makeApp(),
     });
     const failure = new Error('undefined is not a function');
 
     system.process.throwUncaught(failure);
-    await daemonix.waitForShutdown();
 
     assert.deepEqual(system.process.kills, [
       { pid: PRIMARY_PID, signal: 'SIGKILL' },
@@ -208,6 +211,7 @@ describe('a worker process', () => {
     await finished;
     await Promise.resolve();
 
+    system.timers.passEventLoop();
     assert.deepEqual(system.process.exits, [0]);
   });
 });

@@ -15,16 +15,31 @@ and we don't care. ;-)
 
 If you want to understand how Daemonix works, see [Deep Dive on Daemonix](#deep-dive-on-daemonix).
 
-## Version 3.x
+## Version 4.x
 
-This is a big re-write to the interface of the Deamonix process management component, and a complete
-removal of the Deamonix CLI tool for deploying processes. See the CLI section below for reasoning behind removing the
-CLI tool.
+Version 4 is Daemonix written in TypeScript, with a new interface. It needs Node.js 22 or newer.
+
+What changes for your code when you move from version 3:
+
+| Version 3                                                                         | Version 4                                                                                                                                     |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `daemonix({ app: App, log, workers })`                                            | `new Daemonix(new App(), { log, workers }).run()`                                                                                             |
+| `const daemonix = require('daemonix')`                                            | `const { Daemonix } = require('daemonix')`, or `import Daemonix from 'daemonix'`                                                              |
+| You pass the App class. Daemonix creates an instance in each worker process.      | You pass an App instance. Your code creates it, so its constructor runs in every process, the primary included. Do the work in `init()`.      |
+| The App constructor gets the environment name.                                    | Daemonix passes nothing to your app.                                                                                                          |
+| `workers.count` defaults to 2.                                                    | `workers.count` defaults to `'auto'`.                                                                                                         |
+| A count that is not valid becomes 1. A setting Daemonix does not know is ignored. | A setting that is not valid, or that Daemonix does not know, throws when `new Daemonix()` runs. A count written as text, `'4'`, is not valid. |
+| On an uncaught exception a worker runs `dinit()` and exits.                       | On an uncaught exception a worker is killed at once, without `dinit()`.                                                                       |
+| On an uncaught exception the primary process stops the workers and exits.         | On an uncaught exception the primary process stops the workers, starts a new primary process, and exits.                                      |
+| Runs on Node.js 16 and newer.                                                     | Runs on Node.js 22 and newer.                                                                                                                 |
+
+[Uncaught Exceptions](#uncaught-exceptions) describes the last two in full.
 
 ## Table of Contents
 
 - [Basic Usage](#basic-usage)
 - [Advanced Usage](#advanced-usage)
+- [Uncaught Exceptions](#uncaught-exceptions)
 - [Sizing CPU and Memory](#sizing-cpu-and-memory)
 - [Comparison](#comparison)
   - [Feature Matrix](#feature-matrix)
@@ -44,166 +59,208 @@ CLI tool.
 
 ## Basic Usage
 
-The minimum to have Daemonix manage your process is to define an `App` class with optional `constructor()` and required
-`init()` and `dinit()` methods, then hand that class to `daemonix()` to start running the process. The class is
-only instantiated in worker processes — never in the main/cluster process. `init()` runs at worker start-up; `dinit()`
-runs at graceful shutdown.
+The minimum to have Daemonix manage your process is an app with the two methods `init()` and `dinit()`. Create an
+instance of it, hand the instance to `new Daemonix()`, and call `run()`.
 
-`init()` must not return until the app is 100% online and ready to accept requests and work.
-`dinit()` must not return until the app is 100% ready for the process to exit.
+- `init()` runs in each worker process when it starts. It must not finish until the app is 100% online and ready to
+  accept requests and work.
+- `dinit()` runs in each worker process at graceful shutdown. It must not finish until the app is 100% ready for the
+  process to exit.
 
-`init()` and `dinit()` each accept exactly one of two forms — pick one, don't mix:
+`init()` and `dinit()` each take one of two forms:
 
-- **Promise form:** no parameters, returns `Promise<void>` (may reject with an `Error`).
-- **Callback form:** accepts a single Node-style callback `done(err?: Error | null) => void` and returns `void`. Call
-  `done()` (or `done(err)` on failure) when finished.
+- **Promise form:** no parameters, returns `Promise<void>`. Reject with an `Error` on failure.
+- **Callback form:** one parameter, a Node.js style callback `done(error?: Error | null) => void`, and returns nothing.
+  Call `done()` when finished, or `done(error)` on failure.
 
-In TypeScript, `import { App }` from `daemonix` and `implements App` on your class so the IDE/linter knows `init()` and
-`dinit()` are the entry points called by Daemonix.
+Your code creates the app instance, and your code runs in every process. So the constructor of the app runs in the
+primary process too, where `init()` is never called. Keep the constructor empty of work: open connections and listen
+on ports in `init()`.
 
 TypeScript:
 
 ```typescript
-import { daemonix, App, Options } from 'daemonix';
+import Daemonix, { type Types } from 'daemonix';
 
-class MyApp implements App {
-  constructor(env: string) {
-    // env is the NODE_ENV-style environment string passed by Daemonix
-  }
-
+class MyApp implements Types.App {
   async init(): Promise<void> {
-    // graceful startup
+    // start the app: open connections, listen on ports
   }
 
   async dinit(): Promise<void> {
-    // graceful shutdown
+    // stop the app: finish open requests, close connections
   }
 }
 
-const options: Options = { app: MyApp };
+const daemonix = new Daemonix(new MyApp());
 
-daemonix(options);
+await daemonix.run();
 ```
 
 JavaScript:
 
 ```javascript
-const daemonix = require('daemonix');
+const { Daemonix } = require('daemonix');
 
 class MyApp {
-  constructor() {}
-
   async init() {
-    // graceful startup
+    // start the app: open connections, listen on ports
   }
 
   async dinit() {
-    // graceful shutdown
+    // stop the app: finish open requests, close connections
   }
 }
 
-daemonix({ app: MyApp });
+const daemonix = new Daemonix(new MyApp());
+
+daemonix.run();
 ```
 
-With this code, Daemonix will automatically spin up a minimum of two worker processes, and manage the worker's presence.
-If the workers die for any reason, Daemonix will restart it. This minimizes, and even removes, the need for utilities
-like
-`forever`. If the system has more than 2 CPU cores, Daemonix will create one worker process for each CPU core.
+With this code, Daemonix starts one worker process for each CPU the process may use, and never fewer than two. If a
+worker dies for any reason, Daemonix starts a new one 1000 ms later. This minimizes, and even removes, the need for
+utilities like `forever`.
 
-If any worker dies, it will be restarted in 1000 ms. If the main process exits, then it will give each worker up to
-30000 ms to return from `dinit()`.
+When the primary process is told to stop, it gives each worker up to 30000 ms to finish `dinit()`.
+
+### Loading Daemonix
+
+`require` and `import` both work, and both give the same class.
+
+| Your file                | How to load Daemonix                                                                |
+| ------------------------ | ----------------------------------------------------------------------------------- |
+| CommonJS, with `require` | `const { Daemonix } = require('daemonix')`                                          |
+| ES module, with `import` | `import Daemonix from 'daemonix'`, or `import { Daemonix } from 'daemonix'`         |
+| TypeScript               | `import { Daemonix, type Types } from 'daemonix'`. The types come with the package. |
 
 ## Advanced Usage
 
-Pass additional fields to `daemonix()` to customize logging and worker behavior. The shape is the same regardless of
-language; only the import/syntax differs.
+`new Daemonix(app, config)` takes a config that sets logging and worker behavior. Every setting is optional.
 
 TypeScript:
 
 ```typescript
-import { daemonix, App, Options, Logger, WorkersOptions } from 'daemonix';
+import Daemonix, { CONSTANTS, type Types } from 'daemonix';
 
-class MyApp implements App {
-  constructor(env: string) {
-    // env is provided by Daemonix
-  }
-
+class MyApp implements Types.App {
   async init(): Promise<void> {
-    // startup your code
+    // start the app
   }
 
   async dinit(): Promise<void> {
-    // shutdown your code
+    // stop the app
   }
 }
 
-const log: Logger = (level, message, meta) => {
-  // level is 'error' | 'info' | 'warning'
+const log: Types.LogCallback = (level, message, meta) => {
+  // level is 'error', 'info' or 'warning'
   // message is always a string
-  // meta can be an Error or some other simple JSON object
+  // meta is a stack trace as a string, or { pid: number }, or undefined
 };
 
-const workers: WorkersOptions = {
-  count: 'auto', // number > 0, or 'auto'. 'auto' uses one worker per available CPU with a minimum of 2 workers. default: 2 workers
-  restartTimeout: 1000, // number of milliseconds to wait before restarting a failed worker. default: 1000
-  shutdownTimeout: 30000, // number of milliseconds to wait on app.dinit() to return before the worker is killed. default: 30000
-  exitOnException: true, // if TRUE, a child process will exit on uncaught exception and restart. We HIGHLY recommend only setting this to FALSE for testing. default: TRUE
+const workers: Types.WorkersConfig = {
+  count: 'auto', // 'auto', or a whole number from 1 to 4096. default: 'auto'
+  restartTimeout: 1000, // milliseconds to wait before a worker that died is replaced. default: 1000
+  shutdownTimeout: 30000, // milliseconds a worker gets to finish app.dinit() before it is killed. default: 30000
+  restartOnException: true, // false only for debugging. default: true
 };
 
-const options: Options = {
-  app: MyApp,
-  log,
-  workers,
-};
+const config: Types.Config = { log, workers };
 
-daemonix(options);
+const daemonix = new Daemonix(new MyApp(), config);
+
+const type = await daemonix.run();
+if (type === CONSTANTS.PROCESS_TYPES.PRIMARY) {
+  // this is the primary process: the workers have been started
+}
+
+await daemonix.waitForShutdown();
 ```
 
 JavaScript:
 
 ```javascript
-const daemonix = require('daemonix');
+const { Daemonix } = require('daemonix');
 
 class MyApp {
-  async init() {
-    // startup your code
+  init(done) {
+    // start the app, then call done
+    done();
   }
 
-  async dinit() {
-    // shutdown your code
+  dinit(done) {
+    // stop the app, then call done
+    done();
   }
 }
 
-daemonix({
-  app: MyApp,
+const daemonix = new Daemonix(new MyApp(), {
   log: function (level, message, meta) {
-    // level can be 'error' | 'info' | 'warning'
-    // message will always be a string
-    // meta can be an Error or some other simple JSON object
+    // level is 'error', 'info' or 'warning'
+    // message is always a string
+    // meta is a stack trace as a string, or { pid: number }, or undefined
   },
   workers: {
-    count: 'auto', // number > 0, or 'auto'. 'auto' uses one worker per available CPU with a minimum of 2 workers. default: 2 workers
-    restartTimeout: 1000, // number of milliseconds to wait before restarting a failed worker. default: 1000
-    shutdownTimeout: 30000, // number of milliseconds to wait on app.dinit() to return before the worker is killed. default: 30000
-    exitOnException: true, // if TRUE, a child process will exit on uncaught exception and restart. We HIGHLY recommend only setting this to FALSE for testing. default: TRUE
+    count: 'auto', // 'auto', or a whole number from 1 to 4096. default: 'auto'
+    restartTimeout: 1000, // milliseconds to wait before a worker that died is replaced. default: 1000
+    shutdownTimeout: 30000, // milliseconds a worker gets to finish app.dinit() before it is killed. default: 30000
+    restartOnException: true, // false only for debugging. default: true
   },
+});
+
+daemonix.run(function (error, type) {
+  // type is daemonix.CONSTANTS.PROCESS_TYPES.PRIMARY or daemonix.CONSTANTS.PROCESS_TYPES.WORKER
 });
 ```
 
-### app field
+A setting that is not valid, or a setting Daemonix does not know, throws an error when `new Daemonix()` runs. The
+error names each setting and says what is wrong with it:
 
-This is an App class as described above in the examples. See the example for structure.
+```
+daemonix config is not valid:
+  workers.count: expected 'auto' or a whole number from 1 to 4096
+  workers.shutdownTimeout: Too small: expected number to be >=0
+  Unrecognized key: "logs"
+```
 
-### log field
+### Methods
 
-This is a function that will get logging information. Since we are logging outside your app, and probably outside
-your fancy logging system, we recommend just hitting stderr or some log file. Either, way, it's up to you.
+Each method returns a promise when it is called without a callback, and returns nothing when it is given one.
 
-### workers field
+| Method              | What it does                                                                                     | When it reports back                                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `run()`             | Starts Daemonix. The primary process starts the workers. Each worker process calls `app.init()`. | In the primary: when the workers have been started, without waiting for their `init()`. In a worker: when `init()` has finished. |
+| `stop()`            | Stops Daemonix, as SIGTERM to the process does. In a worker process it stops only that worker.   | When the graceful shutdown is finished. The process exits right after.                                                           |
+| `waitForShutdown()` | Nothing by itself: it waits.                                                                     | When the graceful shutdown is finished. The process exits right after. At once when Daemonix is not running.                     |
 
-#### workers.count: default 2
+`run()` reports the kind of process: `CONSTANTS.PROCESS_TYPES.PRIMARY` (0) or `CONSTANTS.PROCESS_TYPES.WORKER` (1).
 
-The number of worker processes: a number above 0, or `'auto'`.
+- Daemonix runs once in a process. A second `run()` fails with an error.
+- A worker in which `app.init()` fails logs the error and exits with code 1. The primary process starts a new worker
+  after `workers.restartTimeout`.
+- `stop()` before `run()` logs a warning and exits the process with code 0.
+- After `stop()` or `waitForShutdown()` has reported, the code that waited runs, and then the process exits. Work
+  that code starts and does not finish at once is cut off by the exit, so do the cleanup of your app in `dinit()`.
+- A shutdown that is forced reports nothing: the process is killed. That is a worker after an uncaught exception,
+  and the primary process after a second signal to stop or after `workers.shutdownTimeout`.
+- When a worker is stopped by itself, with `stop()` or with SIGTERM to that worker, the primary process starts a new
+  worker in its place.
+
+### app
+
+An instance with the methods `init` and `dinit`, as described in [Basic Usage](#basic-usage). Anything else throws an
+error when `new Daemonix()` runs.
+
+### config.log
+
+A function that gets every line Daemonix logs. The default logs nothing. Since this is logging outside your app, and
+probably outside your logging system, we recommend writing to stderr.
+
+### config.workers
+
+#### workers.count: default 'auto'
+
+The number of worker processes: `'auto'`, or a whole number from 1 to 4096.
 
 - A number is used as given.
 - `'auto'` starts one worker for each CPU the process may use, and never fewer than 2.
@@ -216,8 +273,7 @@ machine, and a container:
    ECS task. Daemonix reads it from the Linux cgroup files, at every level from the process's own cgroup up to the
    root, and uses the smallest one.
 2. If no limit applies, the count is the number of CPUs the process can run on, from
-   [`os.availableParallelism()`](https://nodejs.org/api/os.html#osavailableparallelism). On a Node.js version older
-   than 18.14, which lacks that function, it is the number of cores.
+   [`os.availableParallelism()`](https://nodejs.org/api/os.html#osavailableparallelism).
 3. A count of 1 becomes 2.
 
 The count and what decided it are logged once at start, at level `info`: `auto worker count: 3 (cgroup quota)`.
@@ -230,21 +286,60 @@ to scale differently, set a number.
 
 #### workers.restartTimeout: default 1000
 
-If a worker process exits unexpectedly, this is how long in ms we will wait before starting it back up again.
+If a worker process exits unexpectedly, this is how long in ms Daemonix waits before starting a new one. A whole
+number from 0 to 2147483647.
 
 #### workers.shutdownTimeout: default 30000
 
-If the daemon is shutting down, this is how long we will wait for the worker to exit. The worker exit time is almost
-entirely dependent on your app.dinit() method returning; The daemonix overhead for shutdown handling is << 1ms.
+When Daemonix shuts down, this is how long in ms it waits for a worker to exit. The worker exit time is almost
+entirely dependent on your `app.dinit()` method finishing; the Daemonix overhead for shutdown handling is << 1ms. A
+whole number from 0 to 2147483647.
 
 If it is normal for your application to take 30000ms or longer to shutdown, set this number higher. We recommend it to
 be set between 2x and 3x times expected shutdown time.
 
-#### workers.restartOnException: default TRUE
+#### workers.restartOnException: default true
 
-This should only be set to FALSE for testing and debugging. NEVER release production code with this set to FALSE. Only
-set this to FALSE if you have an uncaught exception firing and you are trying to debug application state without the
-process exiting.
+This should only be set to `false` for testing and debugging. NEVER release production code with this set to `false`.
+Only set this to `false` if you have an uncaught exception firing and you are trying to debug application state
+without the process exiting. Daemonix logs a warning at level `error` at the start and at every uncaught exception
+while it is `false`.
+
+## Uncaught Exceptions
+
+After an uncaught exception the state of a process is not known, so Daemonix replaces the process. What it does
+depends on the kind of process.
+
+| Where the exception is thrown | What Daemonix does                                                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| A worker process              | Logs the exception. Kills the worker at once, without `app.dinit()`. The primary process starts a new worker after `workers.restartTimeout`. |
+| The primary process           | Logs the exception. Stops the workers gracefully, then starts a new primary process with the same command line, and exits.                   |
+
+**A worker process.** `app.dinit()` is not called, because code that has just failed in an unknown way cannot be
+trusted to clean up. Requests the worker was handling are cut off. The other workers keep answering.
+
+**The primary process.** The workers are still sound, so each gets `workers.shutdownTimeout` to finish `app.dinit()`.
+
+1. The primary process sends SIGTERM to every worker.
+2. When the last worker has exited, it starts a new primary process and exits with code 0. The new process gets the
+   same Node.js options, the same script and the same arguments, and writes to the same output.
+3. If a worker has not exited after `workers.shutdownTimeout`, the primary process kills the workers, starts the new
+   primary process, and kills itself.
+
+A signal to stop that arrives while the workers are stopping cancels the new primary process: the workers and the
+primary process are killed at once. An uncaught exception during a shutdown does the same.
+
+The new primary process is not a child of your service manager. Whether it keeps running depends on what started the
+first one:
+
+| What started Daemonix                                | What happens to the new primary process                                                                                                  |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| A shell, or anything that does not watch the process | It keeps running.                                                                                                                        |
+| A container, with Daemonix as the first process      | The container ends when the first primary process exits, and the new one ends with it. The orchestrator restarts the container.          |
+| systemd, with its default `KillMode=control-group`   | The service stops when the first primary process exits, and systemd ends the processes that remain. `Restart=` starts the service again. |
+
+With `workers.restartOnException: false`, nothing of this happens: the exception is logged and the process keeps
+running.
 
 ## Sizing CPU and Memory
 
@@ -333,13 +428,13 @@ quarters of the memory of each process. Node.js recommends the same share: 1536 
 The option limits the main part of the heap. Node.js adds a small part for new objects on top of it, 24 to 96 MB in
 the release tests, which is why less is left than the plain difference.
 
-Set it in `NODE_OPTIONS`, so that the master process and every worker get the same limit:
+Set it in `NODE_OPTIONS`, so that the primary process and every worker get the same limit:
 
 ```bash
 NODE_OPTIONS=--max-old-space-size=1536 node server.js
 ```
 
-The master process is one more process. It only starts and watches the workers and never runs your app, so it stays
+The primary process is one more process. It only starts and watches the workers and never runs your app, so it stays
 small and fits in the room above the heaps.
 
 ## Comparison
@@ -371,7 +466,7 @@ orchestrator already does, hides the real workers from the layer that is suppose
 couples your deployment story to a tool that has no business being in that conversation.
 
 The pairing that _is_ correct is POSIX signal handling plus Node.js clustering. Those two are genuinely
-intertwined and cannot be cleanly decoupled — the cluster master is the only thing that can fan a single OS
+intertwined and cannot be cleanly decoupled — the cluster primary is the only thing that can fan a single OS
 signal out to N workers in a deterministic order, and the worker-side signal trap is the only thing that can
 escalate from "graceful `dinit()`" to "forced exit" on a bounded timeout. Daemonix wraps exactly that pair,
 and nothing else. It is the minimal surface area required to handle either concern correctly, which is why
@@ -397,7 +492,7 @@ Legend: ✅ first-class · ⚠️ partial / awkward / opinionated · ❌ not sup
 | No PID files, no state on disk                            | ✅           | ✅                                        | ✅                             | ❌            | ❌      | ❌     | ❌      | ✅               |
 | Container-native (PID 1 friendly, no double supervisor)   | ✅           | ✅                                        | ✅                             | ❌            | ❌      | ⚠️     | ❌      | ✅               |
 | Works under any orchestrator (k8s, ECS, Nomad, Cloud Run) | ✅           | n/a                                       | ✅                             | ⚠️            | ⚠️      | ⚠️     | ❌      | ✅               |
-| Tiny dependency footprint                                 | ✅ (2 deps)  | n/a                                       | ✅ (2 deps)                    | ❌ (large)    | ⚠️      | ⚠️     | ⚠️      | ✅               |
+| Tiny dependency footprint                                 | ✅ (1 dep)   | n/a                                       | ✅ (1 dep)                     | ❌ (large)    | ⚠️      | ⚠️     | ⚠️      | ✅               |
 | TypeScript types shipped                                  | ✅           | n/a                                       | ✅                             | ⚠️            | ❌      | ❌     | ⚠️      | ✅ (via @types)  |
 | Bundles a deploy / monitoring / log-rotation product      | ➖           | ➖                                        | ➖                             | ✅ (PM2+)     | ❌      | ❌     | ❌      | ➖               |
 | File-watching / dev reload                                | ➖           | ❌                                        | ➖                             | ✅            | ✅      | ❌     | ✅      | ❌               |
@@ -575,51 +670,41 @@ Daemonix aims to be a very simple interface that does some very important things
 ### Life-Cycle
 
 First thing to describe is how Daemonix manages the life cycle of your daemon. We will start at the command prompt in
-this example, but you could be starting your daemon from SystemV, UpStart, or any other process start/stop management
-tool in your OS.
+this example, but you could be starting your daemon from systemd, a container, or any other process start/stop
+management tool in your OS.
 
 - Start your daemon with something like `node server.js`
-- Once you call `daemonix( { app: App } )` Daemonix will take over managing the process.
-- Daemonix will perform some checks and inspect options passed to `daemonix()`.
-- Daemonix will determine if it is running in master mode, or in worker mode. The first process is always master. Only
-  the master process creates worker processes.
-  Daemonix will create all of the worker processes.
-  - Master Mode
-    - Daemonix will see that it started as the master process.
-    - Daemonix will determine the number of works needed based on options passed to `daemonix()`. The default is 2
-      workers. With `auto`, it is one worker per CPU the process may use, with a minimum of 2; see
-      [workers.count](#workerscount-default-2). If an exact, positive integer is supplied in options, then that exact
-      number of workers will be used regardless of CPU count.
-    - Daemonix will create a [Node.JS cluster](https://nodejs.org/docs/latest-v12.x/api/cluster.html)
-    - Daemonix will create the number of workers needed.
-    - Daemonix will keep the correct number of workers running. If a worker exits unexpectedly, or becomes
-      unresponsive, Daemonix will wait a timeout amount of time, and then will kill the existing worker if needed
-      with
-      graceful shutdown logic, then start a new worker to replace the failed worker.
-    - If a shutdown signal is received from the OS, via Ctrl+C, or a kill command, or any other OS signal for a
-      process to exit, Daemonix will propagate the signal and will trigger a graceful shutdown in each worker.
-      Daemonix will wait for a timeout amount of time for each worker to exit. If a worker does not exit within that
-      timeout, Daemonix will force the process to exit. This is a critical step. Depending on how the process was
-      started, and depending on what kind of signal was passed, the signal may propagate by the OS to child worker
-      processes in the cluster, or may just stop at the master process. It is essential that the worker processes
-      are
-      started and stopped by the master in a consistent manner to ensure graceful start-up and shutdown occurs.
-      Daemonix handles coordinating these signals and ensures all processes start and stop as expected regardless of
-      the OS or signal used.
-    - Once all workers have exited the master exits
-  - Worker Mode
-    - Daemonix will see that it is started as a worker process.
-    - Daemonix will instantiate an instance of App class passed to `daemonix()`.
-    - Daemonix will then call `app.init()`. If init does not return within the timeout, Daemonix will exit and
-      the master process will restart the worker.
-    - All code in app runs on its own. The only thing Daemonix is doing is looking for signals from the master
+- Your code creates the app and calls `new Daemonix(app, config)`. Daemonix checks the app and the config, and throws
+  when either is not valid. Nothing else happens yet.
+- Your code calls `run()`. From here Daemonix manages the process.
+- Daemonix determines if it is running as the primary process, or as a worker process. The first process is always
+  the primary. Only the primary process creates worker processes.
+  - Primary process
+    - Daemonix determines the number of workers from `workers.count`. With `'auto'`, the default, it is one worker
+      per CPU the process may use, with a minimum of 2; see [workers.count](#workerscount-default-auto). A number is
+      used as given, regardless of CPU count.
+    - Daemonix starts that number of workers in a [Node.js cluster](https://nodejs.org/api/cluster.html).
+    - Daemonix keeps the correct number of workers running. If a worker exits unexpectedly, Daemonix waits
+      `workers.restartTimeout`, and then starts a new worker to replace it.
+    - If a shutdown signal is received from the OS, via Ctrl+C, or a kill command, Daemonix sends SIGTERM to each
+      worker, which triggers a graceful shutdown in it. Daemonix waits `workers.shutdownTimeout` for the workers to
+      exit. If a worker does not exit within that time, Daemonix kills the workers and the primary process. This is
+      a critical step. Depending on how the process was started, and depending on what kind of signal was passed,
+      the signal may propagate by the OS to child worker processes in the cluster, or may just stop at the primary
+      process. It is essential that the worker processes are started and stopped by the primary in a consistent
+      manner to ensure graceful start-up and shutdown occurs. Daemonix handles coordinating these signals and
+      ensures all processes start and stop as expected regardless of the OS or signal used.
+    - Once all workers have exited, the primary exits with code 0.
+  - Worker process
+    - Daemonix calls `app.init()`. If init fails, Daemonix logs the error and exits the worker with code 1, and the
+      primary process starts a new worker after `workers.restartTimeout`.
+    - All code in app runs on its own. The only thing Daemonix is doing is looking for signals from the primary
       process and uncaught exceptions.
-    - If an exit signal is received or an uncaught exception is thrown, Daemonix will call `app.dinit()` to shutdown
-      the worker process. If dinit takes more than timeout amount of time, Daemonix forcibly kills the process. In
-      the
-      event of an uncaught exception, the worker is exiting unexpectedly according to the master process'
-      perspective.
-      In this case the master process will create a new worker to replace the worker that exited.
+    - If SIGTERM is received, Daemonix calls `app.dinit()` to shut down the worker process, and exits with code 0
+      when it has finished. If dinit takes more than `workers.shutdownTimeout`, Daemonix exits the worker without
+      waiting longer.
+    - If an uncaught exception is thrown, Daemonix kills the worker at once, and the primary process starts a new
+      worker to replace it. See [Uncaught Exceptions](#uncaught-exceptions).
 
 ### Signals Processing
 
@@ -680,38 +765,37 @@ process
 kernel
 ```
 
-In order to achieve this Daemonix implements the following logic to process signals in the master and worker processes.
+In order to achieve this Daemonix implements the following logic to process signals in the primary and worker processes.
 
-#### Main Process
+#### Primary Process
 
-The master process funnels all trappable signal types into a single stream of events. The first signal triggers graceful
-shutdown. It doesn't matter if the signal is a SIGINT or SIGTERM. Master process will issue a SIGTERM to each worker
-process and wait for them to shut down. If they don't shut down within timeout master process sends a SIGKILL, which
-forces the process to halt immediately.
+The primary process funnels all trappable signal types into a single stream of events. The first signal triggers
+graceful shutdown. It doesn't matter if the signal is a SIGINT or SIGTERM. The primary process will issue a SIGTERM to
+each worker process and wait for them to shut down. If they don't shut down within `workers.shutdownTimeout`, the
+primary process sends a SIGKILL to each worker, which forces the process to halt immediately, and then to itself.
 
-If the master gets a second signal from the user after the first is being processed, master will force shutdown workers
-and itself. Essentially master will SIGKILL the worker processes and then itself. This is useful for when a process is
-hanging on shutdown, perhaps due to an uncaught exception, resource issue like thrashing or some other problem. In these
-cases an administrator may simply issue a second Ctrl+C or issue an OS level signal twice to force a shutdown
-without having to restart the server, which may also hang if the process won't exit.
+If the primary gets a second signal after the first is being processed, it will force shutdown workers and itself.
+Essentially the primary will SIGKILL the worker processes and then itself. This is useful for when a process is
+hanging on shutdown, perhaps due to a resource issue like thrashing or some other problem. In these cases an
+administrator may simply issue a second Ctrl+C or issue an OS level signal twice to force a shutdown without having
+to restart the server, which may also hang if the process won't exit.
 
 A SIGKILL from the OS is a slightly different story. SIGKILL immediately, without any guile or reservation just deletes
-the process. There is no chance for the master to catch the signal and propagate it to the worker processes. However,
-all OSes do this automatically. If you send SIGKILL to any process, all POSIX OSes will forcibly kill that process and
-all child processes immediately without prejudice.
+the process. There is no chance for the primary to catch the signal and propagate it to the worker processes. The
+workers notice that the primary is gone, because their channel to it closes, and exit by themselves.
 
 #### Worker Process
 
 Worker processes ignore all signals except SIGTERM. SIGINT can sometimes propagate from the OS or other places and break
-the graceful shutdown logic you worked so hard to implement. The solution is that the master process will issue a
+the graceful shutdown logic you worked so hard to implement. The solution is that the primary process will issue a
 SIGTERM signal to a worker process when it should stop.
 
 If a user sends a SIGTERM or SIGKILL signal to a worker process, it will shutdown according to that signal type, but the
-master will not expect this. The master will recreate the worker after a restart timeout passes. If a user sends a
+primary will not expect this. The primary will start a new worker after `workers.restartTimeout`. If a user sends a
 SIGINT signal to a worker process it will be ignored always.
 
-The worker process should only be started/stopped by the master process under normal circumstances. The only time it may
-make sense to try and manipulate a child process directly is for unusual debugging situations.
+The worker process should only be started/stopped by the primary process under normal circumstances. The only time it
+may make sense to try and manipulate a child process directly is for unusual debugging situations.
 
 ## Contribute
 
@@ -722,12 +806,18 @@ Things to do:
 
 - Use Node.js 22.12 or newer to work on Daemonix. The test tool needs it. Running Daemonix in your own app does not:
   `engines` in `package.json` says which versions it runs on.
-- Run `npm run lint` and `npm test` before you open the pull request. The pull request runs both again on Node.js 22,
-  24 and 26, which are the versions Node.js still supports.
+- The source is TypeScript, in `src`. `npm run build` compiles it into `dist`, which is what the package publishes.
+  `dist` is not in git.
+- Run `npm run lint`, `npm run typecheck` and `npm test` before you open the pull request. The pull request runs them
+  again on Node.js 22, 24 and 26, which are the versions Node.js still supports.
 - Add tests with your change. `npm test` fails when coverage drops below its limits, which are set in
-  `vitest.config.js`.
-- Code style and patterns must conform to `eslint.config.js` and to Prettier. A commit formats and lints the files
-  it changes.
+  `vitest.config.js`. The tests in `test/unit` run Daemonix on stand-ins for the Node.js cluster, process and timers,
+  so no test waits for time to pass.
+- `npm run test:real` builds the package and runs it for real on your machine: with `require` and with `import`, with
+  real workers, and through the start of a new primary process after an uncaught exception.
+- `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two
+  user files it checks are in `test/consumer`.
+- Code style and patterns must conform to `eslint.config.js` and to Prettier. A commit formats, lints and type checks.
 - Code must be awesome!
 
 ### Releases
@@ -741,11 +831,11 @@ Every change reaches `main` through a pull request, and every merged pull reques
 2. The release bot adds a commit to the branch that sets that version in `package.json` and `package-lock.json`. Do
    not set the version by hand. In a pull request from a fork the bot cannot push, so there the author sets it, and
    a check says which version it must be.
-3. Lint and the tests run on each supported version of Node.js. So does a real run: Daemonix is started on a virtual
-   machine and in containers with different CPU and memory limits. The number of workers that `'auto'` starts is
-   checked, and so is the heap limit each worker gets.
-   `node test/real/run.js` does the same run on your own machine. The real run is repeated before the package is
-   published.
+3. Lint, the type check and the tests run on each supported version of Node.js. So does a real run: the package is
+   packed as it is published, installed, and started on a virtual machine and in containers with different CPU and
+   memory limits. The number of workers that `'auto'` starts is checked, and so is the heap limit each worker gets.
+   `npm run test:real` does the runs that need no container on your own machine. The real run is repeated before
+   the package is published.
 4. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
 5. Every other open pull request is rebuilt on the new `main` and gets its next version.
 

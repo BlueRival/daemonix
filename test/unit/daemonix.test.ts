@@ -88,6 +88,7 @@ describe('Daemonix', () => {
 
     await daemonix.stop();
 
+    system.timers.passEventLoop();
     assert.deepEqual(system.process.exits, [0]);
     assert.deepEqual(log.at('warning'), [
       'stop() was called before run(), exiting',
@@ -98,6 +99,22 @@ describe('Daemonix', () => {
     const { daemonix } = create({ isPrimary: true });
 
     await daemonix.waitForShutdown();
+  });
+
+  it('exits one pass of the event loop after it told those who wait, so their code runs first', async () => {
+    const { daemonix, system } = await start({
+      isPrimary: true,
+      workers: { count: 1 },
+    });
+
+    const stopped = daemonix.stop();
+    system.cluster.exitAll();
+    await stopped;
+    await daemonix.waitForShutdown();
+
+    assert.deepEqual(system.process.exits, []);
+    system.timers.passEventLoop();
+    assert.deepEqual(system.process.exits, [0]);
   });
 
   it('tells everyone who waits for the shutdown', async () => {

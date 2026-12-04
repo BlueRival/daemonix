@@ -146,6 +146,7 @@ describe.each(['SIGINT', 'SIGTERM'] as const)(
       system.cluster.exitAll();
       await daemonix.waitForShutdown();
 
+      system.timers.passEventLoop();
       assert.deepEqual(system.process.exits, [0]);
       assert.deepEqual(system.process.kills, []);
       assert.deepEqual(system.timers.delays, []);
@@ -211,6 +212,7 @@ describe('the primary process: shutdown', () => {
       system.cluster.exitButStayListed(worker);
     }
 
+    system.timers.passEventLoop();
     assert.deepEqual(system.process.exits, [0]);
   });
 
@@ -220,6 +222,7 @@ describe('the primary process: shutdown', () => {
     system.cluster.exitAll();
     system.process.signal('SIGTERM');
 
+    system.timers.passEventLoop();
     assert.deepEqual(system.process.exits, [0]);
     assert.deepEqual(system.timers.delays, [RESTART_TIMEOUT]);
   });
@@ -238,6 +241,7 @@ describe('the primary process: shutdown', () => {
       ['SIGTERM'],
       ['SIGTERM'],
     ]);
+    system.timers.passEventLoop();
     assert.deepEqual(system.process.exits, [0]);
   });
 });
@@ -275,6 +279,7 @@ describe('the primary process: an uncaught exception', () => {
         ],
       },
     ]);
+    system.timers.passEventLoop();
     assert.deepEqual(system.process.exits, [0]);
     assert.deepEqual(log.lines[3], {
       level: 'error',
