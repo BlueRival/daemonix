@@ -39,6 +39,7 @@ CLI tool.
   - [Life-Cycle](#life-cycle)
   - [Signals Processing](#signals-processing)
 - [Contribute](#contribute)
+  - [Releases](#releases)
 
 ## Basic Usage
 
@@ -602,3 +603,18 @@ Things to do:
 - Supported versions of node can be determined by inspecting engines.node in package.json.
 - Code style and patterns must conform to standards in .eslintrc.json.
 - Code must be awesome!
+
+### Releases
+
+Every change reaches `main` through a pull request, and every merged pull request is a release on npm.
+
+1. The pull request description has one line that states the scope of the change:
+   - `change_scope: revision` for a fix, or a change users do not notice. 3.1.4 becomes 3.1.5.
+   - `change_scope: minor` for a new feature that keeps existing code working. 3.1.4 becomes 3.2.0.
+   - `change_scope: major` for a change that can break existing code. 3.1.4 becomes 4.0.0.
+2. The release bot adds a commit to the branch that sets that version in `package.json` and `package-lock.json`. Do
+   not set the version by hand. In a pull request from a fork the bot cannot push, so there the author sets it, and
+   a check says which version it must be.
+3. Lint and the tests run on each supported version of Node.js.
+4. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
+5. Every other open pull request is rebuilt on the new `main` and gets its next version.

@@ -1,11 +1,11 @@
 {
   "name": "daemonix",
   "description": "Daemonix is an awesome tool for managing NodeJS processes/clusters as a daemon in Linux/Unix environments.",
-  "version": "3.1.4",
+  "version": "3.1.5",
   "author": "Anthony Hildoer <anthony@bluerival.com>",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/BlueRival/daemonix.git"
+    "url": "git+https://github.com/BlueRival/daemonix.git"
   },
   "types": "types/index.d.ts",
   "dependencies": {
