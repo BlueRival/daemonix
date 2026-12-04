@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { git } = require('../../.github/scripts/git');
 const {
+  main,
   setVersion,
   wantedVersion,
 } = require('../../.github/scripts/set-version');
@@ -95,5 +96,59 @@ describe('wantedVersion', function () {
     git(repo, ['tag', 'v5.0.0']);
 
     assert.strictEqual(wantedVersion(repo, 'main', 'revision'), '1.2.4');
+  });
+});
+
+describe('set-version command line', function () {
+  const env = { BASE_REF: 'main', BOT_NAME: BOT.name, BOT_EMAIL: BOT.email };
+  let repo = null;
+
+  beforeEach(function () {
+    repo = makeRepo('1.2.3');
+    git(repo, ['checkout', '-q', '-b', 'change']);
+    write(repo, 'a.txt', 'a\n');
+    commitAll(repo, 'Add a');
+  });
+
+  afterEach(function () {
+    removeRepo(repo);
+  });
+
+  it('sets the version, and says when there was nothing to change', function () {
+    assert.strictEqual(
+      main(['minor'], env, repo),
+      'version: 1.3.0 (committed)',
+    );
+    assert.strictEqual(
+      main(['minor'], env, repo),
+      'version: 1.3.0 (unchanged)',
+    );
+  });
+
+  it('refuses to set the version without the identity of the bot', function () {
+    assert.throws(
+      () => main(['minor'], { BASE_REF: 'main' }, repo),
+      /BOT_NAME and BOT_EMAIL are required/,
+    );
+  });
+
+  it('with --check, fails while the branch holds another version', function () {
+    assert.throws(
+      () => main(['--check', 'minor'], env, repo),
+      /must hold version 1\.3\.0 \(change_scope is minor\); the branch holds 1\.2\.3/,
+    );
+  });
+
+  it('with --check, passes once the branch holds the version', function () {
+    main(['minor'], env, repo);
+    assert.strictEqual(main(['--check', 'minor'], env, repo), 'version: 1.3.0');
+  });
+
+  it('counts from origin/main when no target branch is named', function () {
+    git(repo, ['update-ref', 'refs/remotes/origin/main', 'main']);
+    assert.throws(
+      () => main(['--check', 'revision'], {}, repo),
+      /must hold version 1\.2\.4/,
+    );
   });
 });

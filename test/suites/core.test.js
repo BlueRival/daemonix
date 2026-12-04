@@ -324,6 +324,16 @@ describe('Daemonix', function () {
         assert.strictEqual(globalProcess.lastKillSignal, null);
       });
 
+      it('should start one worker when the count is not a number above 0', function () {
+        const container = config.async ? containerAsync : containerCb;
+        container.workers = { count: 'many' };
+
+        // eslint-disable-next-line no-new
+        new Daemonix(container);
+
+        assert.strictEqual(container.cluster.forkCount, 1);
+      });
+
       it('should start and shut down without a log function', function () {
         const container = config.async ? containerAsync : containerCb;
         delete container.log;
@@ -512,6 +522,89 @@ describe('Daemonix', function () {
     describe(`worker ${config.name}`, function () {
       beforeEach(function () {
         cluster.isMaster = false;
+      });
+
+      // An init or dinit method, in the form under test, that does one of: 'throw', 'report' an error, 'hang' and
+      // never finish, or nothing special.
+      const step = behavior =>
+        config.async
+          ? async function () {
+              if (behavior === 'hang') {
+                await new Promise(() => {});
+              }
+              if (behavior) {
+                throw new Error(behavior);
+              }
+            }
+          : function (done) {
+              if (behavior === 'throw') {
+                throw new Error(behavior);
+              }
+              if (behavior === 'report') {
+                done(new Error(behavior));
+              } else if (behavior !== 'hang') {
+                done();
+              }
+            };
+
+      const appWith = ({ init, dinit }) => {
+        const App = function () {};
+        App.prototype.init = step(init);
+        App.prototype.dinit = step(dinit);
+        return App;
+      };
+
+      [
+        { name: 'init throws', init: 'throw', message: 'app init err: throw' },
+        {
+          name: 'init reports an error',
+          init: 'report',
+          message: 'app init err: report',
+        },
+        {
+          name: 'dinit throws',
+          dinit: 'throw',
+          message: 'app dinit err: throw',
+        },
+        {
+          name: 'dinit reports an error',
+          dinit: 'report',
+          message: 'app dinit err: report',
+        },
+        {
+          name: 'dinit never finishes',
+          dinit: 'hang',
+          message: 'app.dinit() timed out',
+        },
+      ].forEach(({ name, init, dinit, message }) => {
+        it(`should log it and exit with 0 when ${name}`, async function () {
+          const container = config.async ? containerAsync : containerCb;
+          container.app = appWith({ init, dinit });
+          const exited = new Promise(resolve =>
+            globalProcess.once('mock-exit', resolve),
+          );
+
+          // eslint-disable-next-line no-new
+          new Daemonix(container);
+          // a failed init shuts the worker down by itself
+          if (!init) {
+            globalProcess.emit('SIGTERM');
+          }
+
+          assert.strictEqual(await exited, 0);
+          const logged = logEntries.map(entry => entry[1]);
+          assert.ok(logged.includes(message), logged.join(', '));
+        });
+      });
+
+      it('should give the app the environment development when NODE_ENV is not set', function () {
+        const container = config.async ? containerAsync : containerCb;
+        delete globalProcess.env.NODE_ENV;
+
+        // eslint-disable-next-line no-new
+        new Daemonix(container);
+
+        assert.strictEqual(AppEnv, 'development');
       });
 
       it('should instantiate, init and dinit App, once each for multiple SIGTERM and SIGINT signals', function (done) {

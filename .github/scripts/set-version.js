@@ -68,10 +68,10 @@ function setVersion({ repo, baseRef, scope, bot }) {
   return { version, committed: true };
 }
 
-function main(args, env) {
+// Does what the command line asks, in the repository at `repo`. Returns the line to print.
+function main(args, env, repo) {
   const check = args[0] === '--check';
   const scope = check ? args[1] : args[0];
-  const repo = process.cwd();
   const baseRef = env.BASE_REF || 'origin/main';
   if (check) {
     const wanted = wantedVersion(repo, baseRef, scope);
@@ -83,23 +83,20 @@ function main(args, env) {
           `Run: npm version ${wanted} --no-git-tag-version`,
       );
     }
-    console.log(`version: ${wanted}`);
-    return;
+    return `version: ${wanted}`;
   }
   const bot = { name: env.BOT_NAME, email: env.BOT_EMAIL };
   const result = setVersion({ repo, baseRef, scope, bot });
-  console.log(
-    `version: ${result.version} (${result.committed ? 'committed' : 'unchanged'})`,
-  );
+  return `version: ${result.version} (${result.committed ? 'committed' : 'unchanged'})`;
 }
 
 if (require.main === module) {
   try {
-    main(process.argv.slice(2), process.env);
+    console.log(main(process.argv.slice(2), process.env, process.cwd()));
   } catch (error) {
     console.error(`set-version: ${error.message}`);
     process.exitCode = 1;
   }
 }
 
-module.exports = { setVersion, wantedVersion };
+module.exports = { main, setVersion, wantedVersion };
