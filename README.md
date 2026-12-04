@@ -804,12 +804,16 @@ against `main`.
 
 Things to do:
 
-- Use Node.js 22.13 or newer to work on Daemonix. The test tool and the lint need it. Running Daemonix in your own
-  app does not: `engines` in `package.json` says which versions it runs on.
+- Work on Daemonix with the latest LTS version of Node.js, which is Node.js 26 today. `.nvmrc` names it, so
+  `nvm use` selects it. Lint, the type check, the build and the release run on that version only. Older versions of
+  Node.js are used for one thing: testing that Daemonix still runs on them. `engines` in `package.json` says which
+  versions those are. A check on every pull request fails when a newer LTS version exists than the one `.nvmrc`
+  names.
 - The source is TypeScript, in `src`. `npm run build` compiles it into `dist`, which is what the package publishes.
   `dist` is not in git.
 - Run `npm run lint`, `npm run typecheck` and `npm test` before you open the pull request. The pull request runs them
-  again on Node.js 22, 24 and 26, which are the versions Node.js still supports.
+  again on Node.js 26, and runs the tests on Node.js 22 and 24 too, which are the older versions Node.js still
+  supports.
 - Add tests with your change. `npm test` fails when coverage drops below its limits, which are set in
   `vitest.config.js`. The tests in `test/unit` run Daemonix on stand-ins for the Node.js cluster, process and timers,
   so no test waits for time to pass.
@@ -835,15 +839,16 @@ Every change reaches `main` through a pull request, and every merged pull reques
 2. The release bot adds a commit to the branch that sets that version in `package.json` and `package-lock.json`. Do
    not set the version by hand. In a pull request from a fork the bot cannot push, so there the author sets it, and
    a check says which version it must be.
-3. Lint, the type check and the tests run on each supported version of Node.js. So does a real run: the package is
-   packed as it is published, installed, and started on a virtual machine and in containers with different CPU and
-   memory limits. The number of workers that `'auto'` starts is checked, and so is the heap limit each worker gets.
+3. Lint and the type check run on the latest LTS version of Node.js. The tests run on each supported version. So
+   does a real run: the package is built and packed once, on the latest LTS version, as it is published. That one
+   package is then installed and started on each supported version, on a virtual machine and in containers with
+   different CPU and memory limits. The number of workers that `'auto'` starts is checked, and so is the heap limit each worker gets.
    `npm run test:real` does the runs that need no container on your own machine. The real run is repeated before
    the package is published.
 4. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
 5. Every other open pull request is rebuilt on the new `main` and gets its next version.
 
 A pull request from Dependabot needs no scope line. It counts as a revision, and it is merged and released by itself
-once lint and the tests pass on every supported version of Node.js. The one exception is a major update of a
+once lint passes, and the tests pass on every supported version of Node.js. The one exception is a major update of a
 runtime dependency (an entry under `dependencies` in `package.json`): users of the package install those, so it
 waits for a person to merge it.

@@ -67,7 +67,8 @@ jobs:
           token: ${{ steps.bot.outputs.token }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          # The latest LTS version of Node.js.
+          node-version-file: .nvmrc
       - name: Rebuild every open pull request on the new tip
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}

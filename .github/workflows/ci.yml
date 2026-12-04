@@ -1,6 +1,8 @@
 name: CI
 
-# Lint, type check and tests on every pull request, on each Node.js version that Node.js still supports.
+# On every pull request. Daemonix is worked on with the latest LTS version of Node.js, which
+# .nvmrc names: lint, the type check and the build run on that version only. The tests run
+# on that version and on each older version that Node.js still supports.
 on:
   pull_request:
   # Also by hand, for a branch that has no pull request.
@@ -17,6 +19,9 @@ jobs:
       fail-fast: false
       matrix:
         node: [22, 24, 26]
+        include:
+          - node: 26
+            latest_lts: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,11 +30,36 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
+      # The steps marked "if" are the work on Daemonix itself, so they run on the latest LTS
+      # version only. The older versions only prove that Daemonix runs on them.
+      - name: .nvmrc names this version
+        if: matrix.latest_lts
+        env:
+          NODE: ${{ matrix.node }}
+        run: test "$(cat .nvmrc)" = "$NODE"
+      - if: matrix.latest_lts
+        run: npm run lint
+      - if: matrix.latest_lts
+        run: npm run typecheck
       - run: npm test
       # Builds the package, then checks its types as a user of the package sees them.
-      - run: npm run typecheck:package
+      - if: matrix.latest_lts
+        run: npm run typecheck:package
+
+  # Fails on the day a newer LTS version of Node.js exists than the one .nvmrc names. Then
+  # set .nvmrc to it, add it to each list of versions in these workflows, and mark it as
+  # the latest there.
+  latest-lts:
+    name: .nvmrc names the latest LTS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+      - run: test "$(cat .nvmrc)" = "$(node --print 'process.versions.node.split(".")[0]')"
 
   real:
     name: Real run

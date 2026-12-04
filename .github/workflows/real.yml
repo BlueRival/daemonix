@@ -1,11 +1,11 @@
 name: Real runs
 
-# Packs Daemonix as it is published, installs that package, and runs it for real. On the
-# virtual machine of the runner: require and import of the package, the number of workers
-# that 'auto' starts, and the new primary process after an uncaught exception. In
-# containers: the number of workers and the heap limit, with and without CPU and memory
-# limits. Runs on each Node.js version that Node.js still supports. Other workflows call
-# this one.
+# Packs Daemonix as it is published, installs that package, and runs it for real. The
+# package is built once, on the latest LTS version of Node.js, which .nvmrc names. It is then
+# run on each Node.js version that Node.js still supports. On the virtual machine of the
+# runner: require and import of the package, the number of workers that 'auto' starts, and
+# the new primary process after an uncaught exception. In containers: the number of workers
+# and the heap limit, with and without CPU and memory limits. Other workflows call this one.
 on:
   workflow_call:
 
@@ -13,8 +13,33 @@ permissions:
   contents: read
 
 jobs:
+  pack:
+    name: Pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      # Builds the package first: see "prepack" in package.json.
+      - name: Pack the package as it is published
+        run: npm pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: daemonix-*.tgz
+          if-no-files-found: error
+          retention-days: 1
+
   real:
     name: Node ${{ matrix.node }}
+    needs: pack
+    # Also when packing failed: this job then fails where it fetches the package. A job that
+    # is skipped would count as passed.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -27,19 +52,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
-      - run: npm ci
-      # Builds the package first: see "prepack" in package.json.
-      - name: Pack the package as it is published
-        run: npm pack
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
       # Only what a user of the package gets: the packed package and the packages it needs,
-      # in a folder of its own. The build and the development packages are removed, so no
-      # run can load a file that is not in the packed package.
+      # in a folder of its own. Nothing is built and no development package is installed
+      # here, so no run can load a file that is not in the packed package.
       - name: Install the packed package
         run: |
           mkdir .real
           echo '{ "private": true }' > .real/package.json
           npm install --prefix .real --ignore-scripts ./daemonix-*.tgz
-          rm -rf node_modules dist
       - name: On the virtual machine
         run: node test/real/run.js .real/node_modules/daemonix
       - name: In containers, with and without CPU limits
