@@ -695,14 +695,17 @@ make sense to try and manipulate a child process directly is for unusual debuggi
 
 ## Contribute
 
-If you want to contribute, feel free to. Fork the repo on GitHub, make a feature branch of the format
-'feature/feature-name-here', and get to work!
+If you want to contribute, feel free to. Fork the repo on GitHub, make a branch from `main`, and open a pull request
+against `main`.
 
 Things to do:
 
-- Run `npm test` on each major supported version of node before submitting your code.
-- Supported versions of node can be determined by inspecting engines.node in package.json.
-- Code style and patterns must conform to standards in .eslintrc.json.
+- Run `npm run lint` and `npm test` before you open the pull request. The pull request runs both again on Node.js 22,
+  24 and 26, which are the versions Node.js still supports.
+- Add tests with your change. `npm test` fails when coverage drops below its limits, which are set in
+  `vitest.config.js`.
+- Code style and patterns must conform to `eslint.config.js` and to Prettier. A commit formats and lints the files
+  it changes.
 - Code must be awesome!
 
 ### Releases
