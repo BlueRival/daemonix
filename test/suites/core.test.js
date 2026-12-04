@@ -324,6 +324,22 @@ describe('Daemonix', function () {
         assert.strictEqual(globalProcess.lastKillSignal, null);
       });
 
+      it('should count the CPUs of this machine when no os or file reader is passed in', function () {
+        const container = config.async ? containerAsync : containerCb;
+        delete container.os;
+        delete container.readFile;
+        container.workers = { count: 'auto' };
+
+        // eslint-disable-next-line no-new
+        new Daemonix(container);
+
+        assert.ok(container.cluster.forkCount >= 2);
+        const logged = logEntries.map(entry => entry[1]);
+        assert.ok(
+          logged.some(message => message.startsWith('auto worker count: ')),
+        );
+      });
+
       it('should start one worker when the count is not a number above 0', function () {
         const container = config.async ? containerAsync : containerCb;
         container.workers = { count: 'many' };
