@@ -1,0 +1,177 @@
+// Daemonix: runs an app in a cluster of worker processes, and stops it gracefully.
+
+import { parseApp, type App } from './app';
+import { parseConfig, type Config } from './config';
+import * as CONSTANTS from './constants';
+import { Lifecycle } from './lifecycle';
+import { PrimaryRole } from './primary';
+import type { Context, Role } from './role';
+import { nodeSystem, type System } from './system';
+import type { ProcessTypeValues } from './types';
+import { WorkerRole } from './worker';
+
+const EXIT_OK = 0;
+
+const NO_RESTART_WARNING =
+  'DAEMONIX RUNNING WITH restartOnException set to FALSE. THIS SHOULD ONLY BE USED FOR DEBUG AND TESTING. DO NOT RUN THIS IN PRODUCTION.';
+
+export type DoneCallback = (error: Error | null) => void;
+
+export type RunCallback = (
+  error: Error | null,
+  type?: ProcessTypeValues,
+) => void;
+
+function asError(caught: Error | object | string | null | undefined): Error {
+  return caught instanceof Error ? caught : new Error(String(caught));
+}
+
+// Reports the outcome of a promise to a Node.js style callback.
+function report<Value>(
+  promise: Promise<Value>,
+  done: (error: Error | null, value?: Value) => void,
+): void {
+  promise.then(
+    value => {
+      done(null, value);
+    },
+    caught => {
+      done(asError(caught));
+    },
+  );
+}
+
+export class Daemonix {
+  readonly CONSTANTS = CONSTANTS;
+
+  readonly #context: Context;
+  #role: Role | undefined;
+
+  /**
+   * @param app The app to run: an instance with the methods init and dinit.
+   * @param config Optional settings: log and workers.
+   * @param system Only for tests: stands in for the cluster, process, os, file system and
+   *   timers of Node.js.
+   */
+  constructor(app: App, config?: Config, system: System = nodeSystem) {
+    this.#context = {
+      app: parseApp(app),
+      config: parseConfig(config),
+      system,
+      lifecycle: new Lifecycle(),
+    };
+  }
+
+  /**
+   * Starts Daemonix. The primary process starts the workers; each worker process starts
+   * the app.
+   *
+   * Reports the kind of process this one is, CONSTANTS.PROCESS_TYPES.PRIMARY or
+   * CONSTANTS.PROCESS_TYPES.WORKER, through the promise or the callback. In the primary
+   * that is once the workers have been started, without waiting for their app.init(). In
+   * a worker it is once app.init() has finished.
+   */
+  run(): Promise<ProcessTypeValues>;
+  run(done: RunCallback): void;
+  run(done?: RunCallback): Promise<ProcessTypeValues> | undefined {
+    const running = this.#run();
+    if (done === undefined) {
+      return running;
+    }
+    report(running, done);
+    return undefined;
+  }
+
+  /**
+   * Stops Daemonix, as SIGTERM to this process does. In the primary process, every worker
+   * is stopped and then the primary exits. In a worker process, only that worker stops,
+   * and the primary starts a new one in its place.
+   */
+  stop(): Promise<void>;
+  stop(done: DoneCallback): void;
+  stop(done?: DoneCallback): Promise<void> | undefined {
+    const stopping = this.#stop();
+    if (done === undefined) {
+      return stopping;
+    }
+    report(stopping, done);
+    return undefined;
+  }
+
+  /** Reports when shutdown is finished, and at once when Daemonix is not running. */
+  waitForShutdown(): Promise<void>;
+  waitForShutdown(done: DoneCallback): void;
+  waitForShutdown(done?: DoneCallback): Promise<void> | undefined {
+    const stopped = this.#context.lifecycle.whenStopped();
+    if (done === undefined) {
+      return stopped;
+    }
+    report(stopped, done);
+    return undefined;
+  }
+
+  async #run(): Promise<ProcessTypeValues> {
+    if (this.#role !== undefined) {
+      throw new Error('daemonix can run only once in a process');
+    }
+    const { config, lifecycle, system } = this.#context;
+    const { isPrimary } = system.cluster;
+    const role = isPrimary
+      ? new PrimaryRole(this.#context)
+      : new WorkerRole(this.#context);
+    this.#role = role;
+    config.log('info', `${isPrimary ? 'primary' : 'worker'} started`, {
+      pid: system.process.pid,
+    });
+    lifecycle.set('running');
+    this.#warnWhenNotRestarting();
+    this.#listen(role);
+    await role.start();
+    return isPrimary
+      ? CONSTANTS.PROCESS_TYPES.PRIMARY
+      : CONSTANTS.PROCESS_TYPES.WORKER;
+  }
+
+  async #stop(): Promise<void> {
+    const { config, lifecycle, system } = this.#context;
+    if (this.#role === undefined) {
+      config.log('warning', 'stop() was called before run(), exiting');
+      lifecycle.finish();
+      system.process.exit(EXIT_OK);
+      return;
+    }
+    this.#role.terminate('SIGTERM');
+    await lifecycle.whenStopped();
+  }
+
+  #listen(role: Role): void {
+    const { process } = this.#context.system;
+    process.on('uncaughtException', error => {
+      this.#onUncaughtException(role, error);
+    });
+    // Ctrl+C, or kill -2.
+    process.on('SIGINT', () => {
+      role.terminate('SIGINT');
+    });
+    // kill, or kill -15.
+    process.on('SIGTERM', () => {
+      role.terminate('SIGTERM');
+    });
+  }
+
+  #onUncaughtException(role: Role, error: Error): void {
+    const { config } = this.#context;
+    this.#warnWhenNotRestarting();
+    config.log('error', `UNCAUGHT EXCEPTION: ${error.message}`, error.stack);
+    if (config.workers.restartOnException) {
+      role.fail();
+    }
+  }
+
+  #warnWhenNotRestarting(): void {
+    const { config } = this.#context;
+    if (!config.workers.restartOnException) {
+      config.log('error', NO_RESTART_WARNING);
+    }
+  }
+}
