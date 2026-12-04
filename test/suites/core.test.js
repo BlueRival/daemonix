@@ -46,7 +46,10 @@ describe('Daemonix', function () {
 
     Process.prototype.kill = function () {
       killCount++;
-      this.emit('exit');
+      // a stuck worker does not exit, whatever signal it gets
+      if (!this.stuck) {
+        this.emit('exit');
+      }
     };
 
     AppCB = function (env) {
@@ -98,6 +101,7 @@ describe('Daemonix', function () {
         self.workers[pid] = {
           process: new Process(pid),
         };
+        self.workers[pid].process.stuck = self.stuckWorkers;
         self.workers[pid].process.on('exit', function () {
           self.exitCount++;
           let worker = self.workers[pid];
@@ -161,14 +165,17 @@ describe('Daemonix', function () {
     };
     require('util').inherits(GlobalProcess, EventEmitter);
 
+    // 'mock-exit' and 'mock-kill' tell a test that the call happened, so it never waits for time to pass
     GlobalProcess.prototype.exit = function (code) {
       this.exitCount++;
       this.lastExitCode = code;
+      this.emit('mock-exit', code);
     };
 
     GlobalProcess.prototype.kill = function (pid, signal) {
       this.lastKillPid = pid;
       this.lastKillSignal = signal;
+      this.emit('mock-kill', signal);
     };
 
     globalProcess = new GlobalProcess();
@@ -232,6 +239,110 @@ describe('Daemonix', function () {
         assert.strictEqual(container.cluster.exitCount, 2);
         assert.strictEqual(globalProcess.exitCount, 1);
         assert.strictEqual(globalProcess.lastExitCode, 0);
+      });
+
+      it('should kill stuck workers and exit with 1 when a second signal arrives', async function () {
+        const container = config.async ? containerAsync : containerCb;
+        container.cluster.stuckWorkers = true;
+        container.workers = { shutdownTimeout: 3600000 };
+        const exited = new Promise(resolve =>
+          globalProcess.once('mock-exit', resolve),
+        );
+
+        // eslint-disable-next-line no-new
+        new Daemonix(container);
+
+        globalProcess.emit('SIGTERM');
+        assert.strictEqual(killCount, 2);
+        globalProcess.emit('SIGTERM');
+        assert.strictEqual(killCount, 4);
+
+        assert.strictEqual(await exited, 1);
+      });
+
+      it('should kill stuck workers and exit with 1 when the shutdown timeout passes', async function () {
+        const container = config.async ? containerAsync : containerCb;
+        container.cluster.stuckWorkers = true;
+        const exited = new Promise(resolve =>
+          globalProcess.once('mock-exit', resolve),
+        );
+
+        // eslint-disable-next-line no-new
+        new Daemonix(container);
+
+        globalProcess.emit('SIGTERM');
+
+        assert.strictEqual(await exited, 1);
+        assert.strictEqual(killCount, 4);
+      });
+
+      it('should log an uncaught exception and shut down, by force if that fails', async function () {
+        const container = config.async ? containerAsync : containerCb;
+        const signals = [];
+        const forced = new Promise(resolve =>
+          globalProcess.on('mock-kill', signal => {
+            signals.push(signal);
+            if (signal === 'SIGKILL') {
+              resolve();
+            }
+          }),
+        );
+
+        // eslint-disable-next-line no-new
+        new Daemonix(container);
+
+        globalProcess.emit('uncaughtException', new Error('boom'));
+        await forced;
+
+        assert.deepStrictEqual(signals, ['SIGTERM', 'SIGKILL']);
+        assert.strictEqual(globalProcess.lastKillPid, globalProcess.pid);
+        const logged = logEntries.map(entry => entry[1]);
+        assert.ok(logged.includes('UNCAUGHT EXCEPTION: boom'));
+      });
+
+      it('should warn and keep running on an uncaught exception when restartOnException is false', function () {
+        const container = config.async ? containerAsync : containerCb;
+        container.workers = { restartOnException: false };
+        const warnings = [];
+        const consoleError = console.error;
+        console.error = message => warnings.push(message);
+
+        try {
+          // eslint-disable-next-line no-new
+          new Daemonix(container);
+          globalProcess.emit('uncaughtException', new Error('boom'));
+        } finally {
+          console.error = consoleError;
+        }
+
+        assert.strictEqual(warnings.length, 2);
+        assert.ok(
+          warnings[0].startsWith(
+            'DAEMONIX RUNNING WITH restartOnException set to FALSE',
+          ),
+        );
+        assert.strictEqual(globalProcess.lastKillSignal, null);
+      });
+
+      it('should start and shut down without a log function', function () {
+        const container = config.async ? containerAsync : containerCb;
+        delete container.log;
+
+        // eslint-disable-next-line no-new
+        new Daemonix(container);
+        globalProcess.emit('SIGTERM');
+
+        assert.strictEqual(globalProcess.lastExitCode, 0);
+      });
+
+      it('should start through the entry point of the package', function () {
+        const container = config.async ? containerAsync : containerCb;
+        const daemonix = require('../../index');
+
+        assert.strictEqual(daemonix.daemonix, daemonix);
+        assert.strictEqual(daemonix.default, daemonix);
+        assert.ok(daemonix(container) instanceof Daemonix);
+        assert.strictEqual(container.cluster.forkCount, 2);
       });
 
       it('should restart the worker with a default config', function (done) {
