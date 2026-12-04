@@ -30,7 +30,7 @@
     "src/**/*.ts",
     "src/**/*.mts",
     "test/**/*.ts",
-    "test/**/*.mts",
+    "test/lint/**/*.mts",
     "lint/**/*.mts"
   ]
 }
