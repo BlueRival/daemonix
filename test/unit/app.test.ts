@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { callApp, parseApp } from '../../src/app';
 
+class App {
+  async init(): Promise<void> {}
+  async dinit(): Promise<void> {}
+}
+
 describe('parseApp', () => {
   it('returns the same instance, so its methods keep their own state', () => {
-    class App {
-      async init(): Promise<void> {}
-      async dinit(): Promise<void> {}
-    }
     const app = new App();
 
     assert.equal(parseApp(app), app);
@@ -15,7 +16,7 @@ describe('parseApp', () => {
 
   it.each([
     ['nothing', undefined],
-    ['a class in place of an instance', class {}],
+    ['a class in place of an instance', App],
     ['an object without dinit', { init: (): void => {} }],
     [
       'an object whose init is not a function',

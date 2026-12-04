@@ -212,13 +212,14 @@ describe('a worker process', () => {
   });
 
   it('exits once when the app stops after the shutdown timeout', async () => {
-    let finishDinit = (): void => {};
+    // Holds what ends the dinit that is waiting.
+    const waitingDinits: (() => void)[] = [];
     const app = {
       calls: [],
       init: (): Promise<void> => Promise.resolve(),
       dinit: (): Promise<void> =>
         new Promise<void>(resolve => {
-          finishDinit = resolve;
+          waitingDinits.push(resolve);
         }),
     };
     const { system, log } = await start({ isPrimary: false, app });
@@ -226,7 +227,8 @@ describe('a worker process', () => {
     system.process.signal('SIGTERM');
     system.timers.fire(SHUTDOWN_TIMEOUT);
     const finished = log.waitFor('finished app.dinit()');
-    finishDinit();
+    assert.equal(waitingDinits.length, 1);
+    waitingDinits.forEach(finishDinit => finishDinit());
     await finished;
     await Promise.resolve();
 

@@ -26,5 +26,11 @@
     // On: only the types of our own code are checked, not those inside the packages we use.
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts", "src/**/*.mts", "test/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.mts",
+    "test/**/*.ts",
+    "test/**/*.mts",
+    "lint/**/*.mts"
+  ]
 }

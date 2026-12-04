@@ -84,7 +84,7 @@ function compare(a, b) {
 // The highest X.Y.Z in the list. Anything else in the list is skipped, so a tag with a
 // suffix such as -rc.1 never counts as a release.
 function highestVersion(versions) {
-  const sorted = versions.map(parts).filter(Boolean).sort(compare);
+  const sorted = versions.map(parts).filter(Boolean).toSorted(compare);
   return sorted.length > 0 ? sorted[sorted.length - 1].join('.') : '0.0.0';
 }
 
@@ -104,7 +104,7 @@ function majorRuntimeUpdates(base, head) {
   const after = head.dependencies || {};
   const names = [
     ...new Set([...Object.keys(before), ...Object.keys(after)]),
-  ].sort();
+  ].toSorted();
   return names.filter(
     name =>
       !(name in before) ||

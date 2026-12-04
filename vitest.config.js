@@ -4,7 +4,7 @@ const { defineConfig } = require('vitest/config');
 
 module.exports = defineConfig({
   test: {
-    include: ['test/**/*.test.{js,ts}'],
+    include: ['test/**/*.test.{js,ts,mts}'],
     environment: 'node',
     globals: true,
     bail: 1,

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { parseConfig } from '../../src/config';
 
+const givenLog = (): void => {};
+
 describe('parseConfig', () => {
   it('fills in every default when nothing is given', () => {
     const config = parseConfig(undefined);
@@ -16,10 +18,9 @@ describe('parseConfig', () => {
   });
 
   it('keeps the values that are given and fills in the rest', () => {
-    const log = (): void => {};
-    const config = parseConfig({ log, workers: { count: 3 } });
+    const config = parseConfig({ log: givenLog, workers: { count: 3 } });
 
-    assert.equal(config.log, log);
+    assert.equal(config.log, givenLog);
     assert.deepEqual(config.workers, {
       count: 3,
       restartOnException: true,

@@ -29,13 +29,10 @@
     "test-exclude": "^8.0.0"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
     "@types/node": "26.6.11",
     "@vitest/coverage-v8": "^5.1.2",
-    "eslint": "^10.16.0",
-    "glob": "^15.0.0",
-    "globals": "^17.15.0",
     "husky": "^9.1.7",
+    "oxlint": "1.95.0",
     "prettier": "^3.10.2",
     "typescript": "7.0.2",
     "vitest": "^5.1.2"
@@ -50,7 +47,7 @@
   "scripts": {
     "build": "node bin/build.js",
     "format": "prettier --write .",
-    "lint": "eslint .",
+    "lint": "oxlint",
     "typecheck": "tsc -p tsconfig.json",
     "typecheck:package": "npm run build && tsc -p test/consumer/tsconfig.json",
     "test-watch": "vitest",
