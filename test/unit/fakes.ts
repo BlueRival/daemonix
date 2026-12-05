@@ -2,7 +2,7 @@
 // pass: a test fires each timer and ends each worker process itself.
 
 import { EventEmitter } from 'node:events';
-import type { App } from '../../src/app';
+import { parseApp, type App } from '../../src/app';
 import type { LogCallback } from '../../src/config';
 import type { Unchecked } from '../../src/parse';
 import type {
@@ -380,3 +380,38 @@ export const APP_STYLES = [
   ['an async app', asyncApp],
   ['a callback app', callbackApp],
 ] as const;
+
+/**
+ * A method of an app as code written in JavaScript can write it: nothing checks what it
+ * passes to done, or what it returns.
+ */
+export type UntypedMethod = (
+  done: (...values: readonly Unchecked[]) => void,
+) => Unchecked;
+
+export interface UntypedMethods {
+  readonly init?: UntypedMethod;
+  readonly dinit?: UntypedMethod;
+}
+
+function succeeds(done: () => void): void {
+  done();
+}
+
+/** An app from code written in JavaScript. A method that is not given succeeds. */
+export function untypedApp({
+  init = succeeds,
+  dinit = succeeds,
+}: UntypedMethods): TestApp {
+  return { calls: [], ...parseApp({ init, dinit }) };
+}
+
+/**
+ * Node.js runs every promise callback that is waiting before it runs the callback of
+ * setImmediate, so this resolves once those promise callbacks have run.
+ */
+export async function promiseCallbacksHaveRun(): Promise<void> {
+  await new Promise<void>(resolve => {
+    setImmediate(resolve);
+  });
+}

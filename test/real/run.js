@@ -12,9 +12,10 @@
 // workers that 'auto' starts, the heap limit each worker gets, that stop() and
 // waitForShutdown() report before the exit, that the primary process keeps running while a
 // worker cannot be started, that a log function that fails stops no process, what Daemonix
-// logs when it is given no log function, and that an uncaught exception in the primary
-// process ends it with exit code 1. In containers it checks the number of workers and the
-// heap limit under each CPU and memory limit.
+// logs when it is given no log function, that an app that breaks the contract ends its
+// worker with exit code 1, and that an uncaught exception in the primary process ends it
+// with exit code 1. In containers it checks the number of workers and the heap limit under
+// each CPU and memory limit.
 //
 // Exits with 1 when any run differs from what is expected.
 
@@ -339,6 +340,48 @@ function ownLogCheck(packageFolder) {
   };
 }
 
+// What Daemonix logs in the run of contract-broken.js, where init() of the app calls
+// done('0').
+const CONTRACT_BROKEN =
+  "daemonix contract broken: app.init() called done with '0'. done takes no argument or null for success, or an Error for failure.";
+
+// The reasons the error stream of a run of contract-broken.js does not hold the line of the
+// broken contract: at level error, with the stack trace of the ContractError inside it.
+function contractFaults(errors) {
+  const lines = errors.split('\n').filter(Boolean).map(parse);
+  const broken = lines.find(line => line.message === CONTRACT_BROKEN) || {};
+  const stack = String(broken.stack);
+  return failed([
+    [
+      broken.level === 'error',
+      `expected a line at level error with the message: ${CONTRACT_BROKEN}`,
+    ],
+    [
+      stack.startsWith(`ContractError: ${CONTRACT_BROKEN}\n    at `),
+      'expected the stack trace of a ContractError inside that line',
+    ],
+    [
+      stack.includes('contract-broken.js'),
+      'expected the stack trace to lead to the app that called done',
+    ],
+  ]);
+}
+
+// An app that breaks the contract must end its worker with exit code 1, and the line that
+// says how must be written before the worker exits. The primary process keeps running.
+function contractCheck(packageFolder) {
+  const outputFaults = exactFaults({ workerExitCode: 1 });
+  return {
+    label: 'an app that breaks the contract ends its worker with exit code 1',
+    command: process.execPath,
+    args: ['test/real/contract-broken.js', packageFolder],
+    faults: (status, got, errors) => [
+      ...outputFaults(status, got),
+      ...contractFaults(errors),
+    ],
+  };
+}
+
 // Runs one case. Returns true when it did what is wanted. The timeout only ends a run that
 // hangs.
 function check({ label, command, args, cwd = root, faults }) {
@@ -366,6 +409,7 @@ function hostRuns(packageFolder, scratch) {
     startFailsCheck(packageFolder),
     logFailsCheck(packageFolder),
     ownLogCheck(packageFolder),
+    contractCheck(packageFolder),
     uncaughtCheck(packageFolder, path.join(scratch, 'notes')),
   ];
 }

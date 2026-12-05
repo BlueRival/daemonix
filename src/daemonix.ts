@@ -3,21 +3,17 @@
 import { parseApp, type App } from './app';
 import { parseConfig, type Config } from './config';
 import * as CONSTANTS from './constants';
+import { onUncaughtException, warnWhenNotRestarting } from './fatal';
 import { Lifecycle } from './lifecycle';
 import { guardLog, ownLog } from './log';
-import type { Unchecked } from './parse';
 import { PrimaryRole } from './primary';
 import { finishAndExit, type Context, type Role } from './role';
 import { nodeSystem, type System } from './system';
-import { asError, describeThrown } from './thrown';
+import { asError } from './thrown';
 import type { ProcessTypeValues } from './types';
 import { WorkerRole } from './worker';
 
 const EXIT_OK = 0;
-const EXIT_UNCAUGHT_EXCEPTION = 1;
-
-const NO_RESTART_WARNING =
-  'DAEMONIX RUNNING WITH restartOnException set to FALSE. THIS SHOULD ONLY BE USED FOR DEBUG AND TESTING. DO NOT RUN THIS IN PRODUCTION.';
 
 export type DoneCallback = (error: Error | null) => void;
 
@@ -133,7 +129,7 @@ export class Daemonix {
       pid: system.process.pid,
     });
     lifecycle.set('running');
-    this.#warnWhenNotRestarting();
+    warnWhenNotRestarting(this.#context);
     this.#listen(role);
     await role.start();
     return isPrimary
@@ -155,7 +151,7 @@ export class Daemonix {
   #listen(role: Role): void {
     const { process } = this.#context.system;
     process.on('uncaughtException', thrown => {
-      this.#onUncaughtException(thrown);
+      onUncaughtException(this.#context, thrown);
     });
     // Ctrl+C, or kill -2.
     process.on('SIGINT', () => {
@@ -165,25 +161,5 @@ export class Daemonix {
     process.on('SIGTERM', () => {
       role.terminate('SIGTERM');
     });
-  }
-
-  // The state of a process is not known after an uncaught exception, so the process ends
-  // at once, in the primary and in a worker alike: nothing is stopped gracefully first.
-  // The exit code tells whatever started the process that it failed.
-  #onUncaughtException(thrown: Unchecked): void {
-    const { config, system } = this.#context;
-    const { message, stack } = describeThrown(thrown);
-    this.#warnWhenNotRestarting();
-    config.log('error', `UNCAUGHT EXCEPTION: ${message}`, stack);
-    if (config.workers.restartOnException) {
-      system.process.exit(EXIT_UNCAUGHT_EXCEPTION);
-    }
-  }
-
-  #warnWhenNotRestarting(): void {
-    const { config } = this.#context;
-    if (!config.workers.restartOnException) {
-      config.log('error', NO_RESTART_WARNING);
-    }
   }
 }

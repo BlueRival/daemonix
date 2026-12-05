@@ -108,12 +108,18 @@
         "typescript/prefer-readonly": "error",
         // A parameter type that this code writes out lets nothing of the value be changed.
         // A method counts as fixed. The Error of the language and the syntax node of the
-        // linter are types of others, and not ours to change.
+        // linter are types of others, and not ours to change. ContractError is an Error: it
+        // adds nothing that can be changed.
         "typescript/prefer-readonly-parameter-types": [
           "error",
           {
             "allow": [
               { "from": "lib", "name": ["Error"] },
+              {
+                "from": "file",
+                "name": ["ContractError"],
+                "path": "src/contract.ts"
+              },
               { "from": "package", "name": ["Ranged"], "package": "oxlint" }
             ],
             "ignoreInferredTypes": true,
@@ -222,6 +228,13 @@
           }
         ]
       }
+    },
+    {
+      // These tests hand Daemonix an object that has a then method and is not a Promise,
+      // and promises whose then method does not behave as one. Daemonix must hold up
+      // against each, so the tests have to make them.
+      "files": ["test/unit/app.test.ts"],
+      "rules": { "unicorn/no-thenable": "off" }
     },
     {
       // In a TypeScript file undefined is how a value that is absent is written.

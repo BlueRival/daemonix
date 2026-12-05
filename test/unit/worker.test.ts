@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { APP_STYLES, NOT_AN_ERROR, PRIMARY_PID } from './fakes';
+import { APP_STYLES, PRIMARY_PID, untypedApp } from './fakes';
 import { create, start } from './setup';
 
 const SHUTDOWN_TIMEOUT = 30_000;
@@ -175,44 +175,7 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
   });
 });
 
-// Code written in JavaScript can fail with any value, also one that is not an Error.
-const NOT_AN_ERROR_SHOWN =
-  "a value that is not an Error was thrown: { name: 'NotAnError', message: 'only looks like an Error' }";
-
 describe('a worker process', () => {
-  it.each(APP_STYLES)(
-    'exits with code 1 and logs the value when %s fails to start with a value that is not an Error',
-    async (_style, makeApp) => {
-      const app = makeApp({ init: NOT_AN_ERROR });
-
-      const { system, log } = await start({ isPrimary: false, app });
-
-      assert.deepEqual(system.process.exits, [1]);
-      assert.deepEqual(log.lines.at(-1), {
-        level: 'error',
-        message: `app init err: ${NOT_AN_ERROR_SHOWN}`,
-      });
-    },
-  );
-
-  it.each(APP_STYLES)(
-    'logs the value when %s fails to stop with a value that is not an Error',
-    async (_style, makeApp) => {
-      const app = makeApp({ dinit: NOT_AN_ERROR });
-      const { daemonix, system, log } = await start({ isPrimary: false, app });
-
-      system.process.signal('SIGTERM');
-      await daemonix.waitForShutdown();
-
-      assert.deepEqual(log.lines.at(-1), {
-        level: 'error',
-        message: `app dinit err: ${NOT_AN_ERROR_SHOWN}`,
-      });
-      system.timers.passEventLoop();
-      assert.deepEqual(system.process.exits, [0]);
-    },
-  );
-
   it('exits once when the app stops after the shutdown timeout', async () => {
     // Holds what ends the dinit that is waiting.
     const waitingDinits: (() => void)[] = [];
@@ -239,5 +202,112 @@ describe('a worker process', () => {
 
     system.timers.passEventLoop();
     assert.deepEqual(system.process.exits, [0]);
+  });
+});
+
+const DONE_WITH_TEXT =
+  "daemonix contract broken: app.init() called done with '0'. done takes no argument or null for success, or an Error for failure.";
+
+describe('a worker process whose app breaks the contract', () => {
+  it('logs how, with a stack trace, and exits at once with code 1 when init breaks it', () => {
+    const app = untypedApp({
+      init: done => {
+        done('0');
+      },
+    });
+    const { daemonix, system, log } = create({ isPrimary: false, app });
+
+    // The run never reports: the process has ended.
+    void daemonix.run();
+
+    assert.deepEqual(system.process.exits, [1]);
+    assert.deepEqual(system.timers.delays, []);
+    assert.deepEqual(log.messages, [
+      'worker started',
+      'starting app.init()',
+      DONE_WITH_TEXT,
+    ]);
+    const { level, meta } = log.lines.at(-1) ?? {};
+    assert.equal(level, 'error');
+    assert.equal(
+      typeof meta === 'string' &&
+        meta.startsWith(`ContractError: ${DONE_WITH_TEXT}\n    at `),
+      true,
+    );
+  });
+
+  it('exits with code 1 also when restartOnException is off', () => {
+    const app = untypedApp({
+      init: done => {
+        done('0');
+      },
+    });
+    const { daemonix, system } = create({
+      isPrimary: false,
+      app,
+      workers: { restartOnException: false },
+    });
+
+    void daemonix.run();
+
+    assert.deepEqual(system.process.exits, [1]);
+  });
+
+  it('exits with code 1 when dinit breaks it', async () => {
+    const app = untypedApp({ dinit: () => 42 });
+    const { system, log } = await start({ isPrimary: false, app });
+
+    system.process.signal('SIGTERM');
+
+    assert.deepEqual(system.process.exits, [1]);
+    assert.deepEqual(log.lines.at(-1)?.level, 'error');
+    assert.deepEqual(
+      log.messages.at(-1),
+      'daemonix contract broken: app.dinit() returned 42. A method returns nothing and calls done, or it returns a Promise.',
+    );
+  });
+
+  it('exits with code 1 when the app calls done again after init has finished', async () => {
+    // Holds the done that init was given.
+    const kept: (() => void)[] = [];
+    const app = untypedApp({
+      init: done => {
+        kept.push(done);
+        done();
+      },
+    });
+    const { system, log } = await start({ isPrimary: false, app });
+    assert.deepEqual(system.process.exits, []);
+
+    for (const done of kept) {
+      done();
+    }
+
+    assert.deepEqual(system.process.exits, [1]);
+    assert.deepEqual(
+      log.messages.at(-1),
+      'daemonix contract broken: app.init() called done more than once. A method reports its outcome once.',
+    );
+  });
+
+  it('handles what init throws after it called done as an uncaught exception', () => {
+    const failure = new Error('thrown after done');
+    const app = untypedApp({
+      init: done => {
+        done();
+        throw failure;
+      },
+    });
+    const { daemonix, system, log } = create({ isPrimary: false, app });
+
+    void daemonix.run();
+
+    assert.deepEqual(system.process.exits, [1]);
+    assert.deepEqual(log.lines.at(-1), {
+      level: 'error',
+      message:
+        'UNCAUGHT EXCEPTION in app.init() after it called done: thrown after done',
+      meta: failure.stack,
+    });
   });
 });

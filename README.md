@@ -21,19 +21,20 @@ Version 4 is Daemonix written in TypeScript, with a new interface. It needs Node
 
 What changes for your code when you move from version 3:
 
-| Version 3                                                                             | Version 4                                                                                                                                     |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `daemonix({ app: App, log, workers })`                                                | `new Daemonix(new App(), { log, workers }).run()`                                                                                             |
-| `const daemonix = require('daemonix')`                                                | `const { Daemonix } = require('daemonix')`, or `import Daemonix from 'daemonix'`                                                              |
-| You pass the App class. Daemonix creates an instance in each worker process.          | You pass an App instance. Your code creates it, so its constructor runs in every process, the primary included. Do the work in `init()`.      |
-| The App constructor gets the environment name.                                        | Daemonix passes nothing to your app.                                                                                                          |
-| `workers.count` defaults to 2.                                                        | `workers.count` defaults to `'auto'`.                                                                                                         |
-| A count that is not valid becomes 1. A setting Daemonix does not know is ignored.     | A setting that is not valid, or that Daemonix does not know, throws when `new Daemonix()` runs. A count written as text, `'4'`, is not valid. |
-| On an uncaught exception a worker runs `dinit()` and exits.                           | On an uncaught exception a worker exits at once with code 1, without `dinit()`.                                                               |
-| On an uncaught exception the primary process stops the workers and exits with code 0. | On an uncaught exception the primary process exits at once with code 1. Its workers end with it, without `dinit()`.                           |
-| Every falsy value passed to `done` reports success, such as `done(false)`.            | Only `done()` and `done(null)` report success. Every other value passed to `done` is a failure.                                               |
-| Without a `log` function, Daemonix logs nothing.                                      | Without a `log` function, Daemonix logs to stderr, one JSON object per line. To log nothing, pass `log: () => {}`.                            |
-| Runs on Node.js 16 and newer.                                                         | Runs on Node.js 22 and newer.                                                                                                                 |
+| Version 3                                                                             | Version 4                                                                                                                                               |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `daemonix({ app: App, log, workers })`                                                | `new Daemonix(new App(), { log, workers }).run()`                                                                                                       |
+| `const daemonix = require('daemonix')`                                                | `const { Daemonix } = require('daemonix')`, or `import Daemonix from 'daemonix'`                                                                        |
+| You pass the App class. Daemonix creates an instance in each worker process.          | You pass an App instance. Your code creates it, so its constructor runs in every process, the primary included. Do the work in `init()`.                |
+| The App constructor gets the environment name.                                        | Daemonix passes nothing to your app.                                                                                                                    |
+| `workers.count` defaults to 2.                                                        | `workers.count` defaults to `'auto'`.                                                                                                                   |
+| A count that is not valid becomes 1. A setting Daemonix does not know is ignored.     | A setting that is not valid, or that Daemonix does not know, throws when `new Daemonix()` runs. A count written as text, `'4'`, is not valid.           |
+| On an uncaught exception a worker runs `dinit()` and exits.                           | On an uncaught exception a worker exits at once with code 1, without `dinit()`.                                                                         |
+| On an uncaught exception the primary process stops the workers and exits with code 0. | On an uncaught exception the primary process exits at once with code 1. Its workers end with it, without `dinit()`.                                     |
+| Every falsy value passed to `done` reports success, such as `done(false)`.            | `done` takes no argument or `null` for success, and an `Error` for failure. Any other value, such as `done(false)` or `done('0')`, breaks the contract. |
+| What a method returns, and how often it calls `done`, is not checked.                 | A method reports its outcome once, and one way. A method that breaks [the contract](#the-contract) ends its worker with exit code 1.                    |
+| Without a `log` function, Daemonix logs nothing.                                      | Without a `log` function, Daemonix logs to stderr, one JSON object per line. To log nothing, pass `log: () => {}`.                                      |
+| Runs on Node.js 16 and newer.                                                         | Runs on Node.js 22 and newer.                                                                                                                           |
 
 [Uncaught Exceptions](#uncaught-exceptions) describes the two rows about an uncaught exception in full.
 
@@ -41,6 +42,8 @@ What changes for your code when you move from version 3:
 
 - [Basic Usage](#basic-usage)
 - [Advanced Usage](#advanced-usage)
+- [The Contract](#the-contract)
+  - [Why Daemonix is this strict](#why-daemonix-is-this-strict)
 - [Uncaught Exceptions](#uncaught-exceptions)
 - [Sizing CPU and Memory](#sizing-cpu-and-memory)
 - [Comparison](#comparison)
@@ -75,9 +78,9 @@ instance of it, hand the instance to `new Daemonix()`, and call `run()`.
 - **Callback form:** one parameter, a Node.js style callback `done(error?: Error | null) => void`, and returns nothing.
   Call `done()` when finished, or `done(error)` on failure.
 
-Only `done()` and `done(null)` report success. Every other value passed to `done` is a failure, also a value that is
-not an `Error`, such as `done('no database')` or `done(false)`. A value that `init()` or `dinit()` throws, or rejects
-with, is a failure in the same way. Daemonix logs the value.
+A method reports its outcome once, and one way. Daemonix holds it to that exactly. A value that is not an `Error`
+where a failure belongs, such as `done('no database')`, a second call of `done`, or a method that returns a promise
+and also calls `done`, ends the worker with exit code 1. [The Contract](#the-contract) has every rule, and the reason.
 
 Your code creates the app instance, and your code runs in every process. So the constructor of the app runs in the
 primary process too, where `init()` is never called. Keep the constructor empty of work: open connections and listen
@@ -244,6 +247,8 @@ Each method returns a promise when it is called without a callback, and returns 
 - Daemonix runs once in a process. A second `run()` fails with an error.
 - A worker in which `app.init()` fails logs the error and exits with code 1. The primary process starts a new worker
   after `workers.restartTimeout`.
+- A worker in which `app.init()` or `app.dinit()` breaks [the contract](#the-contract) logs how and exits at once
+  with code 1.
 - A worker that cannot be started does not end the primary process, and `run()` does not report it. This happens,
   for example, when the system has no room for one more process. Daemonix logs the error at level `error` and tries
   again after `workers.restartTimeout`, until the worker starts.
@@ -332,6 +337,80 @@ Only set this to `false` if you have an uncaught exception firing and you are tr
 without the process exiting. Daemonix logs a warning at level `error` at the start and at every uncaught exception
 while it is `false`.
 
+## The Contract
+
+Daemonix holds the code it is given to an exact contract. It does not make a wrong value fit, and it does not guess
+what the code meant. A method of your app that breaks the contract ends its worker: Daemonix logs what the method did
+and what the contract takes, and the worker exits at once with code 1.
+
+`init()` and `dinit()` each report their outcome once, and one way:
+
+| Form     | The method                                     | Success                                     | Failure                                    |
+| -------- | ---------------------------------------------- | ------------------------------------------- | ------------------------------------------ |
+| Promise  | returns a `Promise`                            | The promise resolves with no value.         | The promise is rejected with an `Error`.   |
+| Callback | returns nothing, and calls `done` exactly once | `done()`, `done(null)` or `done(undefined)` | `done(error)`, where `error` is an `Error` |
+
+In both forms a method may throw an `Error` before it has reported. That is a failure too.
+
+A `Promise` is the built-in one of Node.js, which is what an `async` function returns. A promise of another library,
+or any other object with a `then` method, is not one.
+
+Each of these breaks the contract:
+
+| What the method does                                                    | Example                                                 |
+| ----------------------------------------------------------------------- | ------------------------------------------------------- |
+| Calls `done` with a value that is not `undefined`, `null` or an `Error` | `done('0')`, `done(false)`, `done('no database')`       |
+| Calls `done` more than once                                             | `done(); done();`                                       |
+| Returns a value that is neither a `Promise` nor nothing                 | `init(done) { return server.listen(8080, done); }`      |
+| Returns a promise and also calls `done`                                 | `async init(done) { await connect(); done(); }`         |
+| Returns a promise that resolves with a value                            | `init() { return Promise.all([connect(), listen()]); }` |
+| Rejects its promise with a value that is not an `Error`                 | `async init() { throw 'no database'; }`                 |
+| Throws a value that is not an `Error`                                   | `init(done) { throw 'no database'; }`                   |
+
+Arguments to `done` after the first are not looked at, so `connect(done)` works with a `connect` that calls back
+with `(error, result)`.
+
+Daemonix logs a broken contract at level `error`. The message says what the method did, and what the contract takes:
+
+```
+daemonix contract broken: app.init() called done with '0'. done takes no argument or null for success, or an Error for failure.
+```
+
+The line carries the stack trace of a `ContractError` as `meta`. For a wrong call of `done`, that stack trace leads to
+the line of your code that made the call.
+
+Then the worker exits at once with code 1, without `dinit()`. The primary process starts a new worker after
+`workers.restartTimeout`, as it does for every worker that exits. A fault in the code is in the new worker too, so
+Daemonix logs the same line each time, until the code is fixed. `workers.restartOnException` does not change any of
+this.
+
+A method that throws after it has called `done` has already reported its outcome. Daemonix handles what it throws as
+an [uncaught exception](#uncaught-exceptions), and the message says where it came from:
+`UNCAUGHT EXCEPTION in app.init() after it called done: ` followed by the message of the error.
+
+One thing Daemonix cannot check is a method that never reports. `dinit()` has `workers.shutdownTimeout`. `init()` has
+no time limit: a worker whose `init()` never reports stays as it is.
+
+In TypeScript the compiler refuses most of this before the code runs, when the app is typed as `Types.App`: a wrong
+value passed to `done`, and a method that returns a wrong value or a promise of one, do not compile. The compiler does
+not see a second call of `done`, or a method that returns a promise and also calls `done`. Daemonix checks every rule
+while the code runs, for apps written in JavaScript and for what the compiler cannot see.
+
+### Why Daemonix is this strict
+
+Daemonix is strict because we care whether your app stays up.
+
+- The interface is small: two methods, and one way to report from each. It is easy to use correctly.
+- Code that passes the text `'0'` where nothing or an `Error` belongs has a fault. The fault is there whether
+  Daemonix reports it or not, and it will fail somewhere else, later, where it is harder to find.
+- A tool that accepts a wrong value has to guess what it means. Is `done('0')` a success or a failure? Either guess
+  is wrong for someone: a worker that failed to start is treated as running, or a worker that started is replaced.
+- So Daemonix does not guess. It stops at the first wrong value, names the value, and says what belongs there. You
+  see the fault the first time the code runs, not weeks later in production.
+
+Daemonix cannot make up for faults in the code it runs, and it does not pretend to. What it can do is refuse to hide
+them.
+
 ## Uncaught Exceptions
 
 After an uncaught exception the state of a process is not known. Daemonix logs the exception and exits the process at
@@ -345,6 +424,10 @@ once with code 1. It stops nothing gracefully first, and it does not start the p
 The line Daemonix logs has the level `error`, the message `UNCAUGHT EXCEPTION: ` followed by the message of the error,
 and the stack trace as `meta`. JavaScript can throw any value. When the value is not an Error, the message shows the
 value, as in `UNCAUGHT EXCEPTION: a value that is not an Error was thrown: null`, and there is no stack trace.
+
+Daemonix catches an exception itself where code it was given throws and nothing else can take the exception. It
+handles that exception the same way, and the message says where it was thrown, as in
+`UNCAUGHT EXCEPTION in app.init() after it called done: no database`.
 
 The process exits as soon as the log function returns. Daemonix does not wait for a log function that writes later:
 one that collects lines and writes them in batches, or that returns a promise, can lose this line. Daemonix's own log
@@ -844,8 +927,8 @@ Things to do:
   `vitest.config.js`. The tests in `test/unit` run Daemonix on stand-ins for the Node.js cluster, process and timers,
   so no test waits for time to pass.
 - `npm run test:real` builds the package and runs it for real on your machine: with `require` and with `import`, with
-  real workers, with a worker that cannot be started, with a log function that fails, without a log function, and
-  with an uncaught exception in the primary process.
+  real workers, with a worker that cannot be started, with a log function that fails, without a log function, with
+  an app that breaks the contract, and with an uncaught exception in the primary process.
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two
   user files it checks are in `test/consumer`.
 - Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.

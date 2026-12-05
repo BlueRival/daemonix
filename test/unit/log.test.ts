@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { guardLog, ownLog } from '../../src/log';
-import { FakeLog, NOT_AN_ERROR } from './fakes';
+import { FakeLog, NOT_AN_ERROR, promiseCallbacksHaveRun } from './fakes';
 
 const failure = new Error('disk full');
 const FAILED = `daemonix: the log function (config.log) failed: ${String(failure.stack)}`;
@@ -41,14 +41,6 @@ function errorStream(): {
       written.push(text);
     },
   };
-}
-
-// Node.js runs every promise callback that is waiting before it runs the callback of
-// setImmediate, so this resolves once a failed promise has been handled.
-async function promiseCallbacksHaveRun(): Promise<void> {
-  await new Promise<void>(resolve => {
-    setImmediate(resolve);
-  });
 }
 
 describe('guardLog', () => {

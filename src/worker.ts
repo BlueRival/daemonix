@@ -1,6 +1,7 @@
 // A worker process: it runs the app.
 
-import { callApp } from './app';
+import { callApp, type Faults } from './app';
+import { onBrokenContract, onUncaughtException } from './fatal';
 import type { Unchecked } from './parse';
 import { finishAndExit, type Context, type Role } from './role';
 import type { StopSignal } from './system';
@@ -11,17 +12,26 @@ const EXIT_INIT_FAILED = 1;
 
 export class WorkerRole implements Role {
   readonly #context: Context;
+  readonly #faults: Faults;
   #exited = false;
 
   constructor(context: Context) {
     this.#context = context;
+    this.#faults = {
+      broken: error => {
+        onBrokenContract(context, error);
+      },
+      uncaught: (thrown, where) => {
+        onUncaughtException(context, thrown, where);
+      },
+    };
   }
 
   async start(): Promise<void> {
     const { app, config, system } = this.#context;
     try {
       config.log('info', 'starting app.init()');
-      await callApp(app.init.bind(app));
+      await callApp('init', app.init.bind(app), this.#faults);
       config.log('info', 'finished app.init()');
     } catch (caught) {
       this.#logFailure('app init err', caught);
@@ -54,7 +64,7 @@ export class WorkerRole implements Role {
     });
     try {
       config.log('info', 'starting app.dinit()');
-      await callApp(app.dinit.bind(app));
+      await callApp('dinit', app.dinit.bind(app), this.#faults);
       config.log('info', 'finished app.dinit()');
     } catch (caught) {
       this.#logFailure('app dinit err', caught);
@@ -71,7 +81,8 @@ export class WorkerRole implements Role {
     finishAndExit(this.#context, EXIT_OK);
   }
 
-  // What the app threw or reported. That can be any value, also one that is not an Error.
+  // The Error the app failed with. Reading the method from the app can throw too, and that
+  // can be any value.
   #logFailure(what: string, failure: Unchecked): void {
     const { message, stack } = describeThrown(failure);
     this.#context.config.log('error', `${what}: ${message}`, stack);
