@@ -999,6 +999,9 @@ Things to do:
   fails until Daemonix is moved to it. `.github/workflows/ci.yml` says how.
 - The source is TypeScript, in `src`. `npm run build` compiles it into `dist`, which is what the package publishes.
   `dist` is not in git.
+- The scripts in `bin`, `lint` and `.github/scripts` are TypeScript too. Node.js runs them as they are, with no build
+  before them. That takes Node.js 22.18.0 or newer in the 22 line, and 24.2.0 or newer in the 24 line. The scripts in
+  `.github/scripts` do what "Releases" below describes. Their tests are in `test/release`.
 - Run `npm run lint`, `npm run typecheck` and `npm test` before you open the pull request. The pull request runs them
   again on Node.js 26, and runs the tests on Node.js 22 and 24 too, which are the older versions Node.js still
   supports.
@@ -1013,7 +1016,8 @@ Things to do:
   user files it checks are in `test/consumer`.
 - Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.
   The lint covers every JavaScript and TypeScript file, and limits how long, how branched and how hard to follow a
-  function in `src` may be. The lint rules of Daemonix's own are in `lint/rules.mts`, and their tests in `test/lint`.
+  function in `src`, `lint`, `bin` and `.github/scripts` may be. The lint rules of Daemonix's own are in
+  `lint/rules.mts`, and their tests in `test/lint`.
 - `npm run lint` builds the package first. The lint reads the types of the code, and the two user files in
   `test/consumer` get the types of Daemonix from the built package.
 - No `any`, no `unknown`, no type assertion, no `!` after a value, and no function that calls itself. `npm run lint`

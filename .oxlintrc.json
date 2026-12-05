@@ -177,9 +177,9 @@
       }
     },
     {
-      // How large and how branched a unit of the library or of a lint rule may be, and what
-      // it may not read: the environment, the clock and random numbers are passed in.
-      "files": ["src/**", "lint/**"],
+      // How large and how branched a unit may be: of the library, of a lint rule, and of a
+      // script.
+      "files": ["src/**", "lint/**", "bin/**", ".github/scripts/**"],
       "rules": {
         "complexity": ["error", { "max": 8 }],
         "daemonix/cognitive-complexity": "error",
@@ -194,7 +194,14 @@
         ],
         "max-nested-callbacks": ["error", 2],
         "max-params": ["error", 3],
-        "max-statements": ["error", 15],
+        "max-statements": ["error", 15]
+      }
+    },
+    {
+      // What the library and a lint rule may not read: the environment, the clock and random
+      // numbers are passed in.
+      "files": ["src/**", "lint/**"],
+      "rules": {
         "no-restricted-properties": [
           "error",
           {

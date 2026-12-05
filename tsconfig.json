@@ -20,6 +20,9 @@
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
     "isolatedModules": true,
+    // Node.js runs the scripts and their tests as they are, so they import each other by
+    // the names of their files, which end in .mts.
+    "allowImportingTsExtensions": true,
     "forceConsistentCasingInFileNames": true,
     // Off: it forbids import and export statements in a file that becomes CommonJS.
     "verbatimModuleSyntax": false,
@@ -33,6 +36,8 @@
     "test/lint/**/*.mts",
     "lint/**/*.mts",
     "bin/**/*.mts",
+    ".github/scripts/**/*.mts",
+    "test/release/**/*.mts",
     "vitest.config.mts"
   ]
 }
