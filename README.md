@@ -591,34 +591,34 @@ There are a lot of ways to keep a Node.js process alive. Daemonix is intentional
 them. This section is an honest comparison with the tools people most commonly reach for, and why we believe
 Daemonix is a better fit for modern, cloud-native, [12-factor](https://12factor.net) Node.js services.
 
-The short version: Daemonix is a **library** that does **one thing well** — it turns your `App` class into a
+The short version: Daemonix is a **library** that does **one thing well**. It turns your `App` class into a
 well-behaved POSIX process tree with clustering, graceful shutdown, and crash recovery. It does not deploy your
 code, monitor your code, watch your files, rotate your logs, manage your env vars, or pretend to be an init
 system. Your container orchestrator, your CI/CD, and your OS already do those things, and they do them better.
 
 **The intended combination is Daemonix _plus_ an execution system** (systemd, Docker, Kubernetes, ECS, Nomad,
-Cloud Run, App Engine, etc.). Daemonix manages the daemon from the process inward — clustering, signal
+Cloud Run, App Engine, etc.). Daemonix manages the daemon from the process inward: clustering, signal
 coherence, graceful `dinit()`, crash recovery. The execution system manages the daemon from the process
-outward — knowing when to start it on boot, restarting the host or container, draining traffic, scaling, and
+outward: knowing when to start it on boot, restarting the host or container, draining traffic, scaling, and
 stopping it on shutdown. Neither layer should try to do the other's job. The feature matrix below has a column
 for that combination, and it is the column you should be aiming for.
 
-A well-architected system puts each concern at the layer that owns it, and only at that layer. Orchestration —
-"is this host alive, should this container be running, drain traffic, scale out" — lives _outside_ the
-process, because that is the only place it can be observed and acted on. In-process concerns — "how do I
+A well-architected system puts each concern at the layer that owns it, and only at that layer. Orchestration
+("is this host alive, should this container be running, drain traffic, scale out") lives _outside_ the
+process, because that is the only place it can be observed and acted on. In-process concerns ("how do I
 cluster this Node.js runtime across CPU cores, how do I funnel POSIX signals into a single coherent shutdown
-event, how do I run my app's `dinit()` before the kernel kills me" — live _inside_ the process, because that
-is the only place they can be observed and acted on. Collapsing all of these concerns into a single layer —
-the way PM2, forever, and naught try to — is the wrong architectural choice: it duplicates work the
+event, how do I run my app's `dinit()` before the kernel kills me") live _inside_ the process, because that
+is the only place they can be observed and acted on. Collapsing all of these concerns into a single layer,
+the way PM2, forever, and naught try to, is the wrong architectural choice: it duplicates work the
 orchestrator already does, hides the real workers from the layer that is supposed to supervise them, and
 couples your deployment story to a tool that has no business being in that conversation.
 
 The pairing that _is_ correct is POSIX signal handling plus Node.js clustering. Those two are genuinely
-intertwined and cannot be cleanly decoupled — the cluster primary is the only thing that can fan a single OS
+intertwined and cannot be cleanly decoupled: the cluster primary is the only thing that can fan a single OS
 signal out to N workers in a deterministic order, and the worker-side signal trap is the only thing that can
 escalate from "graceful `dinit()`" to "forced exit" on a bounded timeout. Daemonix wraps exactly that pair,
 and nothing else. It is the minimal surface area required to handle either concern correctly, which is why
-handling them together is not scope creep — it is the smallest honest unit of work at this layer.
+handling them together is not scope creep. It is the smallest honest unit of work at this layer.
 
 ### Feature Matrix
 
@@ -706,15 +706,15 @@ supervisor.
 
 ### Why not naught?
 
-`naught` was a clever idea — zero-downtime deploys via cluster worker swapping. In practice:
+`naught` was a clever idea: zero-downtime deploys via cluster worker swapping. In practice:
 
 - It is unmaintained.
 - It is a CLI / daemon, not a library, and so it has the same "supervisor inside a supervisor" problem as PM2.
 - Zero-downtime deploys are now the orchestrator's job (rolling updates in Kubernetes, blue/green in ECS,
   traffic splitting in Cloud Run / App Engine). Solving it inside the Node process is the wrong layer.
 
-Daemonix focuses on the part of the problem that _must_ live inside the Node process — POSIX signal coherence,
-clustering, lifecycle — and leaves deployment strategy to the platform that owns deployment.
+Daemonix focuses on the part of the problem that _must_ live inside the Node process (POSIX signal coherence,
+clustering, lifecycle) and leaves deployment strategy to the platform that owns deployment.
 
 ### Why not nodemon?
 
@@ -729,7 +729,7 @@ and it is not what you want in production. The two tools are complementary:
 
 If you are not going to use Daemonix, the native `node:cluster` module is honestly the next best option, and
 the matrix reflects that. It is built in, has zero supply-chain surface, and stays out of the orchestrator's
-way. Daemonix is, at its core, a careful wrapper around `cluster` plus signal handling — so anything
+way. Daemonix is, at its core, a careful wrapper around `cluster` plus signal handling, so anything
 `cluster` does well, Daemonix inherits.
 
 The reason Daemonix exists at all is that every team that builds directly on `cluster` ends up rewriting the
@@ -746,7 +746,7 @@ shared, tested implementation of exactly that code, and nothing else.
 
 ### Why not just systemd, Docker, or Kubernetes?
 
-This subsection is specifically about the case of using systemd, Docker, or Kubernetes _alone_ — that is,
+This subsection is specifically about the case of using systemd, Docker, or Kubernetes _alone_: that is,
 trying to solve all of the Node.js process-management concerns with the orchestrator and nothing else, no
 Daemonix and no other in-process supervisor. That is the column labeled "systemd / Docker / k8s _alone_" in
 the matrix above.
@@ -779,7 +779,7 @@ These are the rules Daemonix holds itself to. They are why the feature matrix ab
   contract (`constructor`, `init`, `dinit`). No magic, no globals, no plugin system, no config file format to
   learn.
 - **12-factor by default.** Logs go to a callback you control (write to stdout). Config comes from your code
-  and the environment. There are no PID files, no log files, no state directory. Processes are disposable —
+  and the environment. There are no PID files, no log files, no state directory. Processes are disposable:
   fast startup, graceful shutdown.
 - **Cloud-native and container-friendly.** Daemonix expects to be PID 1's child (or PID 1 itself) inside a
   container. It cooperates with the orchestrator's signals instead of fighting them. There is no second
