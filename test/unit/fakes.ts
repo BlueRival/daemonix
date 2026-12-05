@@ -19,13 +19,13 @@ import type {
 export const PRIMARY_PID = 1;
 export const FIRST_WORKER_PID = 100;
 
-export class FakeWorker implements WorkerLike {
-  readonly pid: number;
+export class FakeWorker extends EventEmitter implements WorkerLike {
   readonly process: WorkerLike['process'];
   #signals: readonly KillSignal[] = [];
 
-  constructor(pid: number) {
-    this.pid = pid;
+  /** A worker that could not be started has no process id. */
+  constructor(pid: number | undefined) {
+    super();
     this.process = {
       pid,
       kill: signal => {
@@ -41,11 +41,19 @@ export class FakeWorker implements WorkerLike {
   }
 }
 
+/**
+ * How a call of fork() ends: a worker starts, or fork() returns a worker that could not be
+ * started, or fork() throws this Error.
+ */
+export type ForkOutcome = Error | 'cannot start' | 'starts';
+
 export class FakeCluster extends EventEmitter implements ClusterLike {
   readonly isPrimary: boolean;
   readonly forked: FakeWorker[] = [];
   // As Node.js types it: the list may be absent, and so may an entry of it.
   workers: Record<string, FakeWorker | undefined> | undefined = {};
+  /** How fork() ends from now on. */
+  forkOutcome: ForkOutcome = 'starts';
 
   constructor(isPrimary: boolean) {
     super();
@@ -53,20 +61,36 @@ export class FakeCluster extends EventEmitter implements ClusterLike {
   }
 
   fork(): FakeWorker {
-    const worker = new FakeWorker(FIRST_WORKER_PID + this.forked.length);
+    const outcome = this.forkOutcome;
+    if (outcome instanceof Error) {
+      throw outcome;
+    }
+    const starts = outcome === 'starts';
+    const worker = new FakeWorker(
+      starts ? FIRST_WORKER_PID + this.forked.length : undefined,
+    );
     this.forked.push(worker);
-    this.workers = { ...this.workers, [String(worker.pid)]: worker };
-    this.emit('fork', worker);
+    this.workers = { ...this.workers, [String(this.forked.length)]: worker };
+    if (starts) {
+      this.emit('fork', worker);
+    }
     return worker;
+  }
+
+  /**
+   * What Node.js does once fork() has returned a worker that could not be started: the
+   * worker reports the error, then the cluster reports the fork and stops listing the
+   * worker. No exit is reported.
+   */
+  reportFailedStart(worker: FakeWorker, error: Error): void {
+    worker.emit('error', error);
+    this.emit('fork', worker);
+    this.#stopListing(worker);
   }
 
   /** The worker process ends, and the cluster stops listing it. */
   exit(worker: FakeWorker): void {
-    this.workers = Object.fromEntries(
-      Object.entries(this.workers ?? {}).filter(
-        ([, listed]) => listed !== worker,
-      ),
-    );
+    this.#stopListing(worker);
     this.emit('exit', worker);
   }
 
@@ -82,6 +106,14 @@ export class FakeCluster extends EventEmitter implements ClusterLike {
         this.exit(worker);
       }
     }
+  }
+
+  #stopListing(worker: FakeWorker): void {
+    this.workers = Object.fromEntries(
+      Object.entries(this.workers ?? {}).filter(
+        ([, listed]) => listed !== worker,
+      ),
+    );
   }
 }
 

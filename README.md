@@ -238,6 +238,9 @@ Each method returns a promise when it is called without a callback, and returns 
 - Daemonix runs once in a process. A second `run()` fails with an error.
 - A worker in which `app.init()` fails logs the error and exits with code 1. The primary process starts a new worker
   after `workers.restartTimeout`.
+- A worker that cannot be started does not end the primary process, and `run()` does not report it. This happens,
+  for example, when the system has no room for one more process. Daemonix logs the error at level `error` and tries
+  again after `workers.restartTimeout`, until the worker starts.
 - `stop()` before `run()` logs a warning and exits the process with code 0.
 - After `stop()` or `waitForShutdown()` has reported, the code that waited runs, and then the process exits. Work
   that code starts and does not finish at once is cut off by the exit, so do the cleanup of your app in `dinit()`.
@@ -286,8 +289,8 @@ to scale differently, set a number.
 
 #### workers.restartTimeout: default 1000
 
-If a worker process exits unexpectedly, this is how long in ms Daemonix waits before starting a new one. A whole
-number from 0 to 2147483647.
+If a worker process exits unexpectedly, this is how long in ms Daemonix waits before starting a new one. It waits the
+same time before it tries again to start a worker that could not be started. A whole number from 0 to 2147483647.
 
 #### workers.shutdownTimeout: default 30000
 
@@ -690,7 +693,8 @@ management tool in your OS.
       used as given, regardless of CPU count.
     - Daemonix starts that number of workers in a [Node.js cluster](https://nodejs.org/api/cluster.html).
     - Daemonix keeps the correct number of workers running. If a worker exits unexpectedly, Daemonix waits
-      `workers.restartTimeout`, and then starts a new worker to replace it.
+      `workers.restartTimeout`, and then starts a new worker to replace it. If a worker cannot be started, Daemonix
+      logs the error, waits `workers.restartTimeout`, and tries again. The primary process keeps running either way.
     - If a shutdown signal is received from the OS, via Ctrl+C, or a kill command, Daemonix sends SIGTERM to each
       worker, which triggers a graceful shutdown in it. Daemonix waits `workers.shutdownTimeout` for the workers to
       exit. If a worker does not exit within that time, Daemonix kills the workers and the primary process. This is

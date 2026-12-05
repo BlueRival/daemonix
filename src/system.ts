@@ -18,9 +18,16 @@ export type Cancel = () => void;
 
 export interface WorkerLike {
   readonly process: {
+    /** Absent when the worker process could not be started. */
     readonly pid?: number | undefined;
     kill(signal: KillSignal): boolean;
   };
+  /**
+   * Node.js reports here that the worker could not be started, or that a signal or a
+   * message could not be sent to it. An error that nothing listens for is thrown in the
+   * primary process.
+   */
+  on(event: 'error', listener: (error: Error) => void): void;
 }
 
 export interface ClusterLike {

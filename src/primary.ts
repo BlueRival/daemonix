@@ -1,4 +1,5 @@
 // The primary process: it starts the workers, replaces the ones that die, and stops them.
+// A worker that dies, or that cannot be started, does not end this process.
 
 import { availableCpus } from './cpu-count';
 import { finishAndExit, type Context, type Role } from './role';
@@ -16,10 +17,10 @@ function pidOf(worker: WorkerLike): string {
 export class PrimaryRole implements Role {
   readonly #context: Context;
 
-  // Worker processes that have been started and have not exited. cluster.workers is not
-  // used for this: the cluster keeps listing a worker that has exited for as long as its
-  // channel to the primary is open.
-  #runningWorkers = 0;
+  // The workers that have been started and have not exited. cluster.workers is not used
+  // for this: the cluster keeps listing a worker that has exited for as long as its channel
+  // to the primary is open. Only this class changes the set.
+  readonly #workers = new Set<WorkerLike>();
 
   // True while this process is stopping to make room for a new primary process.
   #startsCopy = false;
@@ -35,7 +36,10 @@ export class PrimaryRole implements Role {
     const { config, system } = this.#context;
     const target = this.#targetWorkerCount();
     system.cluster.on('fork', worker => {
-      config.log('info', `worker ${pidOf(worker)} started`);
+      // The cluster reports a worker that could not be started here too.
+      if (worker.process.pid !== undefined) {
+        config.log('info', `worker ${pidOf(worker)} started`);
+      }
     });
     system.cluster.on('exit', worker => {
       this.#onWorkerExit(worker);
@@ -80,37 +84,97 @@ export class PrimaryRole implements Role {
   }
 
   #fork(): void {
-    this.#runningWorkers += 1;
-    this.#context.system.cluster.fork();
-  }
-
-  #onWorkerExit(worker: WorkerLike): void {
-    const { config, lifecycle } = this.#context;
-    this.#runningWorkers -= 1;
-    if (!lifecycle.isShuttingDown) {
-      this.#restartLater(worker);
+    let worker: WorkerLike;
+    try {
+      worker = this.#context.system.cluster.fork();
+    } catch (caught) {
+      if (!(caught instanceof Error)) {
+        throw caught;
+      }
+      this.#onStartFailed(caught);
       return;
     }
-    config.log('info', `worker ${pidOf(worker)} shutdown`);
-    if (this.#runningWorkers < 1) {
-      this.#finish();
-    }
+    this.#workers.add(worker);
+    // Node.js reports a worker that could not be started after fork() has returned, so
+    // this listener is in place before that.
+    worker.on('error', error => {
+      this.#onWorkerError(worker, error);
+    });
   }
 
-  #restartLater(worker: WorkerLike): void {
+  #forkLater(): void {
     const { config, lifecycle, system } = this.#context;
-    const { restartTimeout } = config.workers;
-    config.log(
-      'warning',
-      `worker ${pidOf(worker)} exited unexpectedly, restarting in ${String(restartTimeout)}ms`,
-    );
-    system.after(restartTimeout, () => {
+    system.after(config.workers.restartTimeout, () => {
       // A shutdown that began while this timer ran has already signaled the workers. A
       // worker started now would never be told to stop.
       if (!lifecycle.isShuttingDown) {
         this.#fork();
       }
     });
+  }
+
+  #onWorkerExit(worker: WorkerLike): void {
+    const { config, lifecycle } = this.#context;
+    // A worker that could not be started left the set when its error was reported.
+    if (!this.#workers.delete(worker)) {
+      return;
+    }
+    if (lifecycle.isShuttingDown) {
+      config.log('info', `worker ${pidOf(worker)} shutdown`);
+      this.#finishWhenNoneIsLeft();
+      return;
+    }
+    const { restartTimeout } = config.workers;
+    config.log(
+      'warning',
+      `worker ${pidOf(worker)} exited unexpectedly, restarting in ${String(restartTimeout)}ms`,
+    );
+    this.#forkLater();
+  }
+
+  // A worker that could not be started has no process id. Every other error is about a
+  // worker that runs: a signal or a message could not be sent to it.
+  #onWorkerError(worker: WorkerLike, error: Error): void {
+    const { config } = this.#context;
+    if (worker.process.pid !== undefined) {
+      config.log(
+        'error',
+        `worker ${pidOf(worker)} reported an error: ${error.message}`,
+        error.stack,
+      );
+      return;
+    }
+    if (this.#workers.delete(worker)) {
+      this.#onStartFailed(error);
+      return;
+    }
+    config.log(
+      'error',
+      `a worker that could not be started reported an error: ${error.message}`,
+      error.stack,
+    );
+  }
+
+  // The cause is outside this process, for example no room for one more process. It may
+  // pass, so the start is tried again the way a worker that died is replaced.
+  #onStartFailed(error: Error): void {
+    const { config, lifecycle } = this.#context;
+    if (lifecycle.isShuttingDown) {
+      config.log(
+        'error',
+        `a worker could not be started: ${error.message}`,
+        error.stack,
+      );
+      this.#finishWhenNoneIsLeft();
+      return;
+    }
+    const { restartTimeout } = config.workers;
+    config.log(
+      'error',
+      `a worker could not be started, trying again in ${String(restartTimeout)}ms: ${error.message}`,
+      error.stack,
+    );
+    this.#forkLater();
   }
 
   #stopWorkers(status: 'restarting' | 'shutting_down'): void {
@@ -121,18 +185,23 @@ export class PrimaryRole implements Role {
       this.#force();
     });
     this.#forceTimers = [...this.#forceTimers, cancelForce];
-    if (this.#runningWorkers < 1) {
-      this.#finish();
-    }
+    this.#finishWhenNoneIsLeft();
   }
 
   #signalWorkers(signal: KillSignal): void {
     const { config, system } = this.#context;
     for (const worker of Object.values(system.cluster.workers ?? {})) {
-      if (worker !== undefined) {
+      // A worker that could not be started has no process to signal.
+      if (worker?.process.pid !== undefined) {
         config.log('info', `signaled worker ${pidOf(worker)} with ${signal}`);
         worker.process.kill(signal);
       }
+    }
+  }
+
+  #finishWhenNoneIsLeft(): void {
+    if (this.#workers.size === 0) {
+      this.#finish();
     }
   }
 

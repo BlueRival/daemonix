@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { PRIMARY_PID, type FakeWorker } from './fakes';
-import { create, start } from './setup';
+import { create, start, type Started } from './setup';
 
 const RESTART_TIMEOUT = 1000;
 const SHUTDOWN_TIMEOUT = 30_000;
@@ -18,6 +18,19 @@ function signalsOf(
   workers: readonly FakeWorker[],
 ): readonly (readonly string[])[] {
   return workers.map(worker => worker.signals);
+}
+
+// A primary process whose only worker could not be started. Node.js has not reported
+// that yet: it does so after fork() has returned.
+async function startWithoutWorker(): Promise<
+  Started & { readonly failed: FakeWorker }
+> {
+  const started = create({ isPrimary: true, workers: { count: 1 } });
+  started.system.cluster.forkOutcome = 'cannot start';
+  await started.daemonix.run();
+  const [failed] = started.system.cluster.forked;
+  assert.ok(failed !== undefined);
+  return { ...started, failed };
 }
 
 describe('the primary process: starting workers', () => {
@@ -127,6 +140,147 @@ describe('the primary process: a worker that dies', () => {
   });
 });
 
+describe('the primary process: a worker that cannot be started', () => {
+  // What Node.js reports when the system has no room for one more process.
+  const noRoom = new Error('spawn /usr/bin/node EAGAIN');
+  const TRYING_AGAIN =
+    'a worker could not be started, trying again in 1000ms: spawn /usr/bin/node EAGAIN';
+
+  it('logs the error, keeps running, and tries again after the restart timeout', async () => {
+    const { system, log, failed } = await startWithoutWorker();
+
+    system.cluster.reportFailedStart(failed, noRoom);
+
+    assert.deepEqual(log.lines.slice(1), [
+      { level: 'error', message: TRYING_AGAIN, meta: noRoom.stack },
+    ]);
+    assert.deepEqual(system.timers.delays, [RESTART_TIMEOUT]);
+
+    system.cluster.forkOutcome = 'starts';
+    system.timers.fire(RESTART_TIMEOUT);
+
+    assert.equal(log.messages.at(-1), 'worker 101 started');
+    assert.deepEqual(system.timers.delays, []);
+    assert.deepEqual(system.process.exits, []);
+    assert.deepEqual(system.process.kills, []);
+  });
+
+  it('starts one new worker, not two, when an exit is reported after the error', async () => {
+    const { system, log, failed } = await startWithoutWorker();
+
+    system.cluster.reportFailedStart(failed, noRoom);
+    system.cluster.exit(failed);
+
+    assert.deepEqual(system.timers.delays, [RESTART_TIMEOUT]);
+    assert.deepEqual(log.at('warning'), []);
+  });
+
+  it('logs a later error of the same worker, and starts nothing more for it', async () => {
+    const { system, log, failed } = await startWithoutWorker();
+    system.cluster.reportFailedStart(failed, noRoom);
+    const later = new Error('channel closed');
+
+    failed.emit('error', later);
+
+    assert.deepEqual(log.lines.at(-1), {
+      level: 'error',
+      message:
+        'a worker that could not be started reported an error: channel closed',
+      meta: later.stack,
+    });
+    assert.deepEqual(system.timers.delays, [RESTART_TIMEOUT]);
+  });
+
+  it('finishes a shutdown without waiting for a worker that could not be started', async () => {
+    const { daemonix, system, log, failed } = await startWithoutWorker();
+
+    system.process.signal('SIGTERM');
+    system.timers.passEventLoop();
+    assert.deepEqual(system.process.exits, []);
+
+    system.cluster.reportFailedStart(failed, noRoom);
+    await daemonix.waitForShutdown();
+
+    system.timers.passEventLoop();
+    assert.deepEqual(system.process.exits, [0]);
+    assert.deepEqual(failed.signals, []);
+    assert.deepEqual(log.messages.slice(1), [
+      'primary process received SIGTERM signal',
+      'a worker could not be started: spawn /usr/bin/node EAGAIN',
+      'workers exited, shutting down daemonix',
+    ]);
+    assert.deepEqual(system.timers.delays, []);
+  });
+
+  it('reports that it runs, and tries again, when the cluster throws the error at the start', async () => {
+    const { daemonix, system, log } = create({
+      isPrimary: true,
+      workers: { count: 2, restartTimeout: 50 },
+    });
+    const line = {
+      level: 'error',
+      message:
+        'a worker could not be started, trying again in 50ms: spawn /usr/bin/node EAGAIN',
+      meta: noRoom.stack,
+    };
+    system.cluster.forkOutcome = noRoom;
+
+    const type = await daemonix.run();
+
+    assert.equal(type, daemonix.CONSTANTS.PROCESS_TYPES.PRIMARY);
+    assert.deepEqual(log.lines.slice(1), [line, line]);
+    assert.deepEqual(system.timers.delays, [50, 50]);
+
+    system.cluster.forkOutcome = 'starts';
+    system.timers.fire(50);
+    system.timers.fire(50);
+
+    assert.equal(system.cluster.forked.length, 2);
+    assert.deepEqual(system.timers.delays, []);
+  });
+
+  it('keeps running when the cluster throws the error while it replaces a worker that died', async () => {
+    const { system, log } = await start({
+      isPrimary: true,
+      workers: { count: 1 },
+    });
+    system.cluster.exitAll();
+    system.cluster.forkOutcome = noRoom;
+
+    system.timers.fire(RESTART_TIMEOUT);
+
+    assert.deepEqual(log.at('error'), [TRYING_AGAIN]);
+    assert.deepEqual(system.timers.delays, [RESTART_TIMEOUT]);
+    assert.deepEqual(system.process.exits, []);
+  });
+});
+
+describe('the primary process: an error of a worker that runs', () => {
+  it('logs the error, and still counts the worker as running', async () => {
+    const { system, log } = await start({
+      isPrimary: true,
+      workers: { count: 1 },
+    });
+    const [worker] = system.cluster.forked;
+    assert.ok(worker !== undefined);
+    // What Node.js reports when a signal could not be sent to the worker.
+    const notAllowed = new Error('kill EPERM');
+
+    worker.emit('error', notAllowed);
+
+    assert.deepEqual(log.lines.at(-1), {
+      level: 'error',
+      message: 'worker 100 reported an error: kill EPERM',
+      meta: notAllowed.stack,
+    });
+    assert.deepEqual(system.timers.delays, []);
+
+    system.process.signal('SIGTERM');
+    system.timers.passEventLoop();
+    assert.deepEqual(system.process.exits, []);
+  });
+});
+
 describe.each(['SIGINT', 'SIGTERM'] as const)(
   'the primary process: shutdown on %s',
   signal => {
@@ -233,7 +387,7 @@ describe('the primary process: shutdown', () => {
     const { system } = await start({ isPrimary: true, workers: { count: 2 } });
     const [first, second] = system.cluster.forked;
     assert.ok(first !== undefined && second !== undefined);
-    system.cluster.workers = { gone: undefined, [String(second.pid)]: second };
+    system.cluster.workers = { gone: undefined, second };
 
     system.process.signal('SIGTERM');
 
