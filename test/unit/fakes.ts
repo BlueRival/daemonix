@@ -415,3 +415,14 @@ export async function promiseCallbacksHaveRun(): Promise<void> {
     setImmediate(resolve);
   });
 }
+
+/** One of the two functions a `then` method is given: it settles the promise that waits. */
+export type Settle = (value?: Unchecked) => void;
+
+/**
+ * A promise as code outside Daemonix can make it: a real Promise with a `then` of its own,
+ * which can report more than once, report while it is called, or throw.
+ */
+export function promiseWithThen(then: Readonly<PropertyDescriptor>): object {
+  return Object.defineProperty(Promise.resolve(), 'then', then);
+}

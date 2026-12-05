@@ -2,6 +2,7 @@
 
 import { z } from 'zod';
 import { ContractError, show } from './contract';
+import { follow, invoke } from './outside';
 import { parseWith, type Unchecked } from './parse';
 
 // What done takes: no argument or null for success, an Error for failure.
@@ -65,12 +66,6 @@ interface Outcome {
   readonly fail: (error: Error) => void;
 }
 
-// What calling a method gave: the value it returned, or the value it threw.
-interface Gave {
-  readonly threw: boolean;
-  readonly value: Unchecked;
-}
-
 const DONE_TAKES =
   'done takes no argument or null for success, or an Error for failure.';
 const ONCE = 'A method reports its outcome once.';
@@ -106,21 +101,11 @@ class Call {
   }
 
   run(method: AppMethod): void {
-    const gave = this.#invoke(method);
+    const gave = invoke(method, this.#done);
     if (gave.threw) {
       this.#threw(gave.value);
     } else {
       this.#returned(gave.value);
-    }
-  }
-
-  // Only the call of the method is inside the try, so nothing but what the method throws is
-  // taken for it.
-  #invoke(method: AppMethod): Gave {
-    try {
-      return { threw: false, value: method(this.#done) };
-    } catch (thrown) {
-      return { threw: true, value: thrown };
     }
   }
 
@@ -162,18 +147,8 @@ class Call {
       this.#broke(`returned a promise and also called done. ${ONE_WAY}`);
     }
     this.#returnedPromise = true;
-    this.#follow(parsed.data);
-  }
-
-  // Waits for the promise through a promise of Daemonix's own. The `then` of the app's
-  // promise can be anything: it can report twice, report during the call, or throw. The
-  // promise made here takes the first outcome only, and hands it on after this call has
-  // returned. A rejection always has a handler, so it is never an uncaught exception.
-  #follow(promise: Promise<void>): void {
-    const followed = new Promise<Unchecked>(resolve => {
-      resolve(promise);
-    });
-    followed.then(this.#resolved, this.#rejected);
+    // Both outcomes have a handler, so a rejection is never an uncaught exception.
+    follow(parsed.data).then(this.#resolved, this.#rejected);
   }
 
   readonly #resolved = (value: Unchecked): void => {

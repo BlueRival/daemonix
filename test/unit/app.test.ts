@@ -11,6 +11,8 @@ import type { Unchecked } from '../../src/parse';
 import {
   NOT_AN_ERROR,
   promiseCallbacksHaveRun,
+  promiseWithThen,
+  type Settle,
   type UntypedMethod,
 } from './fakes';
 
@@ -312,14 +314,7 @@ describe('callApp: a method that breaks the contract', () => {
   });
 });
 
-// A promise as code outside Daemonix can make it: with a `then` of its own.
-function promiseWithThen(then: Readonly<PropertyDescriptor>): object {
-  return Object.defineProperty(Promise.resolve(), 'then', then);
-}
-
 describe('callApp: a promise that does not behave as one', () => {
-  type Settle = (value?: Unchecked) => void;
-
   it('takes the first outcome only when the then method of the promise reports three', async () => {
     const promise = promiseWithThen({
       value: (resolve: Settle, reject: Settle): void => {

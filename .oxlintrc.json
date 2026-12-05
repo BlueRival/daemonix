@@ -230,10 +230,10 @@
       }
     },
     {
-      // These tests hand Daemonix an object that has a then method and is not a Promise,
-      // and promises whose then method does not behave as one. Daemonix must hold up
-      // against each, so the tests have to make them.
-      "files": ["test/unit/app.test.ts"],
+      // The tests hand Daemonix an object that has a then method and is not a Promise, and
+      // promises whose then method does not behave as one. Daemonix must hold up against
+      // each, so the tests have to make them.
+      "files": ["test/unit/app.test.ts", "test/unit/fakes.ts"],
       "rules": { "unicorn/no-thenable": "off" }
     },
     {

@@ -5,6 +5,7 @@
 
 import { format } from 'node:util';
 import type { LogCallback } from './config';
+import { callTrapped } from './outside';
 import type { Unchecked } from './parse';
 import { describeThrown } from './thrown';
 
@@ -74,12 +75,6 @@ export function guardLog(
     const lost = (thrown: Unchecked): void => {
       reportLost(writeError, thrown, line);
     };
-    try {
-      // A promise that fails with nothing handling it is an uncaught exception in Node.js.
-      // Promise.resolve gives a promise for any value, so `catch` handles that failure.
-      Promise.resolve(log(...line)).catch(lost);
-    } catch (caught) {
-      lost(caught);
-    }
+    callTrapped(lost, log, ...line);
   };
 }

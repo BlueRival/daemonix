@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { guardLog, ownLog } from '../../src/log';
-import { FakeLog, NOT_AN_ERROR, promiseCallbacksHaveRun } from './fakes';
+import {
+  FakeLog,
+  NOT_AN_ERROR,
+  promiseCallbacksHaveRun,
+  promiseWithThen,
+  type Settle,
+} from './fakes';
 
 const failure = new Error('disk full');
 const FAILED = `daemonix: the log function (config.log) failed: ${String(failure.stack)}`;
@@ -105,6 +111,23 @@ describe('guardLog', () => {
     const { written, writeError } = errorStream();
 
     guardLog(failsLater, writeError)('info', 'worker 100 started');
+    await promiseCallbacksHaveRun();
+
+    assert.deepEqual(written, [
+      `${FAILED}\n${NOT_LOGGED} info: worker 100 started`,
+    ]);
+  });
+
+  it('writes the failure once when the promise the log function returns reports it twice', async () => {
+    const { written, writeError } = errorStream();
+    const promise = promiseWithThen({
+      value: (_resolve: Settle, reject: Settle): void => {
+        reject(failure);
+        reject(failure);
+      },
+    });
+
+    guardLog(() => promise, writeError)('info', 'worker 100 started');
     await promiseCallbacksHaveRun();
 
     assert.deepEqual(written, [
