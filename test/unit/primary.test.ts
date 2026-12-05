@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { PRIMARY_PID, type FakeWorker } from './fakes';
+import { NOT_AN_ERROR, PRIMARY_PID, type FakeWorker } from './fakes';
 import { create, start, type Started } from './setup';
 
 const RESTART_TIMEOUT = 1000;
@@ -239,6 +239,27 @@ describe('the primary process: a worker that cannot be started', () => {
     assert.deepEqual(system.timers.delays, []);
   });
 
+  it('tries again when the cluster throws a value that is not an Error while it replaces a worker that died', async () => {
+    const { system, log } = await start({
+      isPrimary: true,
+      workers: { count: 1 },
+    });
+    system.cluster.exitAll();
+    system.cluster.fork = () => {
+      throw NOT_AN_ERROR;
+    };
+
+    system.timers.fire(RESTART_TIMEOUT);
+
+    assert.deepEqual(log.lines.at(-1), {
+      level: 'error',
+      message:
+        "a worker could not be started, trying again in 1000ms: a value that is not an Error was thrown: { name: 'NotAnError', message: 'only looks like an Error' }",
+    });
+    assert.deepEqual(system.timers.delays, [RESTART_TIMEOUT]);
+    assert.deepEqual(system.process.exits, []);
+  });
+
   it('keeps running when the cluster throws the error while it replaces a worker that died', async () => {
     const { system, log } = await start({
       isPrimary: true,
@@ -278,6 +299,23 @@ describe('the primary process: an error of a worker that runs', () => {
     system.process.signal('SIGTERM');
     system.timers.passEventLoop();
     assert.deepEqual(system.process.exits, []);
+  });
+
+  it('logs what a worker reports as an error when that is not an Error', async () => {
+    const { system, log } = await start({
+      isPrimary: true,
+      workers: { count: 1 },
+    });
+    const [worker] = system.cluster.forked;
+    assert.ok(worker !== undefined);
+
+    worker.emit('error', null);
+
+    assert.deepEqual(log.lines.at(-1), {
+      level: 'error',
+      message:
+        'worker 100 reported an error: a value that is not an Error was thrown: null',
+    });
   });
 });
 

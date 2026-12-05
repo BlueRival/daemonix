@@ -5,6 +5,7 @@
 import cluster from 'node:cluster';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
+import type { Unchecked } from './parse';
 
 /** A signal Daemonix sends to a process. */
 export type KillSignal = 'SIGKILL' | 'SIGTERM';
@@ -24,9 +25,9 @@ export interface WorkerLike {
   /**
    * Node.js reports here that the worker could not be started, or that a signal or a
    * message could not be sent to it. An error that nothing listens for is thrown in the
-   * primary process.
+   * primary process. Other code can report any value here, also one that is not an Error.
    */
-  on(event: 'error', listener: (error: Error) => void): void;
+  on(event: 'error', listener: (error: Unchecked) => void): void;
 }
 
 export interface ClusterLike {
@@ -39,7 +40,8 @@ export interface ClusterLike {
 
 export interface ProcessLike {
   readonly pid: number;
-  on(event: 'uncaughtException', listener: (error: Error) => void): void;
+  /** What was thrown can be any value, also one that is not an Error. */
+  on(event: 'uncaughtException', listener: (thrown: Unchecked) => void): void;
   on(event: StopSignal, listener: () => void): void;
   kill(pid: number, signal: KillSignal): boolean;
   exit(code: number): void;

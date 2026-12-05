@@ -169,7 +169,7 @@ describe('Daemonix with callbacks', () => {
       workers: { count: 1 },
     });
     // Code outside Daemonix may throw anything, also a value that is not an Error.
-    system.cluster.fork = () => {
+    system.cluster.on = () => {
       throw NOT_AN_ERROR;
     };
 
@@ -200,4 +200,25 @@ describe('Daemonix with callbacks', () => {
 
     assert.deepEqual(await Promise.all([stopped, waited]), [null, null]);
   });
+});
+
+describe('Daemonix: an uncaught exception', () => {
+  it.each([
+    ['the primary process', true],
+    ['a worker process', false],
+  ])(
+    'logs a thrown value that is not an Error, and exits with code 1, in %s',
+    async (_kind, isPrimary) => {
+      const { system, log } = await start({ isPrimary });
+
+      system.process.throwUncaught(null);
+
+      assert.deepEqual(log.lines.at(-1), {
+        level: 'error',
+        message:
+          'UNCAUGHT EXCEPTION: a value that is not an Error was thrown: null',
+      });
+      assert.deepEqual(system.process.exits, [1]);
+    },
+  );
 });

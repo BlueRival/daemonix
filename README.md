@@ -320,7 +320,8 @@ once with code 1. It stops nothing gracefully first, and it does not start the p
 | The primary process           | Logs the exception. Exits the primary process with code 1.               | Every worker ends at once, without `app.dinit()`. Whatever started Daemonix gets exit code 1. |
 
 The line Daemonix logs has the level `error`, the message `UNCAUGHT EXCEPTION: ` followed by the message of the error,
-and the stack trace as `meta`.
+and the stack trace as `meta`. JavaScript can throw any value. When the value is not an Error, the message shows the
+value, as in `UNCAUGHT EXCEPTION: a value that is not an Error was thrown: null`, and there is no stack trace.
 
 **A worker process.** `app.dinit()` is not called, because code that has just failed in an unknown way cannot be
 trusted to clean up. Requests the worker was handling are cut off. The other workers keep answering.

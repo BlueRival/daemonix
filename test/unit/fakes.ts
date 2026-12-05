@@ -4,6 +4,7 @@
 import { EventEmitter } from 'node:events';
 import type { App } from '../../src/app';
 import type { LogCallback } from '../../src/config';
+import type { Unchecked } from '../../src/parse';
 import type {
   Cancel,
   ClusterLike,
@@ -140,8 +141,9 @@ export class FakeProcess extends EventEmitter implements ProcessLike {
     this.emit(signal);
   }
 
-  throwUncaught(error: Error): void {
-    this.emit('uncaughtException', error);
+  /** Code outside Daemonix may throw anything, also a value that is not an Error. */
+  throwUncaught(thrown: Unchecked): void {
+    this.emit('uncaughtException', thrown);
   }
 }
 

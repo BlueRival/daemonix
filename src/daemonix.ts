@@ -1,13 +1,14 @@
 // Daemonix: runs an app in a cluster of worker processes, and stops it gracefully.
 
-import { inspect } from 'node:util';
 import { parseApp, type App } from './app';
 import { parseConfig, type Config } from './config';
 import * as CONSTANTS from './constants';
 import { Lifecycle } from './lifecycle';
+import type { Unchecked } from './parse';
 import { PrimaryRole } from './primary';
 import { finishAndExit, type Context, type Role } from './role';
 import { nodeSystem, type System } from './system';
+import { asError, describeThrown } from './thrown';
 import type { ProcessTypeValues } from './types';
 import { WorkerRole } from './worker';
 
@@ -26,7 +27,7 @@ export type RunCallback = (
 
 // Reports the outcome of a promise to a Node.js style callback. Code outside Daemonix may
 // throw a value that is not an Error. The callback is promised an Error, so it gets one
-// that shows the value the way Node.js prints it.
+// that shows the value.
 function report<Value>(
   promise: Promise<Value>,
   done: (error: Error | null, value?: Value) => void,
@@ -36,13 +37,7 @@ function report<Value>(
       done(null, value);
     },
     caught => {
-      done(
-        caught instanceof Error
-          ? caught
-          : new Error(
-              `a value that is not an Error was thrown: ${inspect(caught)}`,
-            ),
-      );
+      done(asError(caught));
     },
   );
 }
@@ -151,8 +146,8 @@ export class Daemonix {
 
   #listen(role: Role): void {
     const { process } = this.#context.system;
-    process.on('uncaughtException', error => {
-      this.#onUncaughtException(error);
+    process.on('uncaughtException', thrown => {
+      this.#onUncaughtException(thrown);
     });
     // Ctrl+C, or kill -2.
     process.on('SIGINT', () => {
@@ -167,10 +162,11 @@ export class Daemonix {
   // The state of a process is not known after an uncaught exception, so the process ends
   // at once, in the primary and in a worker alike: nothing is stopped gracefully first.
   // The exit code tells whatever started the process that it failed.
-  #onUncaughtException(error: Error): void {
+  #onUncaughtException(thrown: Unchecked): void {
     const { config, system } = this.#context;
+    const { message, stack } = describeThrown(thrown);
     this.#warnWhenNotRestarting();
-    config.log('error', `UNCAUGHT EXCEPTION: ${error.message}`, error.stack);
+    config.log('error', `UNCAUGHT EXCEPTION: ${message}`, stack);
     if (config.workers.restartOnException) {
       system.process.exit(EXIT_UNCAUGHT_EXCEPTION);
     }

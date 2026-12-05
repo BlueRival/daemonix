@@ -2,8 +2,10 @@
 // A worker that dies, or that cannot be started, does not end this process.
 
 import { availableCpus } from './cpu-count';
+import type { Unchecked } from './parse';
 import { finishAndExit, type Context, type Role } from './role';
 import type { Cancel, KillSignal, StopSignal, WorkerLike } from './system';
+import { describeThrown, type Thrown } from './thrown';
 
 // With 'auto', never fewer than this: while one worker restarts, another still answers.
 const MINIMUM_AUTO_WORKERS = 2;
@@ -73,10 +75,7 @@ export class PrimaryRole implements Role {
     try {
       worker = this.#context.system.cluster.fork();
     } catch (caught) {
-      if (!(caught instanceof Error)) {
-        throw caught;
-      }
-      this.#onStartFailed(caught);
+      this.#onStartFailed(describeThrown(caught));
       return;
     }
     this.#workers.add(worker);
@@ -119,8 +118,9 @@ export class PrimaryRole implements Role {
 
   // A worker that could not be started has no process id. Every other error is about a
   // worker that runs: a signal or a message could not be sent to it.
-  #onWorkerError(worker: WorkerLike, error: Error): void {
+  #onWorkerError(worker: WorkerLike, reported: Unchecked): void {
     const { config } = this.#context;
+    const error = describeThrown(reported);
     if (worker.process.pid !== undefined) {
       config.log(
         'error',
@@ -142,7 +142,7 @@ export class PrimaryRole implements Role {
 
   // The cause is outside this process, for example no room for one more process. It may
   // pass, so the start is tried again the way a worker that died is replaced.
-  #onStartFailed(error: Error): void {
+  #onStartFailed(error: Thrown): void {
     const { config, lifecycle } = this.#context;
     if (lifecycle.isShuttingDown) {
       config.log(
