@@ -31,6 +31,8 @@
     "src/**/*.mts",
     "test/**/*.ts",
     "test/lint/**/*.mts",
-    "lint/**/*.mts"
+    "lint/**/*.mts",
+    "bin/**/*.mts",
+    "vitest.config.mts"
   ]
 }

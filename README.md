@@ -1003,7 +1003,7 @@ Things to do:
   again on Node.js 26, and runs the tests on Node.js 22 and 24 too, which are the older versions Node.js still
   supports.
 - Add tests with your change. `npm test` fails when coverage drops below its limits, which are set in
-  `vitest.config.js`. The tests in `test/unit` run Daemonix on stand-ins for the Node.js cluster, process and timers,
+  `vitest.config.mts`. The tests in `test/unit` run Daemonix on mocks of the Node.js cluster, process and timers,
   so no test waits for time to pass.
 - `npm run test:real` builds the package and runs it for real on your machine: with `require` and with `import`, with
   real workers, with a worker that cannot be started, with a log function that fails, without a log function, with

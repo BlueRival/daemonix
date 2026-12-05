@@ -43,7 +43,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "build": "node bin/build.js",
+    "build": "node bin/build.mts",
     "format": "prettier --write .",
     "lint": "npm run build && oxlint && node lint/suppressions.mts",
     "typecheck": "tsc -p tsconfig.json",
