@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { callApp, parseApp } from '../../src/app';
+import { NOT_AN_ERROR } from './fakes';
 
 class App {
   async init(): Promise<void> {}
@@ -80,6 +81,17 @@ describe('callApp', () => {
       }),
       failure,
     );
+  });
+
+  it('fails with what a callback method passes when that is not an Error', async () => {
+    const calling = callApp(done => {
+      done(NOT_AN_ERROR);
+    });
+
+    await assert.rejects(calling, caught => {
+      assert.equal(caught, NOT_AN_ERROR);
+      return true;
+    });
   });
 
   it('fails with the error a method throws', async () => {

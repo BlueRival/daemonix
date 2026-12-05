@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { APP_STYLES, asyncApp, NOT_AN_ERROR, PRIMARY_PID } from './fakes';
+import { APP_STYLES, NOT_AN_ERROR, PRIMARY_PID } from './fakes';
 import { create, start } from './setup';
 
 const SHUTDOWN_TIMEOUT = 30_000;
@@ -175,33 +175,43 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
   });
 });
 
+// Code written in JavaScript can fail with any value, also one that is not an Error.
+const NOT_AN_ERROR_SHOWN =
+  "a value that is not an Error was thrown: { name: 'NotAnError', message: 'only looks like an Error' }";
+
 describe('a worker process', () => {
-  it('logs an unknown error when the app fails with something that is not an Error', async () => {
-    const app = asyncApp({ init: NOT_AN_ERROR });
+  it.each(APP_STYLES)(
+    'exits with code 1 and logs the value when %s fails to start with a value that is not an Error',
+    async (_style, makeApp) => {
+      const app = makeApp({ init: NOT_AN_ERROR });
 
-    const { system, log } = await start({ isPrimary: false, app });
+      const { system, log } = await start({ isPrimary: false, app });
 
-    assert.deepEqual(system.process.exits, [1]);
-    assert.deepEqual(log.lines.at(-1), {
-      level: 'error',
-      message: 'app init err: unknown error',
-    });
-  });
+      assert.deepEqual(system.process.exits, [1]);
+      assert.deepEqual(log.lines.at(-1), {
+        level: 'error',
+        message: `app init err: ${NOT_AN_ERROR_SHOWN}`,
+      });
+    },
+  );
 
-  it('logs an unknown error when the app fails to stop with something that is not an Error', async () => {
-    const app = asyncApp({ dinit: NOT_AN_ERROR });
-    const { daemonix, system, log } = await start({ isPrimary: false, app });
+  it.each(APP_STYLES)(
+    'logs the value when %s fails to stop with a value that is not an Error',
+    async (_style, makeApp) => {
+      const app = makeApp({ dinit: NOT_AN_ERROR });
+      const { daemonix, system, log } = await start({ isPrimary: false, app });
 
-    system.process.signal('SIGTERM');
-    await daemonix.waitForShutdown();
+      system.process.signal('SIGTERM');
+      await daemonix.waitForShutdown();
 
-    assert.deepEqual(log.lines.at(-1), {
-      level: 'error',
-      message: 'app dinit err: unknown error',
-    });
-    system.timers.passEventLoop();
-    assert.deepEqual(system.process.exits, [0]);
-  });
+      assert.deepEqual(log.lines.at(-1), {
+        level: 'error',
+        message: `app dinit err: ${NOT_AN_ERROR_SHOWN}`,
+      });
+      system.timers.passEventLoop();
+      assert.deepEqual(system.process.exits, [0]);
+    },
+  );
 
   it('exits once when the app stops after the shutdown timeout', async () => {
     // Holds what ends the dinit that is waiting.

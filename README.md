@@ -31,6 +31,7 @@ What changes for your code when you move from version 3:
 | A count that is not valid becomes 1. A setting Daemonix does not know is ignored.     | A setting that is not valid, or that Daemonix does not know, throws when `new Daemonix()` runs. A count written as text, `'4'`, is not valid. |
 | On an uncaught exception a worker runs `dinit()` and exits.                           | On an uncaught exception a worker exits at once with code 1, without `dinit()`.                                                               |
 | On an uncaught exception the primary process stops the workers and exits with code 0. | On an uncaught exception the primary process exits at once with code 1. Its workers end with it, without `dinit()`.                           |
+| Every falsy value passed to `done` reports success, such as `done(false)`.            | Only `done()` and `done(null)` report success. Every other value passed to `done` is a failure.                                               |
 | Runs on Node.js 16 and newer.                                                         | Runs on Node.js 22 and newer.                                                                                                                 |
 
 [Uncaught Exceptions](#uncaught-exceptions) describes the two rows about an uncaught exception in full.
@@ -72,6 +73,10 @@ instance of it, hand the instance to `new Daemonix()`, and call `run()`.
 - **Promise form:** no parameters, returns `Promise<void>`. Reject with an `Error` on failure.
 - **Callback form:** one parameter, a Node.js style callback `done(error?: Error | null) => void`, and returns nothing.
   Call `done()` when finished, or `done(error)` on failure.
+
+Only `done()` and `done(null)` report success. Every other value passed to `done` is a failure, also a value that is
+not an `Error`, such as `done('no database')` or `done(false)`. A value that `init()` or `dinit()` throws, or rejects
+with, is a failure in the same way. Daemonix logs the value.
 
 Your code creates the app instance, and your code runs in every process. So the constructor of the app runs in the
 primary process too, where `init()` is never called. Keep the constructor empty of work: open connections and listen

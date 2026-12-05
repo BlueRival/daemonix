@@ -37,15 +37,18 @@ export function parseApp(input: Unchecked): App {
 
 /**
  * Calls a method of the app and waits until it is finished: until the promise it returns
- * settles, or until it calls the callback. Fails with the error the method reports.
+ * settles, or until it calls the callback. Fails with what the method reports, throws, or
+ * rejects with. That can be any value, also one that is not an Error.
  */
 export async function callApp(method: AppMethod): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    const returned = method(error => {
-      if (error instanceof Error) {
-        reject(error);
-      } else {
+    const returned = method(reported => {
+      // Only no argument and null mean success. Code written in JavaScript can pass any
+      // other value, and each of those is a failure.
+      if (reported === undefined || reported === null) {
         resolve();
+      } else {
+        reject(reported);
       }
     });
     if (returned instanceof Promise) {

@@ -1,8 +1,10 @@
 // A worker process: it runs the app.
 
 import { callApp } from './app';
+import type { Unchecked } from './parse';
 import { finishAndExit, type Context, type Role } from './role';
 import type { StopSignal } from './system';
+import { describeThrown } from './thrown';
 
 const EXIT_OK = 0;
 const EXIT_INIT_FAILED = 1;
@@ -22,10 +24,7 @@ export class WorkerRole implements Role {
       await callApp(app.init.bind(app));
       config.log('info', 'finished app.init()');
     } catch (caught) {
-      this.#logFailure(
-        'app init err',
-        caught instanceof Error ? caught : undefined,
-      );
+      this.#logFailure('app init err', caught);
       // No wait for those who wait for a shutdown: the app never ran.
       system.process.exit(EXIT_INIT_FAILED);
     }
@@ -58,10 +57,7 @@ export class WorkerRole implements Role {
       await callApp(app.dinit.bind(app));
       config.log('info', 'finished app.dinit()');
     } catch (caught) {
-      this.#logFailure(
-        'app dinit err',
-        caught instanceof Error ? caught : undefined,
-      );
+      this.#logFailure('app dinit err', caught);
     }
     cancelTimeout();
     this.#exit();
@@ -75,13 +71,9 @@ export class WorkerRole implements Role {
     finishAndExit(this.#context, EXIT_OK);
   }
 
-  // What the app threw or reported, or nothing when that was not an Error.
-  #logFailure(what: string, failure: Error | undefined): void {
-    const { log } = this.#context.config;
-    if (failure === undefined) {
-      log('error', `${what}: unknown error`);
-    } else {
-      log('error', `${what}: ${failure.message}`, failure.stack);
-    }
+  // What the app threw or reported. That can be any value, also one that is not an Error.
+  #logFailure(what: string, failure: Unchecked): void {
+    const { message, stack } = describeThrown(failure);
+    this.#context.config.log('error', `${what}: ${message}`, stack);
   }
 }
