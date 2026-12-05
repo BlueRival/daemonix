@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -6,6 +6,9 @@ import {
   type Bot,
   type GitEnvironment,
 } from '../../.github/scripts/git.mts';
+import { scratchIn } from '../../.github/scripts/scratch.mts';
+
+const scratch = scratchIn(tmpdir());
 
 const AUTHOR: GitEnvironment = {
   GIT_AUTHOR_NAME: 'Author',
@@ -33,11 +36,11 @@ export function commitAll(repo: string, message: string): string {
 }
 
 /**
- * A new repository in a temporary directory with one commit on main: a package at the
- * given version.
+ * A new repository in a scratch folder with one commit on main: a package at the given
+ * version.
  */
 export function makeRepo(version: string): string {
-  const repo = mkdtempSync(join(tmpdir(), 'release-test-'));
+  const repo = scratch.make();
   git(repo, ['init', '-q', '-b', 'main']);
   const manifest = { name: 'sample', version };
   const lock = {
@@ -52,6 +55,7 @@ export function makeRepo(version: string): string {
   return repo;
 }
 
+/** Removes a repository that makeRepo made. */
 export function removeRepo(repo: string): void {
-  rmSync(repo, { recursive: true, force: true });
+  scratch.remove(repo);
 }

@@ -2,9 +2,7 @@
 // working tree. The branch moves only at the very end, so every failure leaves it exactly
 // where it was. Never pushes.
 
-import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import {
   committer,
   git,
@@ -12,6 +10,7 @@ import {
   type Bot,
   type GitEnvironment,
 } from './git.mts';
+import { scratchIn } from './scratch.mts';
 
 /** What rebuildBranch works on: a branch of a repository, and the commit to put it on. */
 export interface Rebuild {
@@ -93,7 +92,8 @@ function rebuildInTree({
   base,
   picks,
 }: Plan): RebuildResult {
-  const tree = mkdtempSync(join(tmpdir(), 'rebuild-'));
+  const scratch = scratchIn(tmpdir());
+  const tree = scratch.make();
   try {
     git(repo, ['worktree', 'add', '-q', '--detach', tree, base]);
     const result = pick(tree, picks, committer(bot));
@@ -109,7 +109,7 @@ function rebuildInTree({
     return { status: 'rebuilt', commits: result.made };
   } finally {
     gitSucceeds(repo, ['worktree', 'remove', '--force', tree]);
-    rmSync(tree, { recursive: true, force: true });
+    scratch.remove(tree);
     git(repo, ['worktree', 'prune']);
   }
 }
