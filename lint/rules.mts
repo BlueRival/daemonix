@@ -72,26 +72,6 @@ const strict: Rule = {
   }),
 };
 
-// A property name that can be written after a dot.
-const DOT_NAME = /^[A-Za-z_$][\w$]*$/u;
-
-// `record.name`, not `record['name']`. For JavaScript files only: in a TypeScript file the
-// compiler decides, because it wants brackets for a name that the type does not declare.
-const dotNotation: Rule = {
-  create: context => ({
-    MemberExpression(node) {
-      if (!node.computed || node.property.type !== 'Literal') {
-        return;
-      }
-      const { value } = node.property;
-      if (typeof value === 'string' && DOT_NAME.test(value)) {
-        const message = `Write .${value} in place of ['${value}'].`;
-        context.report({ node: node.property, message });
-      }
-    },
-  }),
-};
-
 // What a rule gives the linter: one function for each kind of syntax node it visits.
 type Visitor = ReturnType<NonNullable<Rule['create']>>;
 
@@ -318,7 +298,6 @@ export default {
   rules: {
     camelcase,
     'cognitive-complexity': cognitiveComplexity,
-    'dot-notation': dotNotation,
     'no-recursion': noRecursion,
     'no-unknown': noUnknown,
     strict,

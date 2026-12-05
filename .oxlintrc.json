@@ -30,6 +30,12 @@
     "no-var": "error",
     "vars-on-top": "error",
     "import/no-cycle": "error",
+    // `record.name`, not `record['name']`. Brackets stay for a name that the type does not
+    // declare, because the compiler wants them there.
+    "typescript/dot-notation": [
+      "error",
+      { "allowIndexSignaturePropertyAccess": true }
+    ],
     "daemonix/camelcase": "error",
     "daemonix/no-recursion": "error",
     "daemonix/strict": "error",
@@ -54,11 +60,6 @@
       "files": ["**/*.ts", "**/*.mts", "**/*.cts"],
       "rules": {
         "typescript/consistent-type-exports": "error",
-        // The compiler wants brackets for a name that the type does not declare.
-        "typescript/dot-notation": [
-          "error",
-          { "allowIndexSignaturePropertyAccess": true }
-        ],
         "typescript/no-base-to-string": ["error", { "checkUnknown": true }],
         "typescript/no-confusing-void-expression": "error",
         "typescript/no-deprecated": "error",
@@ -223,10 +224,9 @@
       }
     },
     {
-      // In a TypeScript file the compiler decides between a dot and brackets, and undefined
-      // is how a value that is absent is written.
+      // In a TypeScript file undefined is how a value that is absent is written.
       "files": ["**/*.js"],
-      "rules": { "daemonix/dot-notation": "error", "no-undefined": "error" }
+      "rules": { "no-undefined": "error" }
     },
     {
       // These files import the package the way a user of it does, by its default export.

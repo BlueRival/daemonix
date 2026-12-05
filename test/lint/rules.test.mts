@@ -89,23 +89,6 @@ tester.run('strict', rules.strict, {
   ],
 });
 
-tester.run('dot-notation', rules['dot-notation'], {
-  valid: [
-    'const a = record.name;',
-    'const a = record[name];',
-    "const a = record['two words'];",
-    "const a = record['2nd'];",
-    'const a = record[0];',
-  ],
-  invalid: [
-    {
-      code: "const a = record['name'];",
-      errors: [{ message: "Write .name in place of ['name']." }],
-    },
-    { code: "record['$count_1'] = 2;", errors: 1 },
-  ],
-});
-
 tester.run('no-recursion', rules['no-recursion'], {
   valid: [
     'function outer() { return inner(); } function inner() { return 1; }',
