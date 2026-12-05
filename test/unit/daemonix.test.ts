@@ -6,7 +6,7 @@ import DefaultExport, {
   type Types,
 } from '../../src/index';
 import ImportEntry, * as importEntry from '../../src/index.mjs';
-import { asyncApp, NOT_AN_ERROR } from './fakes';
+import { asyncApp, FakeSystem, NOT_AN_ERROR } from './fakes';
 import { create, start } from './setup';
 
 describe('Daemonix', () => {
@@ -221,6 +221,52 @@ describe('Daemonix: an uncaught exception', () => {
       assert.deepEqual(system.process.exits, [1]);
     },
   );
+});
+
+function logsNothing(): void {}
+
+describe('Daemonix: the log function', () => {
+  const uncaught = new Error('boom');
+
+  it('uses its own when the config gives none: every line is one JSON object on the error stream', async () => {
+    const system = new FakeSystem({ isPrimary: true });
+    const daemonix = new Daemonix(
+      asyncApp(),
+      { workers: { count: 1 } },
+      system,
+    );
+    const line = { source: 'daemonix', level: 'info', pid: 1 };
+
+    await daemonix.run();
+    system.process.throwUncaught(uncaught);
+
+    assert.deepEqual(system.errors, [
+      JSON.stringify({ ...line, message: 'primary started' }),
+      JSON.stringify({ ...line, message: 'worker 100 started' }),
+      JSON.stringify({
+        ...line,
+        level: 'error',
+        message: 'UNCAUGHT EXCEPTION: boom',
+        stack: uncaught.stack,
+      }),
+    ]);
+    assert.deepEqual(system.process.exits, [1]);
+  });
+
+  it('writes nothing itself when the config gives a log function that does nothing', async () => {
+    const system = new FakeSystem({ isPrimary: true });
+    const daemonix = new Daemonix(
+      asyncApp(),
+      { log: logsNothing, workers: { count: 1 } },
+      system,
+    );
+
+    await daemonix.run();
+    system.process.throwUncaught(uncaught);
+
+    assert.deepEqual(system.errors, []);
+    assert.deepEqual(system.process.exits, [1]);
+  });
 });
 
 describe('Daemonix: a log function that fails', () => {

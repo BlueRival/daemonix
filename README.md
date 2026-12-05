@@ -32,6 +32,7 @@ What changes for your code when you move from version 3:
 | On an uncaught exception a worker runs `dinit()` and exits.                           | On an uncaught exception a worker exits at once with code 1, without `dinit()`.                                                               |
 | On an uncaught exception the primary process stops the workers and exits with code 0. | On an uncaught exception the primary process exits at once with code 1. Its workers end with it, without `dinit()`.                           |
 | Every falsy value passed to `done` reports success, such as `done(false)`.            | Only `done()` and `done(null)` report success. Every other value passed to `done` is a failure.                                               |
+| Without a `log` function, Daemonix logs nothing.                                      | Without a `log` function, Daemonix logs to stderr, one JSON object per line. To log nothing, pass `log: () => {}`.                            |
 | Runs on Node.js 16 and newer.                                                         | Runs on Node.js 22 and newer.                                                                                                                 |
 
 [Uncaught Exceptions](#uncaught-exceptions) describes the two rows about an uncaught exception in full.
@@ -262,8 +263,21 @@ error when `new Daemonix()` runs.
 
 ### config.log
 
-A function that gets every line Daemonix logs. The default logs nothing. Since this is logging outside your app, and
-probably outside your logging system, we recommend writing to stderr.
+A function that gets every line Daemonix logs. Since this is logging outside your app, and probably outside your
+logging system, we recommend writing to stderr.
+
+Without a log function, Daemonix logs through its own. It writes every line to stderr as one JSON object:
+
+```
+{"source":"daemonix","level":"info","pid":4242,"message":"primary started"}
+{"source":"daemonix","level":"info","pid":4242,"message":"worker 4243 started"}
+{"source":"daemonix","level":"error","pid":4243,"message":"UNCAUGHT EXCEPTION: boom","stack":"Error: boom\n    at ..."}
+```
+
+`pid` is the id of the process that logged the line. A stack trace is in `stack`, inside the object, so every line on
+stderr is one complete event.
+
+Daemonix never runs without a log. To log nothing, pass a function that does nothing: `log: () => {}`.
 
 A log function that fails does not stop Daemonix. When the function throws, or returns a promise that is rejected,
 Daemonix writes the error and the line that was not logged to stderr, and carries on. Daemonix does not wait for a
@@ -331,6 +345,11 @@ once with code 1. It stops nothing gracefully first, and it does not start the p
 The line Daemonix logs has the level `error`, the message `UNCAUGHT EXCEPTION: ` followed by the message of the error,
 and the stack trace as `meta`. JavaScript can throw any value. When the value is not an Error, the message shows the
 value, as in `UNCAUGHT EXCEPTION: a value that is not an Error was thrown: null`, and there is no stack trace.
+
+The process exits as soon as the log function returns. Daemonix does not wait for a log function that writes later:
+one that collects lines and writes them in batches, or that returns a promise, can lose this line. Daemonix's own log
+function writes the line before it returns. The one case in which part of it is lost: stderr is a pipe or a socket,
+and its reader is so far behind that there is no room left for the line.
 
 **A worker process.** `app.dinit()` is not called, because code that has just failed in an unknown way cannot be
 trusted to clean up. Requests the worker was handling are cut off. The other workers keep answering.
@@ -669,7 +688,7 @@ Daemonix aims to be a very simple interface that does some very important things
 1. Handles uncaught exceptions by logging them and exiting the process with code 1.
 1. Handles un-expected process exits with a delay and restart.
 1. Handles clustering to utilize multiple CPUs and to help balance memory/CPU consumption.
-1. Logs what it is doing to a logging callback supplied by user.
+1. Logs what it is doing: to the log function you supply, or to stderr through its own.
 
 ### Life-Cycle
 
@@ -825,8 +844,8 @@ Things to do:
   `vitest.config.js`. The tests in `test/unit` run Daemonix on stand-ins for the Node.js cluster, process and timers,
   so no test waits for time to pass.
 - `npm run test:real` builds the package and runs it for real on your machine: with `require` and with `import`, with
-  real workers, with a worker that cannot be started, with a log function that fails, and with an uncaught exception
-  in the primary process.
+  real workers, with a worker that cannot be started, with a log function that fails, without a log function, and
+  with an uncaught exception in the primary process.
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two
   user files it checks are in `test/consumer`.
 - Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.

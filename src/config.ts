@@ -34,8 +34,6 @@ const logSchema = z.custom<LogCallback>(
   'expected a function',
 );
 
-const silent: LogCallback = () => {};
-
 const timeoutSchema = z.int().min(0).max(MAX_TIMEOUT_MS);
 
 const workersSchema = z.strictObject({
@@ -52,7 +50,7 @@ const workersSchema = z.strictObject({
 
 const configSchema = z
   .strictObject({
-    log: logSchema.default(() => silent),
+    log: logSchema.optional(),
     workers: workersSchema.prefault({}),
   })
   .prefault({});
@@ -63,10 +61,16 @@ export type Config = z.input<typeof configSchema>;
 /** The worker settings as a caller writes them. */
 export type WorkersConfig = z.input<typeof workersSchema>;
 
-/** The config with every default filled in. */
-export type ResolvedConfig = z.output<typeof configSchema>;
+/**
+ * The config, checked: every worker setting has a value, and the log function is there
+ * when the caller gave one.
+ */
+export type ParsedConfig = z.output<typeof configSchema>;
 
-/** The config with every default filled in. Throws when a setting is not valid. */
-export function parseConfig(input: Unchecked): ResolvedConfig {
+/** The config Daemonix runs with: the log function has a value too. */
+export type ResolvedConfig = ParsedConfig & { readonly log: LogCallback };
+
+/** The config, checked. Throws when a setting is not valid. */
+export function parseConfig(input: Unchecked): ParsedConfig {
   return parseWith(configSchema, input, 'daemonix config is not valid');
 }

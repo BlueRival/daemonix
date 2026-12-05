@@ -1,13 +1,14 @@
-// The caller's log function, made safe to call from anywhere in Daemonix. Daemonix logs
-// from the handlers of process and cluster events. An exception thrown there is an uncaught
-// exception, so a log function that fails would end the process that Daemonix runs in.
+// The log function Daemonix logs through: its own when the caller gave none, and either one
+// made safe to call from anywhere in Daemonix. Daemonix logs from the handlers of process
+// and cluster events. An exception thrown there is an uncaught exception, so a log function
+// that fails would end the process that Daemonix runs in.
 
 import { format } from 'node:util';
 import type { LogCallback } from './config';
 import type { Unchecked } from './parse';
 import { describeThrown } from './thrown';
 
-/** Writes one text to the error stream of the process. */
+/** Writes one text, and a line end, to the error stream of the process. */
 export type WriteError = (text: string) => void;
 
 // One line as the log function gets it: the level, the message, and what it carries besides.
@@ -22,6 +23,22 @@ type LogFunction = (...line: Line) => Unchecked;
 function show([level, message, meta]: Line): string {
   const carried = meta === undefined ? '' : `\n${format('%s', meta)}`;
   return `${level}: ${message}${carried}`;
+}
+
+/**
+ * Daemonix's own log function, for a config that gives none. It writes each line to the
+ * error stream of the process as one JSON object: that the line is from Daemonix, the level,
+ * the id of the process that logs, the message, and the stack trace when the line carries
+ * one. A stack trace has many lines; inside the object it stays on one, so whatever collects
+ * the stream reads each line as one event.
+ */
+export function ownLog(writeError: WriteError, pid: number): LogCallback {
+  return (level, message, meta) => {
+    const carried = typeof meta === 'string' ? { stack: meta } : meta;
+    writeError(
+      JSON.stringify({ source: 'daemonix', level, pid, message, ...carried }),
+    );
+  };
 }
 
 // Writes why the log function failed, and the line it was given, so that the line is not

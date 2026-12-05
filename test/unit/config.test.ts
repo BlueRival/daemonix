@@ -5,17 +5,14 @@ import { parseConfig } from '../../src/config';
 const givenLog = (): void => {};
 
 describe('parseConfig', () => {
-  it('fills in every default when nothing is given', () => {
-    const config = parseConfig(undefined);
-
-    assert.deepEqual(config.workers, {
-      count: 'auto',
-      restartOnException: true,
-      restartTimeout: 1000,
-      shutdownTimeout: 30000,
-    });
-    assert.doesNotThrow(() => {
-      config.log('info', 'goes nowhere');
+  it('fills in every worker setting when nothing is given, and no log function', () => {
+    assert.deepEqual(parseConfig(undefined), {
+      workers: {
+        count: 'auto',
+        restartOnException: true,
+        restartTimeout: 1000,
+        shutdownTimeout: 30000,
+      },
     });
   });
 

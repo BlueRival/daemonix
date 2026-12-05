@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { guardLog } from '../../src/log';
+import { guardLog, ownLog } from '../../src/log';
 import { FakeLog, NOT_AN_ERROR } from './fakes';
 
 const failure = new Error('disk full');
@@ -139,5 +139,44 @@ describe('guardLog', () => {
     // A promise that fails with nothing handling it is an uncaught exception in Node.js,
     // and fails this run.
     await promiseCallbacksHaveRun();
+  });
+});
+
+describe('ownLog', () => {
+  it.each(['info', 'warning', 'error'] as const)(
+    'writes a line of level %s to the error stream as one JSON object, with the id of the process that logs',
+    level => {
+      const { written, writeError } = errorStream();
+
+      ownLog(writeError, 7)(level, 'worker 100 exited');
+
+      assert.deepEqual(written, [
+        `{"source":"daemonix","level":"${level}","pid":7,"message":"worker 100 exited"}`,
+      ]);
+    },
+  );
+
+  it('writes a stack trace into the same JSON object, so the line stays one line', () => {
+    const { written, writeError } = errorStream();
+
+    ownLog(writeError, 7)(
+      'error',
+      'UNCAUGHT EXCEPTION: boom',
+      'Error: boom\n    at somewhere',
+    );
+
+    assert.deepEqual(written, [
+      '{"source":"daemonix","level":"error","pid":7,"message":"UNCAUGHT EXCEPTION: boom","stack":"Error: boom\\n    at somewhere"}',
+    ]);
+  });
+
+  it('writes the id of a process that a line carries as the id of that line', () => {
+    const { written, writeError } = errorStream();
+
+    ownLog(writeError, 7)('info', 'primary started', { pid: 7 });
+
+    assert.deepEqual(written, [
+      '{"source":"daemonix","level":"info","pid":7,"message":"primary started"}',
+    ]);
   });
 });

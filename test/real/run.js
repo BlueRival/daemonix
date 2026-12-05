@@ -11,9 +11,10 @@
 // On this machine it checks that require and import both load the package, the number of
 // workers that 'auto' starts, the heap limit each worker gets, that stop() and
 // waitForShutdown() report before the exit, that the primary process keeps running while a
-// worker cannot be started, that a log function that fails stops no process, and that an
-// uncaught exception in the primary process ends it with exit code 1. In containers it
-// checks the number of workers and the heap limit under each CPU and memory limit.
+// worker cannot be started, that a log function that fails stops no process, what Daemonix
+// logs when it is given no log function, and that an uncaught exception in the primary
+// process ends it with exit code 1. In containers it checks the number of workers and the
+// heap limit under each CPU and memory limit.
 //
 // Exits with 1 when any run differs from what is expected.
 
@@ -264,6 +265,80 @@ function logFailsCheck(packageFolder) {
   };
 }
 
+// What Daemonix logs in the run of own-log.js, as the level and the message of each line: by
+// the primary process up to the uncaught exception, and by the worker.
+const OWN_LOG = {
+  primary: [
+    ['info', 'primary started'],
+    ['info', 'worker <pid> started'],
+    ['error', 'UNCAUGHT EXCEPTION: thrown by the test'],
+  ],
+  worker: [
+    ['info', 'worker started'],
+    ['info', 'starting app.init()'],
+    ['info', 'finished app.init()'],
+  ],
+};
+
+// The level and the message of each given line, as text. The process id in a message is
+// different in every run, so it is replaced.
+function levelsAndMessages(lines) {
+  return JSON.stringify(
+    lines.map(line => [
+      line.level,
+      String(line.message).replace(
+        /^worker \d+ started$/,
+        'worker <pid> started',
+      ),
+    ]),
+  );
+}
+
+// The reasons the error stream of a run of own-log.js is not what Daemonix's own log
+// function must write: one JSON object per line, each with the id of the process that
+// logged it, and the stack trace inside the line of the uncaught exception.
+function ownLogFaults(errors) {
+  const lines = errors.split('\n').filter(Boolean).map(parse);
+  const first = lines.find(line => line.message === 'primary started') || {};
+  const primary = lines.filter(line => line.pid === first.pid);
+  const worker = lines.filter(line => line.pid !== first.pid);
+  const uncaught = primary.at(-1) || {};
+  return failed([
+    [
+      lines.every(line => line.source === 'daemonix'),
+      'expected every line on the error stream to be one JSON object from Daemonix',
+    ],
+    [
+      levelsAndMessages(primary) === JSON.stringify(OWN_LOG.primary),
+      `expected the primary process to log ${JSON.stringify(OWN_LOG.primary)}`,
+    ],
+    [
+      levelsAndMessages(worker) === JSON.stringify(OWN_LOG.worker),
+      `expected the worker to log ${JSON.stringify(OWN_LOG.worker)}`,
+    ],
+    [
+      String(uncaught.stack).startsWith('Error: thrown by the test\n    at '),
+      'expected the stack trace inside the line of the uncaught exception',
+    ],
+  ]);
+}
+
+// Without a log function Daemonix must log through its own, and the line of the uncaught
+// exception must be written before the primary process exits with code 1.
+function ownLogCheck(packageFolder) {
+  const outputFaults = exactFaults({ workers: 1 }, 1);
+  return {
+    label:
+      'without a log function Daemonix writes each line as one JSON object to the error stream',
+    command: process.execPath,
+    args: ['test/real/own-log.js', packageFolder],
+    faults: (status, got, errors) => [
+      ...outputFaults(status, got),
+      ...ownLogFaults(errors),
+    ],
+  };
+}
+
 // Runs one case. Returns true when it did what is wanted. The timeout only ends a run that
 // hangs.
 function check({ label, command, args, cwd = root, faults }) {
@@ -290,6 +365,7 @@ function hostRuns(packageFolder, scratch) {
     waitCheck(packageFolder),
     startFailsCheck(packageFolder),
     logFailsCheck(packageFolder),
+    ownLogCheck(packageFolder),
     uncaughtCheck(packageFolder, path.join(scratch, 'notes')),
   ];
 }
