@@ -2,7 +2,8 @@ name: CI
 
 # On every pull request. Daemonix is worked on with the latest LTS version of Node.js, which
 # .nvmrc names: lint, the type check and the build run on that version only. The tests run
-# on that version and on each older version that Node.js still supports.
+# on that version, on each older version that Node.js still supports, and on the oldest
+# version of each line that package.json allows.
 #
 # From the day a newer LTS version exists than the one .nvmrc names, the Pack job of the
 # real runs fails, and every real run with it. To move to the new version:
@@ -25,7 +26,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24, 26]
+        # 22.18.0 and 24.0.0: the oldest versions package.json allows, so the claim is tested.
+        node: ['22.18.0', 22, '24.0.0', 24, 26]
         include:
           - node: 26
             latest_lts: true

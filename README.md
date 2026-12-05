@@ -17,7 +17,7 @@ If you want to understand how Daemonix works, see [Deep Dive on Daemonix](#deep-
 
 ## Version 4.x
 
-Version 4 is Daemonix written in TypeScript, with a new interface. It needs Node.js 22 or newer.
+Version 4 is Daemonix written in TypeScript, with a new interface. It needs Node.js 22.18.0 or newer.
 
 What changes for your code when you move from version 3:
 
@@ -36,7 +36,7 @@ What changes for your code when you move from version 3:
 | What a method returns, and how often it calls `done`, is not checked.                 | A method reports its outcome once, and one way. A method that breaks [the contract](#the-contract) ends its worker with exit code 1.                                                                     |
 | `init()` has no time limit. A worker whose `init()` never reports stays as it is.     | `workers.initTimeout`, default 30000 ms. A worker whose `init()` has not reported by then logs an error and exits with code 1, and the primary process starts a new one.                                 |
 | Without a `log` function, Daemonix logs nothing.                                      | Without a `log` function, Daemonix logs to stderr, one JSON object per line. To log nothing, pass `log: () => {}`.                                                                                       |
-| Runs on Node.js 16 and newer.                                                         | Runs on Node.js 22 and newer.                                                                                                                                                                            |
+| Runs on Node.js 16 and newer.                                                         | Runs on Node.js 22.18.0 and newer.                                                                                                                                                                       |
 
 [Uncaught Exceptions](#uncaught-exceptions) describes the two rows about an uncaught exception in full.
 
@@ -1006,8 +1006,8 @@ Things to do:
 - The only JavaScript files are the apps in `test/real` that the real runs start. Each stands for an app of a user
   of Daemonix that is written in JavaScript.
 - Run `npm run lint`, `npm run typecheck` and `npm test` before you open the pull request. The pull request runs them
-  again on Node.js 26, and runs the tests on Node.js 22 and 24 too, which are the older versions Node.js still
-  supports.
+  again on Node.js 26. It runs the tests on Node.js 22 and 24 too, which are the older versions Node.js still
+  supports, and on the oldest version of each that Daemonix supports: 22.18.0 and 24.0.0.
 - Add tests with your change. `npm test` fails when coverage drops below its limits, which are set in
   `vitest.config.mts`. The tests in `test/unit` run Daemonix on mocks of the Node.js cluster, process and timers,
   so no test waits for time to pass.
