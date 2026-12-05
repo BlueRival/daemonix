@@ -460,6 +460,75 @@ describe('the primary process: shutdown', () => {
   });
 });
 
+describe('the primary process: a signal that cannot be sent', () => {
+  // What Node.js throws when the system does not take the signal.
+  const refused = new Error('kill EINVAL');
+
+  it('logs the error, signals the other workers, and sets the shutdown timeout, when sending throws', async () => {
+    const { system, log } = await start({
+      isPrimary: true,
+      workers: { count: 2 },
+    });
+    const [first] = system.cluster.forked;
+    assert.ok(first !== undefined);
+    first.signalsFailWith(refused);
+
+    system.process.signal('SIGTERM');
+
+    assert.deepEqual(signalsOf(system.cluster.forked), [[], ['SIGTERM']]);
+    assert.deepEqual(log.lines.slice(-2), [
+      {
+        level: 'error',
+        message: 'worker 100 could not be signaled with SIGTERM: kill EINVAL',
+        meta: refused.stack,
+      },
+      { level: 'info', message: 'signaled worker 101 with SIGTERM' },
+    ]);
+    assert.deepEqual(system.timers.delays, [SHUTDOWN_TIMEOUT]);
+    assert.deepEqual(system.process.exits, []);
+  });
+
+  it('kills the other workers and itself after the shutdown timeout, when killing a worker throws', async () => {
+    const { system } = await start({
+      isPrimary: true,
+      workers: { count: 2, shutdownTimeout: 500 },
+    });
+    const [first] = system.cluster.forked;
+    assert.ok(first !== undefined);
+    first.signalsFailWith(refused);
+
+    system.process.signal('SIGTERM');
+    system.timers.fire(500);
+
+    assert.deepEqual(signalsOf(system.cluster.forked), [
+      [],
+      ['SIGTERM', 'SIGKILL'],
+    ]);
+    assert.deepEqual(system.process.kills, [
+      { pid: PRIMARY_PID, signal: 'SIGKILL' },
+    ]);
+  });
+
+  it('logs a warning, and not that the worker was signaled, when the signal was not sent', async () => {
+    const { system, log } = await start({
+      isPrimary: true,
+      workers: { count: 1 },
+    });
+    const [worker] = system.cluster.forked;
+    assert.ok(worker !== undefined);
+    worker.signalsAreNotSent();
+
+    system.process.signal('SIGTERM');
+
+    assert.deepEqual(log.lines.at(-1), {
+      level: 'warning',
+      message:
+        'worker 100 was not signaled with SIGTERM: its process has exited, or the signal could not be sent',
+    });
+    assert.deepEqual(worker.signals, []);
+  });
+});
+
 describe('the primary process: an uncaught exception', () => {
   const failure = new Error('primary broke');
 

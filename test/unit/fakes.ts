@@ -20,8 +20,13 @@ import type {
 export const PRIMARY_PID = 1;
 export const FIRST_WORKER_PID = 100;
 
+// How sending a signal to a worker ends, as Node.js does it: the signal is sent, or it is
+// not sent and kill() returns false, or kill() throws this Error.
+type SignalOutcome = Error | 'not sent' | 'sent';
+
 export class FakeWorker extends EventEmitter implements WorkerLike {
   readonly process: WorkerLike['process'];
+  #signalOutcome: SignalOutcome = 'sent';
   #signals: readonly KillSignal[] = [];
 
   /** A worker that could not be started has no process id. */
@@ -30,6 +35,12 @@ export class FakeWorker extends EventEmitter implements WorkerLike {
     this.process = {
       pid,
       kill: signal => {
+        if (this.#signalOutcome instanceof Error) {
+          throw this.#signalOutcome;
+        }
+        if (this.#signalOutcome === 'not sent') {
+          return false;
+        }
         this.#signals = [...this.#signals, signal];
         return true;
       },
@@ -39,6 +50,16 @@ export class FakeWorker extends EventEmitter implements WorkerLike {
   /** The signals this worker was sent, in order. */
   get signals(): readonly KillSignal[] {
     return this.#signals;
+  }
+
+  /** From now on kill() throws this error, as Node.js does when the system refuses it. */
+  signalsFailWith(error: Error): void {
+    this.#signalOutcome = error;
+  }
+
+  /** From now on kill() returns false, as Node.js does for a process that has exited. */
+  signalsAreNotSent(): void {
+    this.#signalOutcome = 'not sent';
   }
 }
 
@@ -97,6 +118,7 @@ export class FakeCluster extends EventEmitter implements ClusterLike {
 
   /** The worker process ends, and the cluster still lists it. */
   exitButStayListed(worker: FakeWorker): void {
+    worker.signalsAreNotSent();
     this.emit('exit', worker);
   }
 

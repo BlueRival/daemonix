@@ -174,14 +174,40 @@ export class PrimaryRole implements Role {
   }
 
   #signalWorkers(signal: KillSignal): void {
-    const { config, system } = this.#context;
-    for (const worker of Object.values(system.cluster.workers ?? {})) {
+    const { workers } = this.#context.system.cluster;
+    for (const worker of Object.values(workers ?? {})) {
       // A worker that could not be started has no process to signal.
       if (worker?.process.pid !== undefined) {
-        config.log('info', `signaled worker ${pidOf(worker)} with ${signal}`);
-        worker.process.kill(signal);
+        this.#signal(worker, signal);
       }
     }
+  }
+
+  // A signal that cannot be sent to one worker is logged and not thrown: the other workers
+  // still get theirs, and the shutdown goes on.
+  #signal(worker: WorkerLike, signal: KillSignal): void {
+    const { config } = this.#context;
+    const pid = pidOf(worker);
+    let sent: boolean;
+    try {
+      sent = worker.process.kill(signal);
+    } catch (caught) {
+      const { message, stack } = describeThrown(caught);
+      config.log(
+        'error',
+        `worker ${pid} could not be signaled with ${signal}: ${message}`,
+        stack,
+      );
+      return;
+    }
+    if (sent) {
+      config.log('info', `signaled worker ${pid} with ${signal}`);
+      return;
+    }
+    config.log(
+      'warning',
+      `worker ${pid} was not signaled with ${signal}: its process has exited, or the signal could not be sent`,
+    );
   }
 
   #finishWhenNoneIsLeft(): void {

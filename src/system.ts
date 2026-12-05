@@ -20,6 +20,10 @@ export interface WorkerLike {
   readonly process: {
     /** Absent when the worker process could not be started. */
     readonly pid?: number | undefined;
+    /**
+     * True when the signal was sent. False when it was not: the process has exited, or
+     * Node.js reports why as an 'error' event. Throws when the system refuses the call.
+     */
     kill(signal: KillSignal): boolean;
   };
   /**
