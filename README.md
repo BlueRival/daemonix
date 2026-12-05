@@ -1001,13 +1001,14 @@ Things to do:
   `dist` is not in git.
 - The scripts in `bin`, `lint` and `.github/scripts` are TypeScript too, and so is the script in `test/real` that
   does the real runs. Node.js runs them as they are, with no build before them. That takes Node.js 22.18.0 or newer
-  in the 22 line, and 24.2.0 or newer in the 24 line. The scripts in `.github/scripts` do what "Releases" below
+  in the 22 line, and 24.3.0 or newer in the 24 line: before 24.3.0, Node.js prints a warning each time it runs one. The scripts in `.github/scripts` do what "Releases" below
   describes. Their tests are in `test/release`.
 - The only JavaScript files are the apps in `test/real` that the real runs start. Each stands for an app of a user
   of Daemonix that is written in JavaScript.
 - Run `npm run lint`, `npm run typecheck` and `npm test` before you open the pull request. The pull request runs them
   again on Node.js 26. It runs the tests on Node.js 22 and 24 too, which are the older versions Node.js still
-  supports, and on the oldest version of each that Daemonix supports: 22.18.0 and 24.0.0.
+  supports, and on the oldest version of each that the development scripts run on: 22.18.0 and 24.3.0. The real runs
+  test the package on 22.18.0 and 24.0.0, the oldest versions it supports.
 - Add tests with your change. `npm test` fails when coverage drops below its limits, which are set in
   `vitest.config.mts`. The tests in `test/unit` run Daemonix on mocks of the Node.js cluster, process and timers,
   so no test waits for time to pass.

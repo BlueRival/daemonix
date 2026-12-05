@@ -26,8 +26,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 22.18.0 and 24.0.0: the oldest versions package.json allows, so the claim is tested.
-        node: ['22.18.0', 22, '24.0.0', 24, 26]
+        # 22.18.0: the oldest version package.json allows, so that claim is tested. The
+        # real runs test the library on 24.0.0. The tests here also run the development
+        # scripts, and Node.js before 24.3.0 prints a warning when it runs a TypeScript
+        # file, which the tests of those scripts count as a fault. So the 24 line is tested
+        # here from 24.3.0.
+        node: ['22.18.0', 22, '24.3.0', 24, 26]
         include:
           - node: 26
             latest_lts: true
