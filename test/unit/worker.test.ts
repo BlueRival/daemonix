@@ -7,12 +7,9 @@ import {
   untypedApp,
 } from './mocks';
 import { create, start } from './setup';
+import { INIT_FINISHED } from '../../src/messages';
 
-const INIT_TIMEOUT = 30_000;
 const SHUTDOWN_TIMEOUT = 30_000;
-
-const INIT_TIMED_OUT =
-  'app.init() did not finish within 30000ms, exiting. If it needs longer, raise workers.initTimeout.';
 
 describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
   it('starts the app and reports that it is a worker', async () => {
@@ -50,67 +47,43 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
     });
   });
 
-  it('exits with code 1 when the app does not start within the init timeout, without stopping it', async () => {
-    const app = makeApp({ init: 'never' });
-    const { daemonix, system, log } = create({ isPrimary: false, app });
-
-    // The run never reports: the process has ended.
-    void daemonix.run();
-    await promiseCallbacksHaveRun();
-    assert.deepEqual(system.timers.delays, [INIT_TIMEOUT]);
-    assert.deepEqual(system.process.exits, []);
-    system.timers.fire(INIT_TIMEOUT);
-
-    assert.deepEqual(system.process.exits, [1]);
-    assert.deepEqual(app.calls, ['init']);
-    assert.deepEqual(log.lines.at(-1), {
-      level: 'error',
-      message: INIT_TIMED_OUT,
-    });
-  });
-
-  it('uses the init timeout of the config', async () => {
-    const { daemonix, system, log } = create({
-      isPrimary: false,
-      app: makeApp({ init: 'never' }),
-      workers: { initTimeout: 250 },
-    });
-
-    void daemonix.run();
-    await promiseCallbacksHaveRun();
-    assert.deepEqual(system.timers.delays, [250]);
-    system.timers.fire(250);
-
-    assert.deepEqual(log.at('error'), [
-      'app.init() did not finish within 250ms, exiting. If it needs longer, raise workers.initTimeout.',
-    ]);
-  });
-
-  it('stops the timer of the init timeout when the app has started', async () => {
+  it('tells the primary process that app.init() has finished', async () => {
     const { system } = await start({ isPrimary: false, app: makeApp() });
 
-    assert.deepEqual(system.timers.delays, []);
+    assert.deepEqual(system.process.sent, [INIT_FINISHED]);
   });
 
-  it('stops the timer of the init timeout when the app fails to start', async () => {
+  it('tells the primary process nothing when the app fails to start', async () => {
     const app = makeApp({ init: new Error('no database') });
 
     const { system } = await start({ isPrimary: false, app });
 
-    assert.deepEqual(system.timers.delays, []);
+    assert.deepEqual(system.process.sent, []);
   });
 
-  it('holds a shutdown that comes while the app starts to the shutdown timeout, not to the init timeout', async () => {
+  it('sets no time limit of its own on app.init(): the primary process holds it', async () => {
+    const { daemonix, system } = create({
+      isPrimary: false,
+      app: makeApp({ init: 'never' }),
+    });
+
+    void daemonix.run();
+    await promiseCallbacksHaveRun();
+
+    assert.deepEqual(system.timers.delays, []);
+    assert.deepEqual(system.process.exits, []);
+  });
+
+  it('holds a shutdown that comes while the app starts to the shutdown timeout', async () => {
     const { daemonix, system, log } = create({
       isPrimary: false,
       app: makeApp({ init: 'never', dinit: 'never' }),
-      workers: { initTimeout: 100, shutdownTimeout: 900 },
+      workers: { shutdownTimeout: 900 },
     });
     void daemonix.run();
     await promiseCallbacksHaveRun();
 
     system.process.signal('SIGTERM');
-    system.timers.fire(100);
 
     assert.deepEqual(system.timers.delays, [900]);
     assert.deepEqual(system.process.exits, []);
@@ -303,8 +276,8 @@ describe('a worker process whose app breaks the contract', () => {
     void daemonix.run();
 
     assert.deepEqual(system.process.exits, [1]);
-    // Only the timer of the init timeout waits: no shutdown was started.
-    assert.deepEqual(system.timers.delays, [INIT_TIMEOUT]);
+    // No shutdown was started.
+    assert.deepEqual(system.timers.delays, []);
     assert.deepEqual(log.messages, [
       'worker started',
       'starting app.init()',
@@ -391,6 +364,53 @@ describe('a worker process whose app breaks the contract', () => {
       message:
         'UNCAUGHT EXCEPTION in app.init() after it called done: thrown after done',
       meta: failure.stack,
+    });
+  });
+});
+
+const NOT_TOLD =
+  'could not tell the primary process that app.init() finished, so it will end this worker when workers.initTimeout is up: ';
+
+describe('a worker process that cannot tell the primary process that app.init() finished', () => {
+  it('logs the error that Node.js reports, and keeps running', async () => {
+    const failure = new Error('Channel closed');
+    const { daemonix, system, log } = create({ isPrimary: false });
+    system.process.sendOutcome = { reports: failure };
+
+    await daemonix.run();
+
+    assert.deepEqual(log.lines.at(-1), {
+      level: 'error',
+      message: `${NOT_TOLD}Channel closed`,
+      meta: failure.stack,
+    });
+    assert.deepEqual(system.process.exits, []);
+  });
+
+  it('logs the error that sending throws, and keeps running', async () => {
+    const failure = new Error('cannot serialize');
+    const { daemonix, system, log } = create({ isPrimary: false });
+    system.process.sendOutcome = { throws: failure };
+
+    await daemonix.run();
+
+    assert.deepEqual(log.lines.at(-1), {
+      level: 'error',
+      message: `${NOT_TOLD}cannot serialize`,
+      meta: failure.stack,
+    });
+    assert.deepEqual(system.process.exits, []);
+  });
+
+  it('logs that this process has no channel to a primary process', async () => {
+    const { daemonix, system, log } = create({ isPrimary: false });
+    system.process.sendOutcome = 'no channel';
+
+    await daemonix.run();
+
+    assert.deepEqual(log.lines.at(-1), {
+      level: 'error',
+      message: `${NOT_TOLD}this process has no channel to a primary process`,
     });
   });
 });

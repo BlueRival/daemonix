@@ -37,7 +37,11 @@ const daemonix = new Daemonix(new App(), { log, workers: { count: 1 } });
 function watch() {
   const reported = [];
   daemonix.waitForShutdown().then(() => reported.push('waitForShutdown'));
-  cluster.on('message', () => {
+  cluster.on('message', (worker, message) => {
+    // Daemonix sends its own message over this channel too. An app acts only on its own.
+    if (message !== 'ready') {
+      return;
+    }
     daemonix.stop().then(() => reported.push('stop'));
   });
   process.on('exit', code => {

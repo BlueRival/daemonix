@@ -3,6 +3,7 @@ import { describe, it } from 'vitest';
 import {
   appFaults,
   contractFaults,
+  INIT_TIMED_OUT_PATTERN,
   initTimeoutFaults,
   loadedFaults,
   logFailsFaults,
@@ -380,23 +381,32 @@ describe('the run of an app that breaks the contract', () => {
 });
 
 const INIT_TIMED_OUT =
-  'app.init() did not finish within 100ms, exiting. If it needs longer, raise workers.initTimeout.';
+  'worker 200 did not finish app.init() within 100ms, killing it. If app.init() needs longer, raise workers.initTimeout.';
+const KILLED = '{"workerExitCode":null,"workerSignal":"SIGKILL"}';
 
-describe('the run of an app whose init() never reports', () => {
-  it('has no fault when the line of the time limit is logged at level error', () => {
-    const errors = line({ level: 'error', pid: 200, message: INIT_TIMED_OUT });
+describe('the run of an app whose init() never finishes', () => {
+  it('has no fault when the worker was killed and the line of the time limit is logged at level error', () => {
+    const errors = line({ level: 'error', pid: 100, message: INIT_TIMED_OUT });
 
-    assert.deepEqual(
-      initTimeoutFaults(ran('{"workerExitCode":1}', errors)),
-      [],
-    );
+    assert.deepEqual(initTimeoutFaults(ran(KILLED, errors)), []);
   });
 
   it('must have the line of the time limit at level error', () => {
-    const errors = line({ level: 'info', pid: 200, message: INIT_TIMED_OUT });
+    const errors = line({ level: 'info', pid: 100, message: INIT_TIMED_OUT });
 
-    assert.deepEqual(initTimeoutFaults(ran('{"workerExitCode":1}', errors)), [
-      `expected a line at level error with the message: ${INIT_TIMED_OUT}`,
+    assert.deepEqual(initTimeoutFaults(ran(KILLED, errors)), [
+      `expected a line at level error with the message: ${String(INIT_TIMED_OUT_PATTERN)}`,
     ]);
+  });
+
+  it('must have the worker killed with SIGKILL', () => {
+    const errors = line({ level: 'error', pid: 100, message: INIT_TIMED_OUT });
+
+    assert.deepEqual(
+      initTimeoutFaults(
+        ran('{"workerExitCode":1,"workerSignal":null}', errors),
+      ),
+      [`expected the output ${KILLED}`],
+    );
   });
 });

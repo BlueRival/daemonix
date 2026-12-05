@@ -2,6 +2,7 @@
 
 import { callApp, type Faults } from './app';
 import { onBrokenContract, onUncaughtException } from './fatal';
+import { INIT_FINISHED } from './messages';
 import type { Unchecked } from './parse';
 import { finishAndExit, type Context, type Role } from './role';
 import type { StopSignal } from './system';
@@ -28,11 +29,12 @@ export class WorkerRole implements Role {
   }
 
   async start(): Promise<void> {
-    const { config, system } = this.#context;
+    const { app, config, system } = this.#context;
     try {
       config.log('info', 'starting app.init()');
-      await this.#initWithinTimeout();
+      await callApp('init', app.init.bind(app), this.#faults);
       config.log('info', 'finished app.init()');
+      this.#tellPrimaryInitFinished();
     } catch (caught) {
       this.#logFailure('app init err', caught);
       // No wait for those who wait for a shutdown: the app never ran.
@@ -40,34 +42,36 @@ export class WorkerRole implements Role {
     }
   }
 
-  // An init() that never reports leaves a worker that takes no work, and that the primary
-  // process counts as running. The time limit ends that worker, so the primary process
-  // starts a new one.
-  async #initWithinTimeout(): Promise<void> {
-    const { app, config, system } = this.#context;
-    const cancelTimeout = system.after(
-      config.workers.initTimeout,
-      this.#initTimedOut,
-    );
+  // The primary process holds the time limit of init(), and stops its timer for this worker
+  // when it gets this message. A message that is not sent costs the worker its life when the
+  // time limit is up, so the cause is logged here, where it is known.
+  #tellPrimaryInitFinished(): void {
+    // send() is called on the process, not taken off it: Node.js reads the channel from
+    // `this` inside send().
+    const { process } = this.#context.system;
+    if (process.send === undefined) {
+      this.#logNotTold('this process has no channel to a primary process');
+      return;
+    }
     try {
-      await callApp('init', app.init.bind(app), this.#faults);
-    } finally {
-      cancelTimeout();
+      process.send(INIT_FINISHED, error => {
+        if (error !== null) {
+          this.#logNotTold(error.message, error.stack);
+        }
+      });
+    } catch (caught) {
+      const { message, stack } = describeThrown(caught);
+      this.#logNotTold(message, stack);
     }
   }
 
-  readonly #initTimedOut = (): void => {
-    const { config, lifecycle, system } = this.#context;
-    // A shutdown that started while the app was starting has its own time limit.
-    if (lifecycle.isShuttingDown) {
-      return;
-    }
-    config.log(
+  #logNotTold(reason: string, stack?: string): void {
+    this.#context.config.log(
       'error',
-      `app.init() did not finish within ${String(config.workers.initTimeout)}ms, exiting. If it needs longer, raise workers.initTimeout.`,
+      `could not tell the primary process that app.init() finished, so it will end this worker when workers.initTimeout is up: ${reason}`,
+      stack,
     );
-    system.process.exit(EXIT_INIT_FAILED);
-  };
+  }
 
   terminate(signal: StopSignal): void {
     const { config, lifecycle } = this.#context;

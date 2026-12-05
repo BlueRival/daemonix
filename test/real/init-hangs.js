@@ -1,14 +1,20 @@
 'use strict';
 
-// A real run of an app whose init() never reports. When workers.initTimeout is up, the
-// worker logs that init() did not finish and exits with code 1.
+// A real run of an app whose init() never finishes, in one of two ways:
 //
-//   node test/real/init-hangs.js <folder of the built daemonix package>
+//   waits   init() is given done and never calls it. The event loop of the worker runs on.
+//   blocks  init() never returns, so the event loop of the worker never runs again. No
+//           timer inside the worker can end it, which is why the primary process holds
+//           the time limit of init().
+//
+// In both, the primary process kills the worker with SIGKILL when workers.initTimeout is up.
+//
+//   node test/real/init-hangs.js <folder of the built daemonix package> waits|blocks
 //
 // Daemonix is given no log function, so it writes each line to the error stream as one JSON
 // object. When the first worker has exited, the primary process prints one line of JSON,
 //
-//   {"workerExitCode": <the exit code of that worker>}
+//   {"workerExitCode": <its exit code, or null>, "workerSignal": <the signal that ended it, or null>}
 //
 // and shuts down the way a service manager would, with SIGTERM.
 
@@ -16,13 +22,19 @@ const cluster = require('cluster');
 const path = require('path');
 
 const { Daemonix } = require(path.resolve(process.argv[2]));
+const how = process.argv[3];
 
 const HANG_GUARD_MS = 60000;
 const INIT_TIMEOUT_MS = 100;
 
 class App {
-  // Is given done and never calls it.
-  init() {}
+  init() {
+    if (how === 'blocks') {
+      for (;;) {
+        // Never returns, and never lets the event loop run.
+      }
+    }
+  }
 
   dinit(done) {
     done();
@@ -30,8 +42,8 @@ class App {
 }
 
 function watchFirstWorker() {
-  cluster.once('exit', (worker, code) => {
-    console.log(JSON.stringify({ workerExitCode: code }));
+  cluster.once('exit', (worker, code, signal) => {
+    console.log(JSON.stringify({ workerExitCode: code, workerSignal: signal }));
     process.kill(process.pid, 'SIGTERM');
   });
   // Only ends a primary process that hangs, so a failed run leaves no process behind.
@@ -39,6 +51,10 @@ function watchFirstWorker() {
 }
 
 if (cluster.isPrimary) {
+  if (how !== 'waits' && how !== 'blocks') {
+    console.error(`expected waits or blocks, got ${String(how)}`);
+    process.exit(2);
+  }
   watchFirstWorker();
 }
 

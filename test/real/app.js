@@ -75,6 +75,10 @@ function log(level, message, meta) {
 
 if (cluster.isPrimary) {
   cluster.on('message', (worker, message) => {
+    // Daemonix sends its own message over this channel too. An app acts only on its own.
+    if (typeof message?.heapMiB !== 'number') {
+      return;
+    }
     seen.heaps.push(message.heapMiB);
     reportWhenComplete();
   });

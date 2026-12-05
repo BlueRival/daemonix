@@ -3,6 +3,7 @@
 
 import { EventEmitter } from 'node:events';
 import { parseApp, type App } from '../../src/app';
+import { INIT_FINISHED } from '../../src/messages';
 import type { LogCallback } from '../../src/config';
 import type { Unchecked } from '../../src/parse';
 import type {
@@ -76,6 +77,11 @@ export class MockCluster extends EventEmitter implements ClusterLike {
   workers: Record<string, MockWorker | undefined> | undefined = {};
   /** How fork() ends from now on. */
   forkOutcome: ForkOutcome = 'starts';
+  /**
+   * Whether the workers started from now on finish app.init(). Most tests are not about
+   * init(), and a worker that never reports it would leave a timer of the primary waiting.
+   */
+  initFinishes = true;
 
   constructor(isPrimary: boolean) {
     super();
@@ -95,6 +101,9 @@ export class MockCluster extends EventEmitter implements ClusterLike {
     this.workers = { ...this.workers, [String(this.forked.length)]: worker };
     if (starts) {
       this.emit('fork', worker);
+      if (this.initFinishes) {
+        this.send(worker, INIT_FINISHED);
+      }
     }
     return worker;
   }
@@ -108,6 +117,11 @@ export class MockCluster extends EventEmitter implements ClusterLike {
     worker.emit('error', error);
     this.emit('fork', worker);
     this.#stopListing(worker);
+  }
+
+  /** The worker process sends this message to the primary process. */
+  send(worker: MockWorker, message: Unchecked): void {
+    this.emit('message', worker, message);
   }
 
   /** The worker process ends, and the cluster stops listing it. */
@@ -145,10 +159,49 @@ export interface Kill {
   readonly signal: KillSignal;
 }
 
+/**
+ * How process.send() ends, as Node.js does it: the message is sent, or Node.js reports this
+ * Error to the callback, or send() throws it. 'no channel' is a process that has no channel
+ * to a primary process: Node.js then leaves process.send undefined.
+ */
+export type SendOutcome =
+  | 'no channel'
+  | 'sent'
+  | { readonly reports: Error }
+  | { readonly throws: Error };
+
 export class MockProcess extends EventEmitter implements ProcessLike {
   readonly pid = PRIMARY_PID;
   readonly kills: Kill[] = [];
   readonly exits: number[] = [];
+  /** The messages that were sent to the primary process, in order. */
+  readonly sent: Unchecked[] = [];
+  /** How process.send() ends from now on. */
+  sendOutcome: SendOutcome = 'sent';
+
+  // Node.js reads the channel from `this` inside process.send(), so a send() that was taken
+  // off the process fails. The mock fails the same way.
+  get send(): ProcessLike['send'] {
+    const outcome = this.sendOutcome;
+    if (outcome === 'no channel') {
+      return undefined;
+    }
+    return function send(this: Unchecked, message, callback) {
+      if (!(this instanceof MockProcess)) {
+        throw new TypeError('process.send() was called without its process');
+      }
+      if (outcome === 'sent') {
+        this.sent.push(message);
+        callback(null);
+        return true;
+      }
+      if ('throws' in outcome) {
+        throw outcome.throws;
+      }
+      callback(outcome.reports);
+      return false;
+    };
+  }
 
   kill(pid: number, signal: KillSignal): boolean {
     this.kills.push({ pid, signal });

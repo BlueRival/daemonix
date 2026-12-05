@@ -2,6 +2,7 @@
 // A worker that dies, or that cannot be started, does not end this process.
 
 import { availableCpus } from './cpu-count';
+import { isInitFinished } from './messages';
 import type { Unchecked } from './parse';
 import { finishAndExit, type Context, type Role } from './role';
 import type { Cancel, KillSignal, StopSignal, WorkerLike } from './system';
@@ -24,6 +25,12 @@ export class PrimaryRole implements Role {
   // to the primary is open. Only this class changes the set.
   readonly #workers = new Set<WorkerLike>();
 
+  // The timer of each worker whose app.init() has not finished. The primary process holds
+  // this time limit and not the worker: an init() that blocks the event loop of the worker
+  // also stops every timer the worker set. An entry leaves when the worker reports, when it
+  // exits, or when a shutdown begins.
+  readonly #initTimers = new Map<WorkerLike, Cancel>();
+
   // Stops the timer that forces the shutdown. Empty until a shutdown has begun.
   #forceTimers: readonly Cancel[] = [];
 
@@ -35,9 +42,16 @@ export class PrimaryRole implements Role {
     const { config, system } = this.#context;
     const target = this.#targetWorkerCount();
     system.cluster.on('fork', worker => {
-      // The cluster reports a worker that could not be started here too.
+      // The cluster reports a worker that could not be started here too. It has no process,
+      // so there is no init() to wait for.
       if (worker.process.pid !== undefined) {
         config.log('info', `worker ${pidOf(worker)} started`);
+        this.#startInitTimer(worker);
+      }
+    });
+    system.cluster.on('message', (worker, message) => {
+      if (isInitFinished(message)) {
+        this.#stopInitTimer(worker);
       }
     });
     system.cluster.on('exit', worker => {
@@ -86,6 +100,27 @@ export class PrimaryRole implements Role {
     });
   }
 
+  // A worker whose init() never finishes takes no work, and would count as running forever.
+  // Ending it lets the exit of the worker replace it, the way a worker that died is replaced.
+  #startInitTimer(worker: WorkerLike): void {
+    const { config, system } = this.#context;
+    const { initTimeout } = config.workers;
+    const cancel = system.after(initTimeout, () => {
+      this.#initTimers.delete(worker);
+      config.log(
+        'error',
+        `worker ${pidOf(worker)} did not finish app.init() within ${String(initTimeout)}ms, killing it. If app.init() needs longer, raise workers.initTimeout.`,
+      );
+      this.#signal(worker, 'SIGKILL');
+    });
+    this.#initTimers.set(worker, cancel);
+  }
+
+  #stopInitTimer(worker: WorkerLike): void {
+    this.#initTimers.get(worker)?.();
+    this.#initTimers.delete(worker);
+  }
+
   #forkLater(): void {
     const { config, lifecycle, system } = this.#context;
     system.after(config.workers.restartTimeout, () => {
@@ -99,6 +134,7 @@ export class PrimaryRole implements Role {
 
   #onWorkerExit(worker: WorkerLike): void {
     const { config, lifecycle } = this.#context;
+    this.#stopInitTimer(worker);
     // A worker that could not be started left the set when its error was reported.
     if (!this.#workers.delete(worker)) {
       return;
@@ -165,6 +201,11 @@ export class PrimaryRole implements Role {
   #stopWorkers(): void {
     const { config, lifecycle, system } = this.#context;
     lifecycle.set('shutting_down');
+    // From here the shutdown timeout limits every worker, also one that is still starting.
+    for (const cancel of this.#initTimers.values()) {
+      cancel();
+    }
+    this.#initTimers.clear();
     this.#signalWorkers('SIGTERM');
     const cancelForce = system.after(config.workers.shutdownTimeout, () => {
       this.#force();

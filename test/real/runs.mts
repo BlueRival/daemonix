@@ -84,14 +84,17 @@ function importRun(setup: Setup): Run {
   };
 }
 
-// One app of test/real: its file, what its run shows, and how the run is judged.
+// One app of test/real: its file, what it takes after the folder of the package, what its
+// run shows, and how the run is judged.
 interface App {
   readonly file: string;
+  readonly args?: readonly string[];
   readonly label: string;
   readonly faults: Faults;
 }
 
-// The apps that take the folder of the package and nothing else, in the order they run.
+// The apps that need nothing from the run but the folder of the package, in the order they
+// run.
 const APPS: readonly App[] = [
   {
     file: 'wait.js',
@@ -122,7 +125,16 @@ const APPS: readonly App[] = [
   },
   {
     file: 'init-hangs.js',
-    label: 'an app whose init() never reports ends its worker with exit code 1',
+    args: ['waits'],
+    label:
+      'the primary process kills a worker whose init() never reports when workers.initTimeout is up',
+    faults: initTimeoutFaults,
+  },
+  {
+    file: 'init-hangs.js',
+    args: ['blocks'],
+    label:
+      'the primary process kills a worker whose init() blocks its event loop when workers.initTimeout is up',
     faults: initTimeoutFaults,
   },
 ];
@@ -155,7 +167,7 @@ export function hostRuns(setup: Setup, notesFile: string): readonly Run[] {
       faults: appFaults({ runnable: setup.cores }),
     },
     ...APPS.map(app => ({
-      ...onThisMachine(setup, app.file),
+      ...onThisMachine(setup, app.file, app.args),
       label: app.label,
       faults: app.faults,
     })),

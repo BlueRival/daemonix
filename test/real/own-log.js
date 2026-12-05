@@ -31,7 +31,11 @@ class App {
 }
 
 function throwOnceTheWorkerRuns() {
-  cluster.on('message', () => {
+  cluster.on('message', (worker, message) => {
+    // Daemonix sends its own message over this channel too. An app acts only on its own.
+    if (message !== 'ready') {
+      return;
+    }
     console.log(JSON.stringify({ workers: 1 }));
     setImmediate(() => {
       throw new Error('thrown by the test');

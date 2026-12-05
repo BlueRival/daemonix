@@ -52,7 +52,11 @@ function log(level, message, meta) {
 
 function watchWorkers() {
   cluster.setupPrimary({ cwd: MISSING_FOLDER });
-  cluster.on('message', () => {
+  cluster.on('message', (worker, message) => {
+    // Daemonix sends its own message over this channel too. An app acts only on its own.
+    if (message !== 'ready') {
+      return;
+    }
     seen.workers += 1;
     console.log(JSON.stringify(seen));
     process.kill(process.pid, 'SIGTERM');

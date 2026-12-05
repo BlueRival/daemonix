@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
+import type { WorkersConfig } from '../../src/config';
+import { INIT_FINISHED } from '../../src/messages';
 import { NOT_AN_ERROR, PRIMARY_PID, type MockWorker } from './mocks';
 import { create, start, type Started } from './setup';
 
@@ -573,5 +575,112 @@ describe('the primary process: an uncaught exception', () => {
 
     assert.deepEqual(signalsOf(system.cluster.forked), [[]]);
     assert.deepEqual(system.process.exits, []);
+  });
+});
+
+const INIT_TIMEOUT = 30_000;
+
+function initTimedOut(pid: number, milliseconds = INIT_TIMEOUT): string {
+  return `worker ${String(pid)} did not finish app.init() within ${String(milliseconds)}ms, killing it. If app.init() needs longer, raise workers.initTimeout.`;
+}
+
+// A primary process with one worker whose app.init() has not finished.
+async function startWithInitWaiting(
+  workers: WorkersConfig = {},
+): Promise<Started & { readonly worker: MockWorker }> {
+  const started = create({
+    isPrimary: true,
+    workers: { count: 1, ...workers },
+  });
+  started.system.cluster.initFinishes = false;
+  await started.daemonix.run();
+  const [worker] = started.system.cluster.forked;
+  assert.ok(worker !== undefined);
+  return { ...started, worker };
+}
+
+describe('the primary process: a worker whose app.init() does not finish', () => {
+  it('kills the worker after the init timeout, and replaces it once it has exited', async () => {
+    const { system, log, worker } = await startWithInitWaiting();
+    assert.deepEqual(system.timers.delays, [INIT_TIMEOUT]);
+
+    system.timers.fire(INIT_TIMEOUT);
+
+    assert.deepEqual(worker.signals, ['SIGKILL']);
+    assert.deepEqual(log.lines.slice(-2), [
+      { level: 'error', message: initTimedOut(100) },
+      { level: 'info', message: 'signaled worker 100 with SIGKILL' },
+    ]);
+    system.cluster.exit(worker);
+    system.timers.fire(RESTART_TIMEOUT);
+    assert.equal(system.cluster.forked.length, 2);
+  });
+
+  it('uses the init timeout of the config', async () => {
+    const { system, log } = await startWithInitWaiting({ initTimeout: 250 });
+
+    assert.deepEqual(system.timers.delays, [250]);
+    system.timers.fire(250);
+
+    assert.deepEqual(log.at('error'), [initTimedOut(100, 250)]);
+  });
+
+  it('stops the timer when the worker reports that app.init() has finished', async () => {
+    const { system, worker } = await startWithInitWaiting();
+
+    system.cluster.send(worker, INIT_FINISHED);
+
+    assert.deepEqual(system.timers.delays, []);
+    assert.deepEqual(worker.signals, []);
+  });
+
+  it('leaves the timer running for every message that is not exactly the one of Daemonix', async () => {
+    const { system, worker } = await startWithInitWaiting();
+
+    for (const message of [
+      { daemonix: 'app.init() finished', more: true },
+      { daemonix: 'app.init() started' },
+      'app.init() finished',
+      null,
+    ]) {
+      system.cluster.send(worker, message);
+    }
+
+    assert.deepEqual(system.timers.delays, [INIT_TIMEOUT]);
+  });
+
+  it('stops only the timer of the worker that reported', async () => {
+    const { system } = await startWithInitWaiting({ count: 2 });
+    const [, second] = system.cluster.forked;
+    assert.ok(second !== undefined);
+
+    system.cluster.send(second, INIT_FINISHED);
+    system.timers.fire(INIT_TIMEOUT);
+
+    assert.deepEqual(signalsOf(system.cluster.forked), [['SIGKILL'], []]);
+  });
+
+  it('stops the timer when the worker exits before app.init() has finished', async () => {
+    const { system, worker } = await startWithInitWaiting();
+
+    system.cluster.exit(worker);
+
+    assert.deepEqual(system.timers.delays, [RESTART_TIMEOUT]);
+  });
+
+  it('stops the timers when a shutdown begins, which has its own time limit', async () => {
+    const { daemonix, system } = await startWithInitWaiting();
+
+    void daemonix.stop();
+
+    assert.deepEqual(system.timers.delays, [SHUTDOWN_TIMEOUT]);
+  });
+
+  it('sets no timer for a worker that could not be started', async () => {
+    const { system, failed } = await startWithoutWorker();
+
+    system.cluster.reportFailedStart(failed, new Error('EAGAIN'));
+
+    assert.deepEqual(system.timers.delays, [RESTART_TIMEOUT]);
   });
 });

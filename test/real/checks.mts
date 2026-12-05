@@ -414,31 +414,36 @@ function contractChecks(errors: string): readonly Check[] {
  */
 export const contractFaults = exactWithErrors(WORKER_FAILED, contractChecks);
 
-// What Daemonix logs in the run of init-hangs.js, where init() of the app never reports and
-// workers.initTimeout is 100.
-const INIT_TIMED_OUT =
-  'app.init() did not finish within 100ms, exiting. If it needs longer, raise workers.initTimeout.';
+/**
+ * What the primary process logs in a run of init-hangs.js, where init() of the app never
+ * finishes and workers.initTimeout is 100. The id of the worker differs from run to run.
+ */
+export const INIT_TIMED_OUT_PATTERN =
+  /^worker \d+ did not finish app\.init\(\) within 100ms, killing it\. If app\.init\(\) needs longer, raise workers\.initTimeout\.$/u;
 
 // The error stream of a run of init-hangs.js must hold the line of the time limit, at level
 // error.
 function initTimeoutChecks(errors: string): readonly Check[] {
   const logged = logLines(errors).some(
-    line => line.level === 'error' && line.message === INIT_TIMED_OUT,
+    line => line.level === 'error' && INIT_TIMED_OUT_PATTERN.test(line.message),
   );
   return [
     [
       logged,
-      `expected a line at level error with the message: ${INIT_TIMED_OUT}`,
+      `expected a line at level error with the message: ${String(INIT_TIMED_OUT_PATTERN)}`,
     ],
   ];
 }
 
 /**
- * An app whose init() never reports must end its worker with exit code 1 when
- * workers.initTimeout is up, and the line that says so must be written before the worker
- * exits. The primary process keeps running.
+ * An app whose init() never finishes, also one that blocks its event loop, must have its
+ * worker killed with SIGKILL by the primary process when workers.initTimeout is up, and the
+ * line that says so must be logged. The primary process keeps running.
  */
 export const initTimeoutFaults = exactWithErrors(
-  WORKER_FAILED,
+  {
+    output: JSON.stringify({ workerExitCode: null, workerSignal: 'SIGKILL' }),
+    exitCode: SUCCESS,
+  },
   initTimeoutChecks,
 );

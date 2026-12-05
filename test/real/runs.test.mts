@@ -103,7 +103,8 @@ describe('the runs on this machine', () => {
         'a log function that fails stops neither the primary process nor the worker',
         'without a log function Daemonix writes each line as one JSON object to the error stream',
         'an app that breaks the contract ends its worker with exit code 1',
-        'an app whose init() never reports ends its worker with exit code 1',
+        'the primary process kills a worker whose init() never reports when workers.initTimeout is up',
+        'the primary process kills a worker whose init() blocks its event loop when workers.initTimeout is up',
         'an uncaught exception in the primary process ends it with exit code 1',
       ],
     );
@@ -126,33 +127,24 @@ describe('the runs on this machine', () => {
   });
 
   it('run each app from the folder of the repository, with the folder of the package', () => {
+    const packageFolder = '.real/node_modules/daemonix';
     assert.deepEqual(
       runs.slice(2).map(run => [run.command, run.cwd, run.args]),
       [
-        'app.js',
-        'wait.js',
-        'start-fails.js',
-        'log-fails.js',
-        'own-log.js',
-        'contract-broken.js',
-        'init-hangs.js',
-      ]
-        .map(app => [
-          '/bin/node',
-          '/repository',
-          [`test/real/${app}`, '.real/node_modules/daemonix'],
-        ])
-        .concat([
-          [
-            '/bin/node',
-            '/repository',
-            [
-              'test/real/uncaught.js',
-              '.real/node_modules/daemonix',
-              '/scratch/notes',
-            ],
-          ],
-        ]),
+        ['app.js'],
+        ['wait.js'],
+        ['start-fails.js'],
+        ['log-fails.js'],
+        ['own-log.js'],
+        ['contract-broken.js'],
+        ['init-hangs.js', 'waits'],
+        ['init-hangs.js', 'blocks'],
+        ['uncaught.js', '/scratch/notes'],
+      ].map(([app, ...more]) => [
+        '/bin/node',
+        '/repository',
+        [`test/real/${String(app)}`, packageFolder, ...more],
+      ]),
     );
   });
 

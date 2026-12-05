@@ -50,7 +50,11 @@ function log(level, message, meta) {
 
 function throwOnceWorkersRun() {
   let ready = 0;
-  cluster.on('message', () => {
+  cluster.on('message', (worker, message) => {
+    // Daemonix sends its own message over this channel too. An app acts only on its own.
+    if (message !== 'ready') {
+      return;
+    }
     ready += 1;
     if (ready !== WORKERS) {
       return;

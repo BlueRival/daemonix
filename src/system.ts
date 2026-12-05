@@ -39,6 +39,11 @@ export interface ClusterLike {
   readonly workers?:
     Readonly<Record<string, WorkerLike | undefined>> | undefined;
   on(event: 'exit' | 'fork', listener: (worker: WorkerLike) => void): void;
+  /** A message from a worker. The app of the worker can send any value. */
+  on(
+    event: 'message',
+    listener: (worker: WorkerLike, message: Unchecked) => void,
+  ): void;
   fork(): WorkerLike;
 }
 
@@ -49,6 +54,13 @@ export interface ProcessLike {
   on(event: StopSignal, listener: () => void): void;
   kill(pid: number, signal: KillSignal): boolean;
   exit(code: number): void;
+  /**
+   * Sends a message to the primary process. Undefined in a process that has no channel to
+   * one. A message that cannot be sent is reported to the callback.
+   */
+  readonly send?:
+    | ((message: Unchecked, callback: (error: Error | null) => void) => boolean)
+    | undefined;
 }
 
 export interface OsLike {
