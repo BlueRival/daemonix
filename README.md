@@ -999,9 +999,12 @@ Things to do:
   fails until Daemonix is moved to it. `.github/workflows/ci.yml` says how.
 - The source is TypeScript, in `src`. `npm run build` compiles it into `dist`, which is what the package publishes.
   `dist` is not in git.
-- The scripts in `bin`, `lint` and `.github/scripts` are TypeScript too. Node.js runs them as they are, with no build
-  before them. That takes Node.js 22.18.0 or newer in the 22 line, and 24.2.0 or newer in the 24 line. The scripts in
-  `.github/scripts` do what "Releases" below describes. Their tests are in `test/release`.
+- The scripts in `bin`, `lint` and `.github/scripts` are TypeScript too, and so is the script in `test/real` that
+  does the real runs. Node.js runs them as they are, with no build before them. That takes Node.js 22.18.0 or newer
+  in the 22 line, and 24.2.0 or newer in the 24 line. The scripts in `.github/scripts` do what "Releases" below
+  describes. Their tests are in `test/release`.
+- The only JavaScript files are the apps in `test/real` that the real runs start. Each stands for an app of a user
+  of Daemonix that is written in JavaScript.
 - Run `npm run lint`, `npm run typecheck` and `npm test` before you open the pull request. The pull request runs them
   again on Node.js 26, and runs the tests on Node.js 22 and 24 too, which are the older versions Node.js still
   supports.
@@ -1009,15 +1012,16 @@ Things to do:
   `vitest.config.mts`. The tests in `test/unit` run Daemonix on mocks of the Node.js cluster, process and timers,
   so no test waits for time to pass.
 - `npm run test:real` builds the package and runs it for real on your machine: with `require` and with `import`, with
-  real workers, with a worker that cannot be started, with a log function that fails, without a log function, with
-  an app that breaks the contract, with an app whose `init()` never reports, and with an uncaught exception in the
-  primary process.
+  real workers, with `stop()` and `waitForShutdown()`, with a worker that cannot be started, with a log function
+  that fails, without a log function, with an app that breaks the contract, with an app whose `init()` never
+  reports, and with an uncaught exception in the primary process. What each run must show is in
+  `test/real/checks.mts`. Its tests are next to it, and `npm test` runs them.
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two
   user files it checks are in `test/consumer`.
 - Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.
   The lint covers every JavaScript and TypeScript file, and limits how long, how branched and how hard to follow a
-  function in `src`, `lint`, `bin` and `.github/scripts` may be. The lint rules of Daemonix's own are in
-  `lint/rules.mts`, and their tests in `test/lint`.
+  function in `src`, `lint`, `bin`, `.github/scripts` and the script of the real runs may be. The lint rules of
+  Daemonix's own are in `lint/rules.mts`, and their tests in `test/lint`.
 - `npm run lint` builds the package first. The lint reads the types of the code, and the two user files in
   `test/consumer` get the types of Daemonix from the built package.
 - No `any`, no `unknown`, no type assertion, no `!` after a value, and no function that calls itself. `npm run lint`

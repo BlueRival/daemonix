@@ -38,6 +38,7 @@
     "bin/**/*.mts",
     ".github/scripts/**/*.mts",
     "test/release/**/*.mts",
+    "test/real/**/*.mts",
     "vitest.config.mts"
   ]
 }

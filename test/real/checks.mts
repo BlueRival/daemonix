@@ -1,0 +1,444 @@
+// What each real run must leave behind, and the reasons a run did not. Nothing here starts a
+// process or reads a file, so every rule is tested without them.
+
+import { z } from 'zod';
+
+/** What a run left behind. */
+export interface Ran {
+  /** Absent when the process ended without one, as a process does that a signal ends. */
+  readonly exitCode?: number;
+  /** What the run printed, without the line end after it. */
+  readonly output: string;
+  /** What the run wrote to its error stream. */
+  readonly errors: string;
+}
+
+/** The reasons a run differs from what is wanted. None means the run did what is wanted. */
+export type Faults = (ran: Ran) => readonly string[];
+
+/** What decides the workers and the heap limit that a run of app.js must report. */
+export interface Limits {
+  /** The CPUs the process can run on. */
+  readonly runnable: number;
+  /** The CPU limit of the container. Absent when the run sets none. */
+  readonly cpuLimit?: number;
+  /** The memory limit the process must see, in MiB. Absent when the run sets none. */
+  readonly memoryMiB?: number;
+  /** The value of --max-old-space-size, in MiB. Absent when the run sets none. */
+  readonly heapOption?: number;
+}
+
+// One thing a run must do: whether it did, and the fault to report when it did not.
+type Check = readonly [pass: boolean, fault: string];
+
+function failed(checks: readonly Check[]): readonly string[] {
+  return checks.filter(([pass]) => !pass).map(([, fault]) => fault);
+}
+
+// A text read as JSON through a schema: the typed value, or why the text does not fit.
+type Read<Value> =
+  | { readonly status: 'ok'; readonly value: Value }
+  | { readonly status: 'invalid'; readonly problem: string };
+
+interface Problem {
+  readonly path: readonly PropertyKey[];
+  readonly message: string;
+}
+
+// Every problem on one line: where it is, then what is wrong.
+function describeProblems(problems: readonly Problem[]): string {
+  return problems
+    .map(problem => {
+      const where = problem.path.map(String).join('.');
+      return where === '' ? problem.message : `${where}: ${problem.message}`;
+    })
+    .join('; ');
+}
+
+function readJson<Schema extends z.ZodType>(
+  schema: Schema,
+  text: string,
+): Read<z.output<Schema>> {
+  try {
+    const result = schema.safeParse(JSON.parse(text));
+    return result.success
+      ? { status: 'ok', value: result.data }
+      : { status: 'invalid', problem: describeProblems(result.error.issues) };
+  } catch (caught) {
+    if (!(caught instanceof SyntaxError)) {
+      throw caught;
+    }
+    return { status: 'invalid', problem: 'it is not JSON' };
+  }
+}
+
+const SUCCESS = 0;
+const FAILURE = 1;
+
+function exitCheck(ran: Ran, wanted: number): Check {
+  const got =
+    ran.exitCode === undefined
+      ? 'no exit code'
+      : `exit code ${String(ran.exitCode)}`;
+  return [
+    ran.exitCode === wanted,
+    `${got}, expected exit code ${String(wanted)}`,
+  ];
+}
+
+// Generous limits: no machine has this many CPUs, or this much memory.
+const MAX_CPUS = 100_000;
+const MAX_MIB = 1024 ** 3;
+const MAX_SOURCE_LENGTH = 100;
+
+// What app.js prints. The top of that file says what each field is.
+const appReportSchema = z
+  .strictObject({
+    workers: z.int().min(0).max(MAX_CPUS),
+    source: z.string().min(1).max(MAX_SOURCE_LENGTH),
+    memoryMiB: z.int().min(1).max(MAX_MIB),
+    heapMiB: z.array(z.int().min(1).max(MAX_MIB)).max(MAX_CPUS).readonly(),
+  })
+  .readonly();
+
+type AppReport = z.infer<typeof appReportSchema>;
+
+const LEAST_WORKERS = 2;
+
+// The number of workers that 'auto' must start: one for each CPU the process can run on, or
+// the CPU limit rounded up when there is one, and never fewer than 2.
+function wantedWorkers(limits: Limits): number {
+  const cpus =
+    limits.cpuLimit === undefined
+      ? limits.runnable
+      : Math.ceil(limits.cpuLimit);
+  return Math.max(LEAST_WORKERS, cpus);
+}
+
+// What Daemonix must name as the source of that number.
+function wantedSource(limits: Limits): string {
+  return limits.cpuLimit === undefined
+    ? 'availableParallelism'
+    : 'cgroup quota';
+}
+
+const MIB_PER_GIB = 1024;
+const LARGE_MEMORY_MIB = 15 * MIB_PER_GIB;
+const MOST_OLD_MIB = 2 * MIB_PER_GIB;
+const MOST_OLD_OF_LARGE_MEMORY_MIB = 4 * MIB_PER_GIB;
+const WITH_YOUNG_PART = 1.15;
+
+// The lowest and highest heap limit, in whole MiB, that Node.js gives a process that can see
+// `memoryMiB` of memory. `heapOption` is the value of --max-old-space-size when the run sets
+// it. Without it Node.js takes half of the memory, at most 2 GiB, or at most 4 GiB when
+// there is 15 GiB of memory or more. Both limit the old part of the heap; the limit a
+// process reports also holds the young part, which is small.
+function heapRange(
+  memoryMiB: number,
+  heapOption?: number,
+): readonly [low: number, high: number] {
+  const most =
+    memoryMiB >= LARGE_MEMORY_MIB ? MOST_OLD_OF_LARGE_MEMORY_MIB : MOST_OLD_MIB;
+  const old = heapOption ?? Math.min(memoryMiB / 2, most);
+  return [Math.ceil(old), Math.floor(old * WITH_YOUNG_PART)];
+}
+
+function memoryChecks(report: AppReport, wanted?: number): readonly Check[] {
+  if (wanted === undefined) {
+    return [];
+  }
+  return [
+    [
+      report.memoryMiB === wanted,
+      `expected to see ${String(wanted)} MiB of memory`,
+    ],
+  ];
+}
+
+function reportChecks(limits: Limits, report: AppReport): readonly Check[] {
+  const workers = wantedWorkers(limits);
+  const source = wantedSource(limits);
+  const [low, high] = heapRange(report.memoryMiB, limits.heapOption);
+  return [
+    [report.workers === workers, `expected ${String(workers)} workers`],
+    [report.source === source, `expected source ${source}`],
+    ...memoryChecks(report, limits.memoryMiB),
+    [report.heapMiB.length === 1, 'expected one heap limit for all workers'],
+    [
+      report.heapMiB.every(heap => heap >= low && heap <= high),
+      `expected a heap limit from ${String(low)} to ${String(high)} MiB`,
+    ],
+  ];
+}
+
+function outputChecks(limits: Limits, output: string): readonly Check[] {
+  const report = readJson(appReportSchema, output);
+  if (report.status === 'invalid') {
+    return [
+      [false, `expected the report of app.js on the output: ${report.problem}`],
+    ];
+  }
+  return reportChecks(limits, report.value);
+}
+
+/** The reasons a run of app.js under the given limits differs from what is wanted. */
+export function appFaults(limits: Limits): Faults {
+  return ran =>
+    failed([exitCheck(ran, SUCCESS), ...outputChecks(limits, ran.output)]);
+}
+
+// A run that must print exactly one text and exit with one code.
+interface Exact {
+  readonly output: string;
+  readonly exitCode: number;
+}
+
+function exactChecks(ran: Ran, wanted: Exact): readonly Check[] {
+  return [
+    exitCheck(ran, wanted.exitCode),
+    [ran.output === wanted.output, `expected the output ${wanted.output}`],
+  ];
+}
+
+function exact(wanted: Exact): Faults {
+  return ran => failed(exactChecks(ran, wanted));
+}
+
+// A run that must also leave something on its error stream.
+function exactWithErrors(
+  wanted: Exact,
+  errorChecks: (errors: string) => readonly Check[],
+): Faults {
+  return ran =>
+    failed([...exactChecks(ran, wanted), ...errorChecks(ran.errors)]);
+}
+
+/** require and import must both load the package, with what it exports. */
+export const loadedFaults = exact({
+  output: JSON.stringify({
+    daemonixIsAClass: true,
+    defaultIsDaemonix: true,
+    processTypes: { PRIMARY: 0, WORKER: 1 },
+  }),
+  exitCode: SUCCESS,
+});
+
+/** stop() and waitForShutdown() must both report before the primary process exits. */
+export const waitFaults = exact({
+  output: JSON.stringify({ reported: ['stop', 'waitForShutdown'], exit: 0 }),
+  exitCode: SUCCESS,
+});
+
+/**
+ * A worker that cannot be started must not end the primary process. It tries again, and
+ * runs the worker once a start works.
+ */
+export const startFailsFaults = exact({
+  output: JSON.stringify({ failedStarts: 2, workers: 1 }),
+  exitCode: SUCCESS,
+});
+
+/**
+ * An uncaught exception must end the primary process with exit code 1. Anything printed
+ * after the one line means that the app of a worker was stopped, or that a second primary
+ * process was started.
+ */
+export const uncaughtFaults = exact({
+  output: JSON.stringify({ workers: 2 }),
+  exitCode: FAILURE,
+});
+
+// What Daemonix writes to its error stream when the log function fails: once for the primary
+// process, where the function throws, and once for the worker, where it returns a promise
+// that fails.
+const LOG_FAILURES = [
+  'daemonix: the log function (config.log) failed: Error: the log of the primary process is broken',
+  'daemonix: the log function (config.log) failed: Error: the log of the worker is broken',
+];
+
+function logFailureChecks(errors: string): readonly Check[] {
+  return LOG_FAILURES.map(text => [
+    errors.includes(text),
+    `expected on the error stream: ${text}`,
+  ]);
+}
+
+/**
+ * A log function that fails must stop neither the primary process nor the worker, and each
+ * failure must be on the error stream.
+ */
+export const logFailsFaults = exactWithErrors(
+  { output: JSON.stringify({ workers: 1 }), exitCode: SUCCESS },
+  logFailureChecks,
+);
+
+// Generous limits: no operating system gives a process a higher id, and a stack trace is the
+// longest text a line holds.
+const MAX_PROCESS_ID = 2 ** 32;
+const MAX_MESSAGE_LENGTH = 10_000;
+const MAX_STACK_LENGTH = 100_000;
+
+// One line that Daemonix's own log function writes: that the line is from Daemonix, the
+// level, the id of the process that logged it, the message, and the stack trace when the
+// line carries one.
+const logLineSchema = z
+  .strictObject({
+    source: z.literal('daemonix'),
+    level: z.enum(['error', 'info', 'warning']),
+    pid: z.int().min(1).max(MAX_PROCESS_ID),
+    message: z.string().max(MAX_MESSAGE_LENGTH),
+    stack: z.string().max(MAX_STACK_LENGTH).optional(),
+  })
+  .readonly();
+
+type LogLine = z.infer<typeof logLineSchema>;
+
+// Each line of an error stream that holds text, read as a line of Daemonix's own log.
+function readLines(errors: string): readonly Read<LogLine>[] {
+  return errors
+    .split('\n')
+    .filter(text => text !== '')
+    .map(text => readJson(logLineSchema, text));
+}
+
+// The lines that are lines of Daemonix's own log. Any other line is left out.
+function logLines(errors: string): readonly LogLine[] {
+  return readLines(errors).flatMap(line =>
+    line.status === 'ok' ? [line.value] : [],
+  );
+}
+
+// What Daemonix logs in the run of own-log.js, as the level and the message of each line: by
+// the primary process up to the uncaught exception, and by the worker.
+const OWN_LOG_OF_PRIMARY = JSON.stringify([
+  ['info', 'primary started'],
+  ['info', 'worker <pid> started'],
+  ['error', 'UNCAUGHT EXCEPTION: thrown by the test'],
+]);
+const OWN_LOG_OF_WORKER = JSON.stringify([
+  ['info', 'worker started'],
+  ['info', 'starting app.init()'],
+  ['info', 'finished app.init()'],
+]);
+
+const WORKER_STARTED = /^worker \d+ started$/u;
+
+// The level and the message of each given line, as text. The process id in a message is
+// different in every run, so it is replaced.
+function levelsAndMessages(lines: readonly LogLine[]): string {
+  return JSON.stringify(
+    lines.map(line => [
+      line.level,
+      line.message.replace(WORKER_STARTED, 'worker <pid> started'),
+    ]),
+  );
+}
+
+// The error stream of a run of own-log.js must be what Daemonix's own log function writes:
+// one JSON object per line, each with the id of the process that logged it, and the stack
+// trace inside the line of the uncaught exception.
+function ownLogChecks(errors: string): readonly Check[] {
+  const lines = logLines(errors);
+  const primaryPid = lines.find(
+    line => line.message === 'primary started',
+  )?.pid;
+  const primary = lines.filter(line => line.pid === primaryPid);
+  const worker = lines.filter(line => line.pid !== primaryPid);
+  const stack = primary.at(-1)?.stack ?? '';
+  return [
+    [
+      readLines(errors).length === lines.length,
+      'expected every line on the error stream to be one JSON object from Daemonix',
+    ],
+    [
+      levelsAndMessages(primary) === OWN_LOG_OF_PRIMARY,
+      `expected the primary process to log ${OWN_LOG_OF_PRIMARY}`,
+    ],
+    [
+      levelsAndMessages(worker) === OWN_LOG_OF_WORKER,
+      `expected the worker to log ${OWN_LOG_OF_WORKER}`,
+    ],
+    [
+      stack.startsWith('Error: thrown by the test\n    at '),
+      'expected the stack trace inside the line of the uncaught exception',
+    ],
+  ];
+}
+
+/**
+ * Without a log function Daemonix must log through its own, and the line of the uncaught
+ * exception must be written before the primary process exits with code 1.
+ */
+export const ownLogFaults = exactWithErrors(
+  { output: JSON.stringify({ workers: 1 }), exitCode: FAILURE },
+  ownLogChecks,
+);
+
+// What the primary process prints in the runs where the first worker must exit with code 1.
+const WORKER_FAILED: Exact = {
+  output: JSON.stringify({ workerExitCode: 1 }),
+  exitCode: SUCCESS,
+};
+
+// What Daemonix logs in the run of contract-broken.js, where init() of the app calls
+// done('0').
+const CONTRACT_BROKEN =
+  "daemonix contract broken: app.init() called done with '0'. done takes no argument or null for success, or an Error for failure.";
+
+// The error stream of a run of contract-broken.js must hold the line of the broken contract:
+// at level error, with the stack trace of the ContractError inside it.
+function contractChecks(errors: string): readonly Check[] {
+  const broken = logLines(errors).find(
+    line => line.message === CONTRACT_BROKEN,
+  );
+  const stack = broken?.stack ?? '';
+  return [
+    [
+      broken?.level === 'error',
+      `expected a line at level error with the message: ${CONTRACT_BROKEN}`,
+    ],
+    [
+      stack.startsWith(`ContractError: ${CONTRACT_BROKEN}\n    at `),
+      'expected the stack trace of a ContractError inside that line',
+    ],
+    [
+      stack.includes('contract-broken.js'),
+      'expected the stack trace to lead to the app that called done',
+    ],
+  ];
+}
+
+/**
+ * An app that breaks the contract must end its worker with exit code 1, and the line that
+ * says how must be written before the worker exits. The primary process keeps running.
+ */
+export const contractFaults = exactWithErrors(WORKER_FAILED, contractChecks);
+
+// What Daemonix logs in the run of init-hangs.js, where init() of the app never reports and
+// workers.initTimeout is 100.
+const INIT_TIMED_OUT =
+  'app.init() did not finish within 100ms, exiting. If it needs longer, raise workers.initTimeout.';
+
+// The error stream of a run of init-hangs.js must hold the line of the time limit, at level
+// error.
+function initTimeoutChecks(errors: string): readonly Check[] {
+  const logged = logLines(errors).some(
+    line => line.level === 'error' && line.message === INIT_TIMED_OUT,
+  );
+  return [
+    [
+      logged,
+      `expected a line at level error with the message: ${INIT_TIMED_OUT}`,
+    ],
+  ];
+}
+
+/**
+ * An app whose init() never reports must end its worker with exit code 1 when
+ * workers.initTimeout is up, and the line that says so must be written before the worker
+ * exits. The primary process keeps running.
+ */
+export const initTimeoutFaults = exactWithErrors(
+  WORKER_FAILED,
+  initTimeoutChecks,
+);

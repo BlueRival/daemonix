@@ -2,7 +2,7 @@
 // pieces of text.
 
 import { describe, expect, it } from 'vitest';
-import { suppressionLines } from '../../lint/suppressions.mjs';
+import { suppressionLines } from '../../lint/suppressions.mts';
 
 // Each such comment is written in two parts here, so that this file has none itself.
 const linter = (name: string, rest: string): string => `${name}-${rest}`;

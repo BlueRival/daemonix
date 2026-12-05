@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'vitest';
+import { containerRuns, hostRuns, type Setup } from './runs.mts';
+
+const SETUP: Setup = {
+  root: '/repository',
+  cores: 4,
+  node: '/bin/node',
+  packageFolder: '.real/node_modules/daemonix',
+};
+
+// What a run of app.js printed that is wrong in the workers, the source and the memory, so
+// the faults name what each run wants. Its heap limit fits its memory.
+const WRONG = {
+  exitCode: 0,
+  output: '{"workers":1,"source":"none","memoryMiB":2,"heapMiB":[1]}',
+  errors: '',
+};
+
+describe('the runs in containers', () => {
+  const runs = containerRuns(SETUP, 'node:22-slim');
+
+  it('are one run of docker for each limit, named by the image and the limit', () => {
+    assert.deepEqual(
+      runs.map(run => [run.command, run.cwd, run.label]),
+      [
+        ['docker', '/repository', 'node:22-slim no limit'],
+        ['docker', '/repository', 'node:22-slim --cpus=0.5'],
+        ['docker', '/repository', 'node:22-slim --cpus=1'],
+        ['docker', '/repository', 'node:22-slim --cpus=1.5'],
+        ['docker', '/repository', 'node:22-slim --cpus=2.5'],
+        ['docker', '/repository', 'node:22-slim --cpus=4'],
+        ['docker', '/repository', 'node:22-slim --cpuset-cpus=0'],
+        ['docker', '/repository', 'node:22-slim --cpuset-cpus=0 --cpus=0.5'],
+        ['docker', '/repository', 'node:22-slim --memory=1g'],
+        ['docker', '/repository', 'node:22-slim --memory=6g'],
+        [
+          'docker',
+          '/repository',
+          'node:22-slim --memory=2g --env=NODE_OPTIONS=--max-old-space-size=768',
+        ],
+      ],
+    );
+  });
+
+  it('run app.js in the image, with the limit and the repository mounted read-only', () => {
+    assert.deepEqual(runs.at(-1)?.args, [
+      'run',
+      '--rm',
+      '--memory=2g',
+      '--env=NODE_OPTIONS=--max-old-space-size=768',
+      '--volume',
+      '/repository:/app:ro',
+      '--workdir',
+      '/app',
+      'node:22-slim',
+      'node',
+      'test/real/app.js',
+      '.real/node_modules/daemonix',
+    ]);
+  });
+
+  it('want the workers, the source, the memory and the heap limit of their limit', () => {
+    const byCpus = 'expected source availableParallelism';
+    const byLimit = 'expected source cgroup quota';
+
+    assert.deepEqual(
+      runs.map(run => run.faults(WRONG)),
+      [
+        ['expected 4 workers', byCpus],
+        ['expected 2 workers', byLimit],
+        ['expected 2 workers', byLimit],
+        ['expected 2 workers', byLimit],
+        ['expected 3 workers', byLimit],
+        ['expected 4 workers', byLimit],
+        ['expected 2 workers', byCpus],
+        ['expected 2 workers', byLimit],
+        ['expected 4 workers', byCpus, 'expected to see 1024 MiB of memory'],
+        ['expected 4 workers', byCpus, 'expected to see 6144 MiB of memory'],
+        [
+          'expected 4 workers',
+          byCpus,
+          'expected to see 2048 MiB of memory',
+          'expected a heap limit from 768 to 883 MiB',
+        ],
+      ],
+    );
+  });
+});
+
+describe('the runs on this machine', () => {
+  const runs = hostRuns(SETUP, '/scratch/notes');
+
+  it('are in this order', () => {
+    assert.deepEqual(
+      runs.map(run => run.label),
+      [
+        "require('daemonix')",
+        "import Daemonix from 'daemonix'",
+        'workers and heap limit on this machine',
+        'stop() and waitForShutdown() report before the exit',
+        'the primary process keeps running while a worker cannot be started',
+        'a log function that fails stops neither the primary process nor the worker',
+        'without a log function Daemonix writes each line as one JSON object to the error stream',
+        'an app that breaks the contract ends its worker with exit code 1',
+        'an app whose init() never reports ends its worker with exit code 1',
+        'an uncaught exception in the primary process ends it with exit code 1',
+      ],
+    );
+  });
+
+  it('load the package by its name from the folder of the package', () => {
+    assert.deepEqual(
+      runs
+        .slice(0, 2)
+        .map(run => [run.command, run.cwd, run.args.slice(0, -1)]),
+      [
+        ['/bin/node', '/repository/.real/node_modules/daemonix', ['-e']],
+        [
+          '/bin/node',
+          '/repository/.real/node_modules/daemonix',
+          ['--input-type=module', '-e'],
+        ],
+      ],
+    );
+  });
+
+  it('run each app from the folder of the repository, with the folder of the package', () => {
+    assert.deepEqual(
+      runs.slice(2).map(run => [run.command, run.cwd, run.args]),
+      [
+        'app.js',
+        'wait.js',
+        'start-fails.js',
+        'log-fails.js',
+        'own-log.js',
+        'contract-broken.js',
+        'init-hangs.js',
+      ]
+        .map(app => [
+          '/bin/node',
+          '/repository',
+          [`test/real/${app}`, '.real/node_modules/daemonix'],
+        ])
+        .concat([
+          [
+            '/bin/node',
+            '/repository',
+            [
+              'test/real/uncaught.js',
+              '.real/node_modules/daemonix',
+              '/scratch/notes',
+            ],
+          ],
+        ]),
+    );
+  });
+
+  it('want one worker for each CPU of this machine from app.js', () => {
+    assert.deepEqual(runs[2]?.faults(WRONG), [
+      'expected 4 workers',
+      'expected source availableParallelism',
+    ]);
+  });
+});

@@ -177,9 +177,16 @@
       }
     },
     {
-      // How large and how branched a unit may be: of the library, of a lint rule, and of a
-      // script.
-      "files": ["src/**", "lint/**", "bin/**", ".github/scripts/**"],
+      // How large and how branched a unit may be: of the library, of a lint rule, of a
+      // script, and of the script that does the real runs. Not of a test.
+      "files": [
+        "src/**",
+        "lint/**",
+        "bin/**",
+        ".github/scripts/**",
+        "test/real/*.mts"
+      ],
+      "excludeFiles": ["test/real/*.test.mts"],
       "rules": {
         "complexity": ["error", { "max": 8 }],
         "daemonix/cognitive-complexity": "error",

@@ -3,7 +3,7 @@
 
 import { RuleTester } from 'oxlint/plugins-dev';
 import { describe, it } from 'vitest';
-import plugin from '../../lint/rules.mjs';
+import plugin from '../../lint/rules.mts';
 
 // The rule tester takes a function that returns nothing; the one of vitest returns a suite.
 RuleTester.describe = (text, run) => {

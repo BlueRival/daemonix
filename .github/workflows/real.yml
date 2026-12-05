@@ -3,10 +3,12 @@ name: Real runs
 # Packs Daemonix as it is published, installs that package, and runs it for real. The
 # package is built once, on the latest LTS version of Node.js, which .nvmrc names. It is then
 # run on each Node.js version that Node.js still supports. On the virtual machine of the
-# runner: require and import of the package, the number of workers that 'auto' starts, a
-# worker that cannot be started, a log function that fails, and an uncaught exception in
-# the primary process. In containers: the number of workers and the heap limit, with and
-# without CPU and memory limits. Other workflows call this one.
+# runner: require and import of the package, the number of workers that 'auto' starts,
+# stop() and waitForShutdown(), a worker that cannot be started, a log function that fails,
+# what Daemonix logs without a log function, an app that breaks the contract, an app whose
+# init() never reports, and an uncaught exception in the primary process. In containers:
+# the number of workers and the heap limit, with and without CPU and memory limits. Other
+# workflows call this one.
 on:
   workflow_call:
 
@@ -70,9 +72,18 @@ jobs:
           mkdir .real
           echo '{ "private": true }' > .real/package.json
           npm install --prefix .real --ignore-scripts ./daemonix-*.tgz
+      # The script that does the runs checks what it reads with zod, the one package the
+      # library itself needs. Node.js looks for a package in the folder of the file that
+      # asks for it, and then in each folder above that one. So zod goes into test/real,
+      # where only the script finds it. In the folder of the repository the packed package
+      # would find it too, and a package that was packed without zod would still run.
+      - name: Install what the script that does the runs needs
+        run: |
+          npm ci --omit=dev --ignore-scripts
+          mv node_modules test/real/node_modules
       - name: On the virtual machine
-        run: node test/real/run.js .real/node_modules/daemonix
-      - name: In containers, with and without CPU limits
+        run: node test/real/run.mts .real/node_modules/daemonix
+      - name: In containers, with and without CPU and memory limits
         env:
           IMAGE: node:${{ matrix.node }}-slim
-        run: node test/real/run.js .real/node_modules/daemonix "$IMAGE"
+        run: node test/real/run.mts .real/node_modules/daemonix "$IMAGE"

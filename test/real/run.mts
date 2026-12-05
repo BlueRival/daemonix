@@ -1,0 +1,97 @@
+// Runs a built daemonix package for real and checks what it does.
+//
+//   node test/real/run.mts <package folder>                 on this machine
+//   node test/real/run.mts <package folder> node:22-slim    in containers of that image, with CPU and memory limits
+//
+// <package folder> is the folder of a built daemonix package inside this repository: `.`
+// after `npm run build`, or the folder that a packed daemonix was installed into.
+//
+// On this machine it checks:
+//
+// - that require and import both load the package;
+// - the number of workers that 'auto' starts, and the heap limit each worker gets;
+// - that stop() and waitForShutdown() report before the exit;
+// - that the primary process keeps running while a worker cannot be started;
+// - that a log function that fails stops no process;
+// - what Daemonix logs when it is given no log function;
+// - that an app that breaks the contract ends its worker with exit code 1;
+// - that an app whose init() never reports ends its worker with exit code 1;
+// - that an uncaught exception in the primary process ends it with exit code 1.
+//
+// In containers it checks the number of workers and the heap limit under each CPU and
+// memory limit.
+//
+// Exits with 1 when any run differs from what is expected. checks.mts holds what is
+// expected of each run, runs.mts the command of each run, and spawn.mts runs a command.
+
+import { availableParallelism, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import { scratchIn } from '../../.github/scripts/scratch.mts';
+import { containerRuns, hostRuns, type Run, type Setup } from './runs.mts';
+import { runToEnd } from './spawn.mts';
+
+const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+
+// Ends a run that hangs. No run takes this long.
+const HANG_LIMIT_MS = 120_000;
+
+// Generous: no folder and no image has a longer name.
+const MAX_ARGUMENT_LENGTH = 1000;
+
+const argumentSchema = z.string().min(1).max(MAX_ARGUMENT_LENGTH);
+
+// The package folder, and the image when the runs are in containers.
+const commandLineSchema = z
+  .union([z.tuple([argumentSchema]), z.tuple([argumentSchema, argumentSchema])])
+  .readonly();
+
+// Runs one case and reports it. Returns true when it did what is wanted.
+function check(run: Run): boolean {
+  const { ran, faults } = runToEnd(run, HANG_LIMIT_MS);
+  const found = [...faults, ...run.faults(ran)];
+  const pass = found.length === 0;
+  const output = ran.output === '' ? 'no output' : ran.output;
+  console.log(`${pass ? 'pass' : 'FAIL'}  ${run.label}: ${output}`);
+  if (!pass) {
+    console.log(`      ${found.join('; ')}\n${ran.errors}`);
+  }
+  return pass;
+}
+
+// Every run is done, also after one that failed.
+function checkAll(runs: readonly Run[]): boolean {
+  return runs.map(check).every(pass => pass);
+}
+
+// The runs on this machine. The app of one of them keeps notes in a file, which gets a
+// folder of its own for the time of the runs.
+function checkOnThisMachine(setup: Setup): boolean {
+  const scratch = scratchIn(tmpdir());
+  const folder = scratch.make();
+  try {
+    return checkAll(hostRuns(setup, join(folder, 'notes')));
+  } finally {
+    scratch.remove(folder);
+  }
+}
+
+function main(argv: readonly string[]): number {
+  const commandLine = commandLineSchema.safeParse(argv);
+  if (!commandLine.success) {
+    console.error('usage: node test/real/run.mts <package folder> [image]');
+    return 1;
+  }
+  const [packageFolder, image] = commandLine.data;
+  const cores = availableParallelism();
+  const setup = { root, cores, node: process.execPath, packageFolder };
+  console.log(`${String(cores)} CPUs on this machine`);
+  const pass =
+    image === undefined
+      ? checkOnThisMachine(setup)
+      : checkAll(containerRuns(setup, image));
+  return pass ? 0 : 1;
+}
+
+process.exitCode = main(process.argv.slice(2));

@@ -50,7 +50,7 @@
     "typecheck:package": "npm run build && tsc -p test/consumer/tsconfig.json",
     "test-watch": "vitest",
     "test": "vitest run --coverage",
-    "test:real": "npm run build && node test/real/run.js .",
+    "test:real": "npm run build && node test/real/run.mts .",
     "prepack": "npm run build",
     "prepare": "husky"
   },
