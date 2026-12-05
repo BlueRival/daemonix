@@ -32,11 +32,11 @@ export class Lifecycle {
   }
 
   /** Resolves when shutdown is finished, and at once when nothing is running. */
-  whenStopped(): Promise<void> {
+  async whenStopped(): Promise<void> {
     if (this.#status === 'stopped') {
-      return Promise.resolve();
+      return;
     }
-    return new Promise<void>(resolve => {
+    await new Promise<void>(resolve => {
       this.#waiting.push(resolve);
     });
   }

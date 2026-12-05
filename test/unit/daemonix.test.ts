@@ -6,7 +6,7 @@ import DefaultExport, {
   type Types,
 } from '../../src/index';
 import ImportEntry, * as importEntry from '../../src/index.mjs';
-import { asyncApp } from './fakes';
+import { asyncApp, NOT_AN_ERROR } from './fakes';
 import { create, start } from './setup';
 
 describe('Daemonix', () => {
@@ -39,13 +39,17 @@ describe('Daemonix', () => {
   });
 
   it('refuses an app without init and dinit', () => {
-    assert.throws(() => new Daemonix(JSON.parse('{}')), {
-      message: /^daemonix requires an App instance:/,
-    });
+    // Constructed the way code written in JavaScript can: nothing checks the argument.
+    assert.throws(
+      () => {
+        Reflect.construct(Daemonix, [{}]);
+      },
+      { message: /^daemonix requires an App instance:/ },
+    );
   });
 
   it('refuses a config that is not valid', () => {
-    const config = JSON.parse('{"workers":{"count":"4"}}');
+    const config = { workers: { count: 0 } };
 
     assert.throws(() => new Daemonix(asyncApp(), config), {
       message: /^daemonix config is not valid:\n {2}workers\.count: /,
@@ -165,9 +169,8 @@ describe('Daemonix with callbacks', () => {
       workers: { count: 1 },
     });
     // Code outside Daemonix may throw anything, also a value that is not an Error.
-    const thrown: string = 'the cluster is broken';
     system.cluster.fork = () => {
-      throw thrown;
+      throw NOT_AN_ERROR;
     };
 
     const error = await new Promise<Error | null>(resolve => {
@@ -175,7 +178,10 @@ describe('Daemonix with callbacks', () => {
     });
 
     assert.ok(error instanceof Error);
-    assert.equal(error.message, 'the cluster is broken');
+    assert.equal(
+      error.message,
+      "a value that is not an Error was thrown: { name: 'NotAnError', message: 'only looks like an Error' }",
+    );
   });
 
   it('reports from stop() and from waitForShutdown() when the workers have exited', async () => {

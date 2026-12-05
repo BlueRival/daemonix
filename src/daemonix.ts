@@ -1,5 +1,6 @@
 // Daemonix: runs an app in a cluster of worker processes, and stops it gracefully.
 
+import { inspect } from 'node:util';
 import { parseApp, type App } from './app';
 import { parseConfig, type Config } from './config';
 import * as CONSTANTS from './constants';
@@ -22,11 +23,9 @@ export type RunCallback = (
   type?: ProcessTypeValues,
 ) => void;
 
-function asError(caught: Error | object | string | null | undefined): Error {
-  return caught instanceof Error ? caught : new Error(String(caught));
-}
-
-// Reports the outcome of a promise to a Node.js style callback.
+// Reports the outcome of a promise to a Node.js style callback. Code outside Daemonix may
+// throw a value that is not an Error. The callback is promised an Error, so it gets one
+// that shows the value the way Node.js prints it.
 function report<Value>(
   promise: Promise<Value>,
   done: (error: Error | null, value?: Value) => void,
@@ -36,7 +35,13 @@ function report<Value>(
       done(null, value);
     },
     caught => {
-      done(asError(caught));
+      done(
+        caught instanceof Error
+          ? caught
+          : new Error(
+              `a value that is not an Error was thrown: ${inspect(caught)}`,
+            ),
+      );
     },
   );
 }

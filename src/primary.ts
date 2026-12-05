@@ -31,7 +31,7 @@ export class PrimaryRole implements Role {
     this.#context = context;
   }
 
-  start(): Promise<void> {
+  start(): void {
     const { config, system } = this.#context;
     const target = this.#targetWorkerCount();
     system.cluster.on('fork', worker => {
@@ -43,7 +43,6 @@ export class PrimaryRole implements Role {
     for (let started = 0; started < target; started += 1) {
       this.#fork();
     }
-    return Promise.resolve();
   }
 
   terminate(signal: StopSignal): void {
@@ -76,7 +75,7 @@ export class PrimaryRole implements Role {
     }
     const cpus = availableCpus(system);
     const target = Math.max(MINIMUM_AUTO_WORKERS, cpus.count);
-    config.log('info', `auto worker count: ${target} (${cpus.source})`);
+    config.log('info', `auto worker count: ${String(target)} (${cpus.source})`);
     return target;
   }
 
@@ -103,7 +102,7 @@ export class PrimaryRole implements Role {
     const { restartTimeout } = config.workers;
     config.log(
       'warning',
-      `worker ${pidOf(worker)} exited unexpectedly, restarting in ${restartTimeout}ms`,
+      `worker ${pidOf(worker)} exited unexpectedly, restarting in ${String(restartTimeout)}ms`,
     );
     system.after(restartTimeout, () => {
       // A shutdown that began while this timer ran has already signaled the workers. A

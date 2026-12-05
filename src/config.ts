@@ -39,7 +39,7 @@ const workersSchema = z.strictObject({
   count: z
     .union(
       [z.literal('auto'), z.int().min(1).max(MAX_WORKER_COUNT)],
-      `expected 'auto' or a whole number from 1 to ${MAX_WORKER_COUNT}`,
+      `expected 'auto' or a whole number from 1 to ${String(MAX_WORKER_COUNT)}`,
     )
     .default('auto'),
   restartOnException: z.boolean().default(true),

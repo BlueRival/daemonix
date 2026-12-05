@@ -14,7 +14,9 @@ describe('parseConfig', () => {
       restartTimeout: 1000,
       shutdownTimeout: 30000,
     });
-    assert.equal(config.log('info', 'goes nowhere'), undefined);
+    assert.doesNotThrow(() => {
+      config.log('info', 'goes nowhere');
+    });
   });
 
   it('keeps the values that are given and fills in the rest', () => {

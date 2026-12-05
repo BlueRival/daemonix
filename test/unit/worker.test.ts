@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { APP_STYLES, PRIMARY_PID } from './fakes';
+import { APP_STYLES, asyncApp, NOT_AN_ERROR, PRIMARY_PID } from './fakes';
 import { create, start } from './setup';
 
 const SHUTDOWN_TIMEOUT = 30_000;
@@ -177,11 +177,7 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
 
 describe('a worker process', () => {
   it('logs an unknown error when the app fails with something that is not an Error', async () => {
-    const app = {
-      calls: [],
-      init: (): Promise<void> => Promise.reject('just text'),
-      dinit: (): Promise<void> => Promise.resolve(),
-    };
+    const app = asyncApp({ init: NOT_AN_ERROR });
 
     const { system, log } = await start({ isPrimary: false, app });
 
@@ -193,11 +189,7 @@ describe('a worker process', () => {
   });
 
   it('logs an unknown error when the app fails to stop with something that is not an Error', async () => {
-    const app = {
-      calls: [],
-      init: (): Promise<void> => Promise.resolve(),
-      dinit: (): Promise<void> => Promise.reject('just text'),
-    };
+    const app = asyncApp({ dinit: NOT_AN_ERROR });
     const { daemonix, system, log } = await start({ isPrimary: false, app });
 
     system.process.signal('SIGTERM');
@@ -216,11 +208,12 @@ describe('a worker process', () => {
     const waitingDinits: (() => void)[] = [];
     const app = {
       calls: [],
-      init: (): Promise<void> => Promise.resolve(),
-      dinit: (): Promise<void> =>
-        new Promise<void>(resolve => {
+      init: async (): Promise<void> => {},
+      dinit: async (): Promise<void> => {
+        await new Promise<void>(resolve => {
           waitingDinits.push(resolve);
-        }),
+        });
+      },
     };
     const { system, log } = await start({ isPrimary: false, app });
 
@@ -228,7 +221,9 @@ describe('a worker process', () => {
     system.timers.fire(SHUTDOWN_TIMEOUT);
     const finished = log.waitFor('finished app.dinit()');
     assert.equal(waitingDinits.length, 1);
-    waitingDinits.forEach(finishDinit => finishDinit());
+    for (const finishDinit of waitingDinits) {
+      finishDinit();
+    }
     await finished;
     await Promise.resolve();
 

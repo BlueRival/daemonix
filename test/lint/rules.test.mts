@@ -5,7 +5,10 @@ import { RuleTester } from 'oxlint/plugins-dev';
 import { describe, it } from 'vitest';
 import plugin from '../../lint/rules.mjs';
 
-RuleTester.describe = describe;
+// The rule tester takes a function that returns nothing; the one of vitest returns a suite.
+RuleTester.describe = (text, run) => {
+  describe(text, run);
+};
 RuleTester.it = it;
 
 const tester = new RuleTester();
@@ -138,7 +141,7 @@ const fourDeep = (innerTest: string, rest = ''): string =>
 const threeDeep = (inner: string): string =>
   `function f(a, b, c) { if (a) { if (b) { if (c) { ${inner} } } } }`;
 const tooComplex = (score: number): string =>
-  `This function has a cognitive complexity of ${score}, over 10. Split it into smaller functions.`;
+  `This function has a cognitive complexity of ${String(score)}, over 10. Split it into smaller functions.`;
 
 tester.run('cognitive-complexity', rules['cognitive-complexity'], {
   valid: [

@@ -10,11 +10,13 @@ const SHUTDOWN_TIMEOUT = 30_000;
 function cpuLimit(cpus: number): Readonly<Record<string, string>> {
   return {
     '/proc/self/cgroup': '0::/\n',
-    '/sys/fs/cgroup/cpu.max': `${cpus * 100_000} 100000\n`,
+    '/sys/fs/cgroup/cpu.max': `${String(cpus * 100_000)} 100000\n`,
   };
 }
 
-function signalsOf(workers: readonly FakeWorker[]): readonly string[][] {
+function signalsOf(
+  workers: readonly FakeWorker[],
+): readonly (readonly string[])[] {
   return workers.map(worker => worker.signals);
 }
 
@@ -85,7 +87,7 @@ describe('the primary process: a worker that dies', () => {
       workers: { count: 2 },
     });
     const [first] = system.cluster.forked;
-    assert.ok(first);
+    assert.ok(first !== undefined);
 
     system.cluster.exit(first);
 
@@ -115,7 +117,7 @@ describe('the primary process: a worker that dies', () => {
   it('starts no new worker when a shutdown began during the restart timeout', async () => {
     const { system } = await start({ isPrimary: true, workers: { count: 2 } });
     const [first] = system.cluster.forked;
-    assert.ok(first);
+    assert.ok(first !== undefined);
 
     system.cluster.exit(first);
     system.process.signal('SIGTERM');
@@ -188,7 +190,7 @@ describe('the primary process: shutdown', () => {
       workers: { count: 2, shutdownTimeout: 500 },
     });
     const [first] = system.cluster.forked;
-    assert.ok(first);
+    assert.ok(first !== undefined);
 
     system.process.signal('SIGTERM');
     system.cluster.exit(first);
@@ -230,7 +232,7 @@ describe('the primary process: shutdown', () => {
   it('signals only the workers the cluster lists', async () => {
     const { system } = await start({ isPrimary: true, workers: { count: 2 } });
     const [first, second] = system.cluster.forked;
-    assert.ok(first && second);
+    assert.ok(first !== undefined && second !== undefined);
     system.cluster.workers = { gone: undefined, [String(second.pid)]: second };
 
     system.process.signal('SIGTERM');
@@ -313,7 +315,7 @@ describe('the primary process: an uncaught exception', () => {
   it('starts no new worker for one that exits while it restarts', async () => {
     const { system } = await start({ isPrimary: true, workers: { count: 2 } });
     const [first] = system.cluster.forked;
-    assert.ok(first);
+    assert.ok(first !== undefined);
 
     system.process.throwUncaught(failure);
     system.cluster.exit(first);

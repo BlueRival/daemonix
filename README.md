@@ -831,6 +831,11 @@ Things to do:
   function in `src` may be. The lint rules of Daemonix's own are in `lint/rules.mts`, and their tests in `test/lint`.
 - No `any`, no `unknown`, no type assertion, no `!` after a value, and no function that calls itself. `npm run lint`
   fails on each of them.
+- In a TypeScript file every lint rule that reads the types of the code is on. Some of what they require: a condition
+  is a boolean, a promise is awaited or marked with `void`, a number becomes text through `String()` before it goes
+  into a template, and a parameter type lets nothing of the value be changed. `.oxlintrc.json` names each setting
+  that is not the strictest one, with the reason. A JavaScript file declares no types, so fewer of these rules run on
+  it.
 - No comment that switches a lint rule or the type check off for the code next to it, such as
   `// oxlint-disable-next-line` or `// @ts-ignore`. `npm run lint` fails on each of them: `lint/suppressions.mts`
   reads every JavaScript and TypeScript file for them. A rule changes only in `.oxlintrc.json` or `tsconfig.json`.

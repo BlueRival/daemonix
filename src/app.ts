@@ -39,8 +39,8 @@ export function parseApp(input: Unchecked): App {
  * Calls a method of the app and waits until it is finished: until the promise it returns
  * settles, or until it calls the callback. Fails with the error the method reports.
  */
-export function callApp(method: AppMethod): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
+export async function callApp(method: AppMethod): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
     const returned = method(error => {
       if (error instanceof Error) {
         reject(error);

@@ -35,8 +35,8 @@ function v2(cpuMax: string, cgroup = '/'): Files {
 function v1(quota: number, period: number): Files {
   return {
     '/proc/self/cgroup': '5:cpu,cpuacct:/\n4:memory:/\n',
-    '/sys/fs/cgroup/cpu,cpuacct/cpu.cfs_quota_us': `${quota}\n`,
-    '/sys/fs/cgroup/cpu,cpuacct/cpu.cfs_period_us': `${period}\n`,
+    '/sys/fs/cgroup/cpu,cpuacct/cpu.cfs_quota_us': `${String(quota)}\n`,
+    '/sys/fs/cgroup/cpu,cpuacct/cpu.cfs_period_us': `${String(period)}\n`,
   };
 }
 

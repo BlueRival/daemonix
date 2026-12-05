@@ -21,18 +21,23 @@ export const FIRST_WORKER_PID = 100;
 
 export class FakeWorker implements WorkerLike {
   readonly pid: number;
-  readonly signals: KillSignal[] = [];
   readonly process: WorkerLike['process'];
+  #signals: readonly KillSignal[] = [];
 
   constructor(pid: number) {
     this.pid = pid;
     this.process = {
       pid,
       kill: signal => {
-        this.signals.push(signal);
+        this.#signals = [...this.#signals, signal];
         return true;
       },
     };
+  }
+
+  /** The signals this worker was sent, in order. */
+  get signals(): readonly KillSignal[] {
+    return this.#signals;
   }
 }
 
@@ -147,7 +152,7 @@ export class FakeTimers {
       waiting => waiting.milliseconds === milliseconds,
     );
     if (timer === undefined) {
-      throw new Error(`no timer of ${milliseconds} ms is waiting`);
+      throw new Error(`no timer of ${String(milliseconds)} ms is waiting`);
     }
     this.#waiting = this.#waiting.filter(waiting => waiting !== timer);
     timer.callback();
@@ -220,8 +225,8 @@ export class FakeLog {
   };
 
   /** Resolves when a line with this message is logged. */
-  waitFor(message: string): Promise<void> {
-    return new Promise<void>(seen => {
+  async waitFor(message: string): Promise<void> {
+    await new Promise<void>(seen => {
       this.#watchers = [...this.#watchers, { message, seen }];
     });
   }
@@ -242,15 +247,25 @@ export class FakeLog {
 /** How a method of the test app ends: fine, with this error, or never. */
 export type Outcome = Error | 'never' | 'ok';
 
-function settle(outcome: Outcome): Promise<void> {
+async function settle(outcome: Outcome): Promise<void> {
   if (outcome === 'ok') {
-    return Promise.resolve();
+    return;
   }
   if (outcome === 'never') {
-    return new Promise<void>(() => {});
+    await new Promise<void>(() => {});
+    return;
   }
-  return Promise.reject(outcome);
+  throw outcome;
 }
+
+/**
+ * Has the shape of an Error and is not one. Code written in JavaScript can fail with any
+ * value, and this is such a value that the type check lets a test pass on.
+ */
+export const NOT_AN_ERROR: Error = {
+  name: 'NotAnError',
+  message: 'only looks like an Error',
+};
 
 export interface Outcomes {
   readonly init?: Outcome;
@@ -259,7 +274,7 @@ export interface Outcomes {
 
 export interface TestApp extends App {
   /** The methods Daemonix has called, in order. */
-  readonly calls: string[];
+  readonly calls: readonly string[];
 }
 
 /** An app whose methods return promises. */
@@ -270,13 +285,13 @@ export function asyncApp({
   const calls: string[] = [];
   return {
     calls,
-    init: () => {
+    init: async () => {
       calls.push('init');
-      return settle(init);
+      await settle(init);
     },
-    dinit: () => {
+    dinit: async () => {
       calls.push('dinit');
-      return settle(dinit);
+      await settle(dinit);
     },
   };
 }

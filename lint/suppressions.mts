@@ -53,7 +53,7 @@ function main(): number {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const found = codeFiles(root).flatMap(file =>
     suppressionLines(readFileSync(join(root, file), 'utf8')).map(
-      line => `${file}:${line}`,
+      line => `${file}:${String(line)}`,
     ),
   );
   for (const place of found) {

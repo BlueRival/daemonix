@@ -5,7 +5,13 @@
   // The rules of our own, for what the linter has no rule for.
   "jsPlugins": ["./lint/rules.mts"],
   "categories": { "correctness": "error", "suspicious": "error" },
-  "options": { "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
+  // typeAware: the rules that read the types of the code run too. They need the package
+  // oxlint-tsgolint.
+  "options": {
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error",
+    "typeAware": true
+  },
   "rules": {
     "curly": "error",
     "default-case": "error",
@@ -38,6 +44,131 @@
     "daemonix/no-unknown": "error"
   },
   "overrides": [
+    {
+      // TypeScript files: every rule that reads types is on. The categories above turn some
+      // of them on. These are the others, and the ones that have a setting. Each setting is
+      // the strictest one, except where a line says why not.
+      // Two rules stay off, because each asks for what another rule forbids:
+      //   use-unknown-in-catch-callback-variable asks for the type `unknown`.
+      //   non-nullable-type-assertion-style asks for `!`.
+      "files": ["**/*.ts", "**/*.mts", "**/*.cts"],
+      "rules": {
+        "typescript/consistent-type-exports": "error",
+        // The compiler wants brackets for a name that the type does not declare.
+        "typescript/dot-notation": [
+          "error",
+          { "allowIndexSignaturePropertyAccess": true }
+        ],
+        "typescript/no-base-to-string": ["error", { "checkUnknown": true }],
+        "typescript/no-confusing-void-expression": "error",
+        "typescript/no-deprecated": "error",
+        // `void` in front of a promise says that nothing waits for it. Its failure then
+        // reaches the handler for uncaught exceptions.
+        "typescript/no-floating-promises": [
+          "error",
+          { "checkThenables": true }
+        ],
+        "typescript/no-meaningless-void-operator": [
+          "error",
+          { "checkNever": true }
+        ],
+        "typescript/no-misused-promises": "error",
+        "typescript/no-mixed-enums": "error",
+        "typescript/no-unnecessary-condition": [
+          "error",
+          {
+            "allowConstantLoopConditions": "never",
+            "checkTypePredicates": true
+          }
+        ],
+        "typescript/no-unnecessary-qualifier": "error",
+        "typescript/no-unnecessary-type-assertion": [
+          "error",
+          { "checkLiteralConstAssertions": true }
+        ],
+        "typescript/no-unsafe-argument": "error",
+        "typescript/no-unsafe-assignment": "error",
+        "typescript/no-unsafe-call": "error",
+        "typescript/no-unsafe-member-access": "error",
+        "typescript/no-unsafe-return": "error",
+        // A value that was caught may be thrown again as it is.
+        "typescript/only-throw-error": [
+          "error",
+          { "allowThrowingAny": false, "allowThrowingUnknown": false }
+        ],
+        "typescript/prefer-find": "error",
+        "typescript/prefer-includes": "error",
+        "typescript/prefer-nullish-coalescing": [
+          "error",
+          { "ignoreConditionalTests": false }
+        ],
+        "typescript/prefer-optional-chain": "error",
+        "typescript/prefer-promise-reject-errors": "error",
+        "typescript/prefer-readonly": "error",
+        // A parameter type that this code writes out lets nothing of the value be changed.
+        // A method counts as fixed. The Error of the language and the syntax node of the
+        // linter are types of others, and not ours to change.
+        "typescript/prefer-readonly-parameter-types": [
+          "error",
+          {
+            "allow": [
+              { "from": "lib", "name": ["Error"] },
+              { "from": "package", "name": ["Ranged"], "package": "oxlint" }
+            ],
+            "ignoreInferredTypes": true,
+            "treatMethodsAsReadonly": true
+          }
+        ],
+        "typescript/prefer-reduce-type-parameter": "error",
+        "typescript/prefer-regexp-exec": "error",
+        "typescript/prefer-return-this-type": "error",
+        "typescript/prefer-string-starts-ends-with": "error",
+        "typescript/promise-function-async": ["error", { "allowAny": false }],
+        "typescript/related-getter-setter-pairs": "error",
+        "typescript/require-array-sort-compare": [
+          "error",
+          { "ignoreStringArrays": false }
+        ],
+        "typescript/require-await": "error",
+        "typescript/restrict-plus-operands": [
+          "error",
+          {
+            "allowAny": false,
+            "allowBoolean": false,
+            "allowNullish": false,
+            "allowNumberAndString": false,
+            "allowRegExp": false
+          }
+        ],
+        "typescript/restrict-template-expressions": [
+          "error",
+          {
+            "allowAny": false,
+            "allowBoolean": false,
+            "allowNever": false,
+            "allowNullish": false,
+            "allowNumber": false,
+            "allowRegExp": false
+          }
+        ],
+        "typescript/return-await": ["error", "always"],
+        // A condition is a boolean, never a value that only counts as true or false.
+        "typescript/strict-boolean-expressions": [
+          "error",
+          {
+            "allowNullableObject": false,
+            "allowNumber": false,
+            "allowString": false
+          }
+        ],
+        "typescript/strict-void-return": "error",
+        // Every switch has a default, by the rule "default-case" above.
+        "typescript/switch-exhaustiveness-check": [
+          "error",
+          { "requireDefaultForNonUnion": true }
+        ]
+      }
+    },
     {
       // How large and how branched a unit of the library or of a lint rule may be, and what
       // it may not read: the environment, the clock and random numbers are passed in.
@@ -73,6 +204,20 @@
             "object": "Math",
             "property": "random",
             "message": "Pass the random source in."
+          }
+        ]
+      }
+    },
+    {
+      // The assertions of node:assert are typed as checks of a type. A test that compares
+      // two values of one type would be reported as a check that is not needed.
+      "files": ["test/**/*.ts", "test/**/*.mts"],
+      "rules": {
+        "typescript/no-unnecessary-condition": [
+          "error",
+          {
+            "allowConstantLoopConditions": "never",
+            "checkTypePredicates": false
           }
         ]
       }

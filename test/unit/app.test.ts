@@ -64,7 +64,9 @@ describe('callApp', () => {
     const failure = new Error('async failed');
 
     await assert.rejects(
-      callApp(() => Promise.reject(failure)),
+      callApp(async () => {
+        await Promise.reject(failure);
+      }),
       failure,
     );
   });

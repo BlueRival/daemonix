@@ -19,7 +19,7 @@ export class WorkerRole implements Role {
     const { app, config, system } = this.#context;
     try {
       config.log('info', 'starting app.init()');
-      await callApp(done => app.init(done));
+      await callApp(app.init.bind(app));
       config.log('info', 'finished app.init()');
     } catch (caught) {
       this.#logFailure(
@@ -62,7 +62,7 @@ export class WorkerRole implements Role {
     });
     try {
       config.log('info', 'starting app.dinit()');
-      await callApp(done => app.dinit(done));
+      await callApp(app.dinit.bind(app));
       config.log('info', 'finished app.dinit()');
     } catch (caught) {
       this.#logFailure(

@@ -295,7 +295,7 @@ const cognitiveComplexity: Rule = {
     const end = (node: Reported): void => {
       const score = counts.endFunction();
       if (score > COGNITIVE_LIMIT) {
-        const message = `This function has a cognitive complexity of ${score}, over ${COGNITIVE_LIMIT}. Split it into smaller functions.`;
+        const message = `This function has a cognitive complexity of ${String(score)}, over ${String(COGNITIVE_LIMIT)}. Split it into smaller functions.`;
         context.report({ node, message });
       }
     };

@@ -30,6 +30,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "husky": "9.1.7",
     "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
     "prettier": "3.10.2",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

@@ -41,7 +41,12 @@ function watch() {
     daemonix.stop().then(() => reported.push('stop'));
   });
   process.on('exit', code => {
-    console.log(JSON.stringify({ reported: reported.toSorted(), exit: code }));
+    console.log(
+      JSON.stringify({
+        reported: reported.toSorted((a, b) => a.localeCompare(b)),
+        exit: code,
+      }),
+    );
   });
 }
 
