@@ -7,7 +7,7 @@ import {
   promiseCallbacksHaveRun,
   promiseWithThen,
   type Settle,
-} from './fakes';
+} from './mocks';
 
 const failure = new Error('failed outside');
 

@@ -5,7 +5,7 @@ import {
   PRIMARY_PID,
   promiseCallbacksHaveRun,
   untypedApp,
-} from './fakes';
+} from './mocks';
 import { create, start } from './setup';
 
 const INIT_TIMEOUT = 30_000;

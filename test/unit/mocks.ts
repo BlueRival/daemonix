@@ -1,4 +1,4 @@
-// Stand-ins for the parts of Node.js that Daemonix uses. Nothing here waits for time to
+// Mocks of the parts of Node.js that Daemonix uses. Nothing here waits for time to
 // pass: a test fires each timer and ends each worker process itself.
 
 import { EventEmitter } from 'node:events';
@@ -24,7 +24,7 @@ export const FIRST_WORKER_PID = 100;
 // not sent and kill() returns false, or kill() throws this Error.
 type SignalOutcome = Error | 'not sent' | 'sent';
 
-export class FakeWorker extends EventEmitter implements WorkerLike {
+export class MockWorker extends EventEmitter implements WorkerLike {
   readonly process: WorkerLike['process'];
   #signalOutcome: SignalOutcome = 'sent';
   #signals: readonly KillSignal[] = [];
@@ -69,11 +69,11 @@ export class FakeWorker extends EventEmitter implements WorkerLike {
  */
 export type ForkOutcome = Error | 'cannot start' | 'starts';
 
-export class FakeCluster extends EventEmitter implements ClusterLike {
+export class MockCluster extends EventEmitter implements ClusterLike {
   readonly isPrimary: boolean;
-  readonly forked: FakeWorker[] = [];
+  readonly forked: MockWorker[] = [];
   // As Node.js types it: the list may be absent, and so may an entry of it.
-  workers: Record<string, FakeWorker | undefined> | undefined = {};
+  workers: Record<string, MockWorker | undefined> | undefined = {};
   /** How fork() ends from now on. */
   forkOutcome: ForkOutcome = 'starts';
 
@@ -82,13 +82,13 @@ export class FakeCluster extends EventEmitter implements ClusterLike {
     this.isPrimary = isPrimary;
   }
 
-  fork(): FakeWorker {
+  fork(): MockWorker {
     const outcome = this.forkOutcome;
     if (outcome instanceof Error) {
       throw outcome;
     }
     const starts = outcome === 'starts';
-    const worker = new FakeWorker(
+    const worker = new MockWorker(
       starts ? FIRST_WORKER_PID + this.forked.length : undefined,
     );
     this.forked.push(worker);
@@ -104,20 +104,20 @@ export class FakeCluster extends EventEmitter implements ClusterLike {
    * worker reports the error, then the cluster reports the fork and stops listing the
    * worker. No exit is reported.
    */
-  reportFailedStart(worker: FakeWorker, error: Error): void {
+  reportFailedStart(worker: MockWorker, error: Error): void {
     worker.emit('error', error);
     this.emit('fork', worker);
     this.#stopListing(worker);
   }
 
   /** The worker process ends, and the cluster stops listing it. */
-  exit(worker: FakeWorker): void {
+  exit(worker: MockWorker): void {
     this.#stopListing(worker);
     this.emit('exit', worker);
   }
 
   /** The worker process ends, and the cluster still lists it. */
-  exitButStayListed(worker: FakeWorker): void {
+  exitButStayListed(worker: MockWorker): void {
     worker.signalsAreNotSent();
     this.emit('exit', worker);
   }
@@ -131,7 +131,7 @@ export class FakeCluster extends EventEmitter implements ClusterLike {
     }
   }
 
-  #stopListing(worker: FakeWorker): void {
+  #stopListing(worker: MockWorker): void {
     this.workers = Object.fromEntries(
       Object.entries(this.workers ?? {}).filter(
         ([, listed]) => listed !== worker,
@@ -145,7 +145,7 @@ export interface Kill {
   readonly signal: KillSignal;
 }
 
-export class FakeProcess extends EventEmitter implements ProcessLike {
+export class MockProcess extends EventEmitter implements ProcessLike {
   readonly pid = PRIMARY_PID;
   readonly kills: Kill[] = [];
   readonly exits: number[] = [];
@@ -174,7 +174,7 @@ interface Timer {
   readonly callback: () => void;
 }
 
-export class FakeTimers {
+export class MockTimers {
   #waiting: readonly Timer[] = [];
 
   readonly after = (milliseconds: number, callback: () => void): Cancel => {
@@ -212,7 +212,7 @@ export class FakeTimers {
   }
 }
 
-export interface FakeOptions {
+export interface MockOptions {
   readonly isPrimary: boolean;
   /** The cores of the host. */
   readonly cores?: number;
@@ -222,10 +222,10 @@ export interface FakeOptions {
 
 const DEFAULT_CORES = 4;
 
-export class FakeSystem implements System {
-  readonly cluster: FakeCluster;
-  readonly process = new FakeProcess();
-  readonly timers = new FakeTimers();
+export class MockSystem implements System {
+  readonly cluster: MockCluster;
+  readonly process = new MockProcess();
+  readonly timers = new MockTimers();
   readonly os: OsLike;
   readonly readFile: ReadFile;
   readonly after = this.timers.after;
@@ -237,8 +237,8 @@ export class FakeSystem implements System {
     this.errors.push(text);
   };
 
-  constructor({ isPrimary, cores = DEFAULT_CORES, files = {} }: FakeOptions) {
-    this.cluster = new FakeCluster(isPrimary);
+  constructor({ isPrimary, cores = DEFAULT_CORES, files = {} }: MockOptions) {
+    this.cluster = new MockCluster(isPrimary);
     this.os = {
       availableParallelism: () => cores,
       cpus: () => ({ length: cores }),
@@ -259,7 +259,7 @@ export interface LogLine {
   readonly meta?: Parameters<LogCallback>[2];
 }
 
-export class FakeLog {
+export class MockLog {
   readonly lines: LogLine[] = [];
 
   /** When set, the log function logs nothing and throws this. */

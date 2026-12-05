@@ -14,7 +14,7 @@ import {
   promiseWithThen,
   type Settle,
   type UntypedMethod,
-} from './fakes';
+} from './mocks';
 
 class App {
   async init(): Promise<void> {}

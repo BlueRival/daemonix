@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { NOT_AN_ERROR, PRIMARY_PID, type FakeWorker } from './fakes';
+import { NOT_AN_ERROR, PRIMARY_PID, type MockWorker } from './mocks';
 import { create, start, type Started } from './setup';
 
 const RESTART_TIMEOUT = 1000;
@@ -15,7 +15,7 @@ function cpuLimit(cpus: number): Readonly<Record<string, string>> {
 }
 
 function signalsOf(
-  workers: readonly FakeWorker[],
+  workers: readonly MockWorker[],
 ): readonly (readonly string[])[] {
   return workers.map(worker => worker.signals);
 }
@@ -23,7 +23,7 @@ function signalsOf(
 // A primary process whose only worker could not be started. Node.js has not reported
 // that yet: it does so after fork() has returned.
 async function startWithoutWorker(): Promise<
-  Started & { readonly failed: FakeWorker }
+  Started & { readonly failed: MockWorker }
 > {
   const started = create({ isPrimary: true, workers: { count: 1 } });
   started.system.cluster.forkOutcome = 'cannot start';

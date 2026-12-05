@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { inspect } from 'node:util';
 import { describe, it } from 'vitest';
 import { asError, describeThrown } from '../../src/thrown';
-import { NOT_AN_ERROR } from './fakes';
+import { NOT_AN_ERROR } from './mocks';
 
 const NOT_SHOWN = 'a value was thrown that cannot be shown';
 

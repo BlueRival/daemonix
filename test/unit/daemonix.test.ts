@@ -9,10 +9,10 @@ import ImportEntry, * as importEntry from '../../src/index.mjs';
 import type { Unchecked } from '../../src/parse';
 import {
   asyncApp,
-  FakeSystem,
+  MockSystem,
   NOT_AN_ERROR,
   promiseCallbacksHaveRun,
-} from './fakes';
+} from './mocks';
 import { create, start } from './setup';
 
 // The methods of Daemonix that take a callback.
@@ -423,7 +423,7 @@ describe('Daemonix: the log function', () => {
   const uncaught = new Error('boom');
 
   it('uses its own when the config gives none: every line is one JSON object on the error stream', async () => {
-    const system = new FakeSystem({ isPrimary: true });
+    const system = new MockSystem({ isPrimary: true });
     const daemonix = new Daemonix(
       asyncApp(),
       { workers: { count: 1 } },
@@ -448,7 +448,7 @@ describe('Daemonix: the log function', () => {
   });
 
   it('writes nothing itself when the config gives a log function that does nothing', async () => {
-    const system = new FakeSystem({ isPrimary: true });
+    const system = new MockSystem({ isPrimary: true });
     const daemonix = new Daemonix(
       asyncApp(),
       { log: logsNothing, workers: { count: 1 } },

@@ -31,8 +31,8 @@ export class Daemonix {
   /**
    * @param app The app to run: an instance with the methods init and dinit.
    * @param config Optional settings: log and workers.
-   * @param system Only for tests: stands in for the cluster, process, os, file system and
-   *   timers of Node.js.
+   * @param system Only for tests: a mock of the cluster, process, os, file system and timers
+   *   of Node.js.
    */
   constructor(app: App, config?: Config, system: System = nodeSystem) {
     const parsedApp = parseApp(app);

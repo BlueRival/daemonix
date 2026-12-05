@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { guardLog, ownLog } from '../../src/log';
 import {
-  FakeLog,
+  MockLog,
   NOT_AN_ERROR,
   promiseCallbacksHaveRun,
   promiseWithThen,
   type Settle,
-} from './fakes';
+} from './mocks';
 
 const failure = new Error('disk full');
 const FAILED = `daemonix: the log function (config.log) failed: ${String(failure.stack)}`;
@@ -51,7 +51,7 @@ function errorStream(): {
 
 describe('guardLog', () => {
   it('passes every line on to the log function, and writes nothing to the error stream', async () => {
-    const log = new FakeLog();
+    const log = new MockLog();
     const { written, writeError } = errorStream();
     const guarded = guardLog(log.log, writeError);
 
