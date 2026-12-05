@@ -13,8 +13,8 @@
 // waitForShutdown() report before the exit, that the primary process keeps running while a
 // worker cannot be started, that a log function that fails stops no process, what Daemonix
 // logs when it is given no log function, that an app that breaks the contract ends its
-// worker with exit code 1, and that an uncaught exception in the primary process ends it
-// with exit code 1. In containers it checks the number of workers and the heap limit under
+// worker with exit code 1, that an app whose init() never reports ends its worker with exit
+// code 1, and that an uncaught exception in the primary process ends it with exit code 1. In containers it checks the number of workers and the heap limit under
 // each CPU and memory limit.
 //
 // Exits with 1 when any run differs from what is expected.
@@ -382,6 +382,41 @@ function contractCheck(packageFolder) {
   };
 }
 
+// What Daemonix logs in the run of init-hangs.js, where init() of the app never reports and
+// workers.initTimeout is 100.
+const INIT_TIMED_OUT =
+  'app.init() did not finish within 100ms, exiting. If it needs longer, raise workers.initTimeout.';
+
+// The reasons the error stream of a run of init-hangs.js does not hold the line of the time
+// limit, at level error.
+function initTimeoutFaults(errors) {
+  const lines = errors.split('\n').filter(Boolean).map(parse);
+  return failed([
+    [
+      lines.some(
+        line => line.level === 'error' && line.message === INIT_TIMED_OUT,
+      ),
+      `expected a line at level error with the message: ${INIT_TIMED_OUT}`,
+    ],
+  ]);
+}
+
+// An app whose init() never reports must end its worker with exit code 1 when
+// workers.initTimeout is up, and the line that says so must be written before the worker
+// exits. The primary process keeps running.
+function initTimeoutCheck(packageFolder) {
+  const outputFaults = exactFaults({ workerExitCode: 1 });
+  return {
+    label: 'an app whose init() never reports ends its worker with exit code 1',
+    command: process.execPath,
+    args: ['test/real/init-hangs.js', packageFolder],
+    faults: (status, got, errors) => [
+      ...outputFaults(status, got),
+      ...initTimeoutFaults(errors),
+    ],
+  };
+}
+
 // Runs one case. Returns true when it did what is wanted. The timeout only ends a run that
 // hangs.
 function check({ label, command, args, cwd = root, faults }) {
@@ -410,6 +445,7 @@ function hostRuns(packageFolder, scratch) {
     logFailsCheck(packageFolder),
     ownLogCheck(packageFolder),
     contractCheck(packageFolder),
+    initTimeoutCheck(packageFolder),
     uncaughtCheck(packageFolder, path.join(scratch, 'notes')),
   ];
 }

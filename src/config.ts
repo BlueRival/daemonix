@@ -9,6 +9,7 @@ const MAX_WORKER_COUNT = 4096;
 // The longest delay a Node.js timer holds. Above it, Node.js sets the delay to 1 ms.
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
+const DEFAULT_INIT_TIMEOUT_MS = 30_000;
 const DEFAULT_RESTART_TIMEOUT_MS = 1000;
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 30_000;
 
@@ -36,6 +37,10 @@ const logSchema = z.custom<LogCallback>(
 
 const timeoutSchema = z.int().min(0).max(MAX_TIMEOUT_MS);
 
+// How long app.init() may take. 0 is refused: in other tools 0 often stands for no limit,
+// and here it would end every worker before it has started.
+const initTimeoutSchema = z.int().min(1).max(MAX_TIMEOUT_MS);
+
 // The name exitOnUncaughtException had in version 3, where it was one of the worker settings.
 const NAME_IN_VERSION_3 = 'restartOnException';
 
@@ -47,6 +52,7 @@ const workersSchema = z.strictObject(
         `expected 'auto' or a whole number from 1 to ${String(MAX_WORKER_COUNT)}`,
       )
       .default('auto'),
+    initTimeout: initTimeoutSchema.default(DEFAULT_INIT_TIMEOUT_MS),
     restartTimeout: timeoutSchema.default(DEFAULT_RESTART_TIMEOUT_MS),
     shutdownTimeout: timeoutSchema.default(DEFAULT_SHUTDOWN_TIMEOUT_MS),
   },

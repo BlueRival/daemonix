@@ -34,6 +34,7 @@ What changes for your code when you move from version 3:
 | On an uncaught exception the primary process stops the workers and exits with code 0. | On an uncaught exception the primary process exits at once with code 1. Its workers end with it, without `dinit()`.                                                                                      |
 | Every falsy value passed to `done` reports success, such as `done(false)`.            | `done` takes no argument or `null` for success, and an `Error` for failure. Any other value, such as `done(false)` or `done('0')`, breaks the contract.                                                  |
 | What a method returns, and how often it calls `done`, is not checked.                 | A method reports its outcome once, and one way. A method that breaks [the contract](#the-contract) ends its worker with exit code 1.                                                                     |
+| `init()` has no time limit. A worker whose `init()` never reports stays as it is.     | `workers.initTimeout`, default 30000 ms. A worker whose `init()` has not reported by then logs an error and exits with code 1, and the primary process starts a new one.                                 |
 | Without a `log` function, Daemonix logs nothing.                                      | Without a `log` function, Daemonix logs to stderr, one JSON object per line. To log nothing, pass `log: () => {}`.                                                                                       |
 | Runs on Node.js 16 and newer.                                                         | Runs on Node.js 22 and newer.                                                                                                                                                                            |
 
@@ -132,6 +133,8 @@ With this code, Daemonix starts one worker process for each CPU the process may 
 worker dies for any reason, Daemonix starts a new one 1000 ms later. This minimizes, and even removes, the need for
 utilities like `forever`.
 
+A worker gets up to 30000 ms to finish `init()`. A worker that takes longer exits, and Daemonix starts a new one.
+
 When the primary process is told to stop, it gives each worker up to 30000 ms to finish `dinit()`.
 
 ### Loading Daemonix
@@ -171,6 +174,7 @@ const log: Types.LogCallback = (level, message, meta) => {
 
 const workers: Types.WorkersConfig = {
   count: 'auto', // 'auto', or a whole number from 1 to 4096. default: 'auto'
+  initTimeout: 30000, // milliseconds a worker gets to finish app.init() before it exits and is replaced. default: 30000
   restartTimeout: 1000, // milliseconds to wait before a worker that died is replaced. default: 1000
   shutdownTimeout: 30000, // milliseconds a worker gets to finish app.dinit() before it is killed. default: 30000
 };
@@ -217,6 +221,7 @@ const daemonix = new Daemonix(new MyApp(), {
   exitOnUncaughtException: true, // false only for debugging. default: true
   workers: {
     count: 'auto', // 'auto', or a whole number from 1 to 4096. default: 'auto'
+    initTimeout: 30000, // milliseconds a worker gets to finish app.init() before it exits and is replaced. default: 30000
     restartTimeout: 1000, // milliseconds to wait before a worker that died is replaced. default: 1000
     shutdownTimeout: 30000, // milliseconds a worker gets to finish app.dinit() before it is killed. default: 30000
   },
@@ -257,6 +262,8 @@ A callback gets it as its second argument.
 - Daemonix runs once in a process. A second `run()` fails with an error.
 - A worker in which `app.init()` fails logs the error and exits with code 1. The primary process starts a new worker
   after `workers.restartTimeout`.
+- A worker in which `app.init()` has not reported after `workers.initTimeout` does the same: it logs an error and
+  exits with code 1, and the primary process starts a new worker.
 - A worker in which `app.init()` or `app.dinit()` breaks [the contract](#the-contract) logs how and exits at once
   with code 1.
 - A worker that cannot be started does not end the primary process, and `run()` does not report it. This happens,
@@ -327,6 +334,25 @@ don't want to take down your entire server. Having a minimum of two workers prev
 to scale differently, set a number.
 
 [Sizing CPU and Memory](#sizing-cpu-and-memory) says how much CPU and memory to give the count that `'auto'` picks.
+
+#### workers.initTimeout: default 30000
+
+How long in ms a worker waits for `app.init()` to report. A worker whose `init()` has not reported by then logs an
+error and exits with code 1, without `app.dinit()`. The primary process starts a new worker after
+`workers.restartTimeout`. A whole number from 1 to 2147483647.
+
+```
+app.init() did not finish within 30000ms, exiting. If it needs longer, raise workers.initTimeout.
+```
+
+Without this limit, a worker whose `init()` never reports would stay as it is: it takes no work, and the primary
+process counts it as running.
+
+There is no value that means no limit, and 0 is not valid. If it is normal for your application to take 30000ms or
+longer to start, set this number higher. We recommend it to be set between 2x and 3x times expected start time.
+
+The limit is a timer inside the worker, so it cannot end an `init()` that blocks the event loop: a loop that never
+ends, or a synchronous call that never returns. Such a worker stays as it is.
 
 #### workers.restartTimeout: default 1000
 
@@ -406,8 +432,9 @@ A method that throws after it has called `done` has already reported its outcome
 an [uncaught exception](#uncaught-exceptions), and the message says where it came from:
 `UNCAUGHT EXCEPTION in app.init() after it called done: ` followed by the message of the error.
 
-One thing Daemonix cannot check is a method that never reports. `dinit()` has `workers.shutdownTimeout`. `init()` has
-no time limit: a worker whose `init()` never reports stays as it is.
+Daemonix cannot tell a method that never reports from one that is slow, so each method has a time limit:
+`workers.initTimeout` for `init()`, and `workers.shutdownTimeout` for `dinit()`. When the time is up, the worker
+exits: with code 1 after `init()`, and with code 0 after `dinit()`.
 
 In TypeScript the compiler refuses most of this before the code runs, when the app is typed as `Types.App`: a wrong
 value passed to `done`, and a method that returns a wrong value or a promise of one, do not compile. The compiler does
@@ -857,8 +884,8 @@ management tool in your OS.
     - If an uncaught exception is thrown, Daemonix logs it and exits the primary process at once with code 1. The
       workers end with it. See [Uncaught Exceptions](#uncaught-exceptions).
   - Worker process
-    - Daemonix calls `app.init()`. If init fails, Daemonix logs the error and exits the worker with code 1, and the
-      primary process starts a new worker after `workers.restartTimeout`.
+    - Daemonix calls `app.init()`. If init fails, or takes more than `workers.initTimeout`, Daemonix logs the error
+      and exits the worker with code 1, and the primary process starts a new worker after `workers.restartTimeout`.
     - All code in app runs on its own. The only thing Daemonix is doing is looking for signals from the primary
       process and uncaught exceptions.
     - If SIGTERM is received, Daemonix calls `app.dinit()` to shut down the worker process, and exits with code 0
@@ -980,7 +1007,8 @@ Things to do:
   so no test waits for time to pass.
 - `npm run test:real` builds the package and runs it for real on your machine: with `require` and with `import`, with
   real workers, with a worker that cannot be started, with a log function that fails, without a log function, with
-  an app that breaks the contract, and with an uncaught exception in the primary process.
+  an app that breaks the contract, with an app whose `init()` never reports, and with an uncaught exception in the
+  primary process.
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two
   user files it checks are in `test/consumer`.
 - Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.

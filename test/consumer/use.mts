@@ -18,6 +18,7 @@ const log: Types.LogCallback = (level, message, meta) => {
 
 const workers: Types.WorkersConfig = {
   count: 'auto',
+  initTimeout: 30000,
   restartTimeout: 1000,
   shutdownTimeout: 30000,
 };

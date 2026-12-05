@@ -28,10 +28,10 @@ export class WorkerRole implements Role {
   }
 
   async start(): Promise<void> {
-    const { app, config, system } = this.#context;
+    const { config, system } = this.#context;
     try {
       config.log('info', 'starting app.init()');
-      await callApp('init', app.init.bind(app), this.#faults);
+      await this.#initWithinTimeout();
       config.log('info', 'finished app.init()');
     } catch (caught) {
       this.#logFailure('app init err', caught);
@@ -39,6 +39,35 @@ export class WorkerRole implements Role {
       system.process.exit(EXIT_INIT_FAILED);
     }
   }
+
+  // An init() that never reports leaves a worker that takes no work, and that the primary
+  // process counts as running. The time limit ends that worker, so the primary process
+  // starts a new one.
+  async #initWithinTimeout(): Promise<void> {
+    const { app, config, system } = this.#context;
+    const cancelTimeout = system.after(
+      config.workers.initTimeout,
+      this.#initTimedOut,
+    );
+    try {
+      await callApp('init', app.init.bind(app), this.#faults);
+    } finally {
+      cancelTimeout();
+    }
+  }
+
+  readonly #initTimedOut = (): void => {
+    const { config, lifecycle, system } = this.#context;
+    // A shutdown that started while the app was starting has its own time limit.
+    if (lifecycle.isShuttingDown) {
+      return;
+    }
+    config.log(
+      'error',
+      `app.init() did not finish within ${String(config.workers.initTimeout)}ms, exiting. If it needs longer, raise workers.initTimeout.`,
+    );
+    system.process.exit(EXIT_INIT_FAILED);
+  };
 
   terminate(signal: StopSignal): void {
     const { config, lifecycle } = this.#context;

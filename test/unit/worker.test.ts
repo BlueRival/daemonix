@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { APP_STYLES, PRIMARY_PID, untypedApp } from './fakes';
+import {
+  APP_STYLES,
+  PRIMARY_PID,
+  promiseCallbacksHaveRun,
+  untypedApp,
+} from './fakes';
 import { create, start } from './setup';
 
+const INIT_TIMEOUT = 30_000;
 const SHUTDOWN_TIMEOUT = 30_000;
+
+const INIT_TIMED_OUT =
+  'app.init() did not finish within 30000ms, exiting. If it needs longer, raise workers.initTimeout.';
 
 describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
   it('starts the app and reports that it is a worker', async () => {
@@ -39,6 +48,73 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
       message: 'app init err: no database',
       meta: failure.stack,
     });
+  });
+
+  it('exits with code 1 when the app does not start within the init timeout, without stopping it', async () => {
+    const app = makeApp({ init: 'never' });
+    const { daemonix, system, log } = create({ isPrimary: false, app });
+
+    // The run never reports: the process has ended.
+    void daemonix.run();
+    await promiseCallbacksHaveRun();
+    assert.deepEqual(system.timers.delays, [INIT_TIMEOUT]);
+    assert.deepEqual(system.process.exits, []);
+    system.timers.fire(INIT_TIMEOUT);
+
+    assert.deepEqual(system.process.exits, [1]);
+    assert.deepEqual(app.calls, ['init']);
+    assert.deepEqual(log.lines.at(-1), {
+      level: 'error',
+      message: INIT_TIMED_OUT,
+    });
+  });
+
+  it('uses the init timeout of the config', async () => {
+    const { daemonix, system, log } = create({
+      isPrimary: false,
+      app: makeApp({ init: 'never' }),
+      workers: { initTimeout: 250 },
+    });
+
+    void daemonix.run();
+    await promiseCallbacksHaveRun();
+    assert.deepEqual(system.timers.delays, [250]);
+    system.timers.fire(250);
+
+    assert.deepEqual(log.at('error'), [
+      'app.init() did not finish within 250ms, exiting. If it needs longer, raise workers.initTimeout.',
+    ]);
+  });
+
+  it('stops the timer of the init timeout when the app has started', async () => {
+    const { system } = await start({ isPrimary: false, app: makeApp() });
+
+    assert.deepEqual(system.timers.delays, []);
+  });
+
+  it('stops the timer of the init timeout when the app fails to start', async () => {
+    const app = makeApp({ init: new Error('no database') });
+
+    const { system } = await start({ isPrimary: false, app });
+
+    assert.deepEqual(system.timers.delays, []);
+  });
+
+  it('holds a shutdown that comes while the app starts to the shutdown timeout, not to the init timeout', async () => {
+    const { daemonix, system, log } = create({
+      isPrimary: false,
+      app: makeApp({ init: 'never', dinit: 'never' }),
+      workers: { initTimeout: 100, shutdownTimeout: 900 },
+    });
+    void daemonix.run();
+    await promiseCallbacksHaveRun();
+
+    system.process.signal('SIGTERM');
+    system.timers.fire(100);
+
+    assert.deepEqual(system.timers.delays, [900]);
+    assert.deepEqual(system.process.exits, []);
+    assert.deepEqual(log.at('error'), []);
   });
 
   it('stops the app once on SIGTERM and exits with code 0', async () => {
@@ -227,7 +303,8 @@ describe('a worker process whose app breaks the contract', () => {
     void daemonix.run();
 
     assert.deepEqual(system.process.exits, [1]);
-    assert.deepEqual(system.timers.delays, []);
+    // Only the timer of the init timeout waits: no shutdown was started.
+    assert.deepEqual(system.timers.delays, [INIT_TIMEOUT]);
     assert.deepEqual(log.messages, [
       'worker started',
       'starting app.init()',

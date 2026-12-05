@@ -10,6 +10,7 @@ describe('parseConfig', () => {
       exitOnUncaughtException: true,
       workers: {
         count: 'auto',
+        initTimeout: 30000,
         restartTimeout: 1000,
         shutdownTimeout: 30000,
       },
@@ -23,6 +24,7 @@ describe('parseConfig', () => {
     assert.equal(config.exitOnUncaughtException, true);
     assert.deepEqual(config.workers, {
       count: 3,
+      initTimeout: 30000,
       restartTimeout: 1000,
       shutdownTimeout: 30000,
     });
@@ -57,6 +59,21 @@ describe('parseConfig', () => {
       "workers.count: expected 'auto' or a whole number from 1 to 4096",
     ],
     ['a count above 4096', { workers: { count: 4097 } }, 'workers.count'],
+    [
+      'an init timeout of 0: a worker gets at least 1 ms to start',
+      { workers: { initTimeout: 0 } },
+      'workers.initTimeout: Too small: expected number to be >=1',
+    ],
+    [
+      'an init timeout a timer cannot hold',
+      { workers: { initTimeout: 2147483648 } },
+      'workers.initTimeout: Too big: expected number to be <=2147483647',
+    ],
+    [
+      'an init timeout that is not whole',
+      { workers: { initTimeout: 1.5 } },
+      'workers.initTimeout',
+    ],
     [
       'a negative restart timeout',
       { workers: { restartTimeout: -1 } },
