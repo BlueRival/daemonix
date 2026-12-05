@@ -1,17 +1,19 @@
 # Daemonix
 
-Daemonix is an awesome tool for managing NodeJS processes/clusters as a daemon in Linux/Unix environments. Daemonix
-will:
+Daemonix runs a Node.js app as a cluster of worker processes on Linux and other Unix systems, and keeps the workers
+running. It is a library: the entry point of your app creates it, and the process manager of your system, such as
+systemd, Docker or Kubernetes, starts and stops that process.
 
-- Cluster your code to take advantage of multiple CPUs
-- Log an uncaught exception and exit the process with code 1, so that a failure is never hidden
-- Handle restarting workers that unexpectedly die or become unresponsive.
-- Work with any CI/CD pattern
-- Work with any process management, whether OS based or home brewed: SystemV, Upstart, PM2, etc.
-- Have no opinion about your code aside from the instantiate, init, dinit life cycle.
+Daemonix:
 
-No, we will never try to make this work for Windows in any way shape or form. It may or may not work for Windows as is,
-and we don't care. ;-)
+- Starts one worker for each CPU, or the number you set, and counts the CPU limit of a container.
+- Starts a new worker when one dies, and when the `init()` of your app does not finish in time.
+- Turns SIGINT and SIGTERM into one orderly shutdown: each worker runs the `dinit()` of your app, within a time limit.
+- Logs an uncaught exception and exits with code 1, so a failure is never hidden.
+- Checks every value it is given, and refuses one that breaks its contract, with a message that says why.
+- Asks nothing of your app but two methods: `init()` to start and `dinit()` to stop.
+
+Daemonix is not tested on Windows and does not support it.
 
 If you want to understand how Daemonix works, see [Deep Dive on Daemonix](#deep-dive-on-daemonix).
 
@@ -680,31 +682,31 @@ handling them together is not scope creep. It is the smallest honest unit of wor
 
 ### Feature Matrix
 
-Legend: ✅ first-class · ⚠️ partial / awkward / opinionated · ❌ not supported · ➖ explicitly out of scope (good thing)
+Yes: supported, first-class. Partial: partial, awkward or opinionated. No: not supported. Not a goal: out of scope on purpose.
 
-| Concern                                                   | **Daemonix**      | **Orchestrator (systemd / Docker / k8s)** | **Daemonix + Orchestrator**    | PM2           | forever | naught | nodemon | native `cluster` |
-| --------------------------------------------------------- | ----------------- | ----------------------------------------- | ------------------------------ | ------------- | ------- | ------ | ------- | ---------------- |
-| Pure library (no global install, no daemon binary)        | ✅                | ❌                                        | ✅                             | ❌            | ❌      | ❌     | ❌      | ✅               |
-| Single, narrow responsibility (SRP)                       | ✅                | ✅                                        | ✅                             | ❌            | ⚠️      | ⚠️     | ⚠️      | ✅               |
-| Multi-CPU clustering with auto worker count               | ✅                | ❌                                        | ✅                             | ✅            | ❌      | ✅     | ❌      | ⚠️ (manual)      |
-| Coherent POSIX signal handling (SIGINT/SIGTERM funneled)  | ✅                | ⚠️                                        | ✅                             | ⚠️            | ❌      | ⚠️     | ❌      | ❌               |
-| Graceful shutdown lifecycle (`init` / `dinit`)            | ✅                | ❌                                        | ✅                             | ⚠️ (events)   | ❌      | ⚠️     | ❌      | ❌               |
-| Bounded shutdown timeout with forced kill                 | ✅                | ✅                                        | ✅                             | ✅            | ❌      | ⚠️     | ❌      | ❌               |
-| Restart on uncaught exception (controlled)                | ⚠️ (workers only) | ⚠️ (whole container)                      | ✅                             | ✅            | ✅      | ✅     | ⚠️      | ❌               |
-| Keeps Node.js processes from running out of memory        | ❌                | ⚠️ (kills the whole container)            | ⚠️ (kills the whole container) | ⚠️ (restarts) | ❌      | ❌     | ❌      | ❌               |
-| Auto start/stop with the server, container, or cluster    | ❌                | ✅                                        | ✅                             | ⚠️            | ❌      | ❌     | ❌      | ❌               |
-| 12-factor logs to stdout/stderr (no log files)            | ✅                | ✅                                        | ✅                             | ❌ (own)      | ❌      | ⚠️     | ⚠️      | ✅               |
-| 12-factor config from the environment                     | ✅                | ✅                                        | ✅                             | ⚠️ (JSON)     | ⚠️      | ⚠️     | ⚠️      | ✅               |
-| No PID files, no state on disk                            | ✅                | ✅                                        | ✅                             | ❌            | ❌      | ❌     | ❌      | ✅               |
-| Container-native (PID 1 friendly, no double supervisor)   | ✅                | ✅                                        | ✅                             | ❌            | ❌      | ⚠️     | ❌      | ✅               |
-| Works under any orchestrator (k8s, ECS, Nomad, Cloud Run) | ✅                | n/a                                       | ✅                             | ⚠️            | ⚠️      | ⚠️     | ❌      | ✅               |
-| Tiny dependency footprint                                 | ✅ (1 dep)        | n/a                                       | ✅ (1 dep)                     | ❌ (large)    | ⚠️      | ⚠️     | ⚠️      | ✅               |
-| TypeScript types shipped                                  | ✅                | n/a                                       | ✅                             | ⚠️            | ❌      | ❌     | ⚠️      | ✅ (via @types)  |
-| Bundles a deploy / monitoring / log-rotation product      | ➖                | ➖                                        | ➖                             | ✅ (PM2+)     | ❌      | ❌     | ❌      | ➖               |
-| File-watching / dev reload                                | ➖                | ❌                                        | ➖                             | ✅            | ✅      | ❌     | ✅      | ❌               |
-| Windows support                                           | ➖                | ⚠️                                        | ➖                             | ✅            | ✅      | ❌     | ✅      | ✅               |
+| Concern                                                   | **Daemonix**           | **Orchestrator (systemd / Docker / k8s)** | **Daemonix + Orchestrator**         | PM2                | forever | naught  | nodemon | native `cluster` |
+| --------------------------------------------------------- | ---------------------- | ----------------------------------------- | ----------------------------------- | ------------------ | ------- | ------- | ------- | ---------------- |
+| Pure library (no global install, no daemon binary)        | Yes                    | No                                        | Yes                                 | No                 | No      | No      | No      | Yes              |
+| Single, narrow responsibility (SRP)                       | Yes                    | Yes                                       | Yes                                 | No                 | Partial | Partial | Partial | Yes              |
+| Multi-CPU clustering with auto worker count               | Yes                    | No                                        | Yes                                 | Yes                | No      | Yes     | No      | Partial (manual) |
+| Coherent POSIX signal handling (SIGINT/SIGTERM funneled)  | Yes                    | Partial                                   | Yes                                 | Partial            | No      | Partial | No      | No               |
+| Graceful shutdown lifecycle (`init` / `dinit`)            | Yes                    | No                                        | Yes                                 | Partial (events)   | No      | Partial | No      | No               |
+| Bounded shutdown timeout with forced kill                 | Yes                    | Yes                                       | Yes                                 | Yes                | No      | Partial | No      | No               |
+| Restart on uncaught exception (controlled)                | Partial (workers only) | Partial (whole container)                 | Yes                                 | Yes                | Yes     | Yes     | Partial | No               |
+| Keeps Node.js processes from running out of memory        | No                     | Partial (kills the whole container)       | Partial (kills the whole container) | Partial (restarts) | No      | No      | No      | No               |
+| Auto start/stop with the server, container, or cluster    | No                     | Yes                                       | Yes                                 | Partial            | No      | No      | No      | No               |
+| 12-factor logs to stdout/stderr (no log files)            | Yes                    | Yes                                       | Yes                                 | No (own)           | No      | Partial | Partial | Yes              |
+| 12-factor config from the environment                     | Yes                    | Yes                                       | Yes                                 | Partial (JSON)     | Partial | Partial | Partial | Yes              |
+| No PID files, no state on disk                            | Yes                    | Yes                                       | Yes                                 | No                 | No      | No      | No      | Yes              |
+| Container-native (PID 1 friendly, no double supervisor)   | Yes                    | Yes                                       | Yes                                 | No                 | No      | Partial | No      | Yes              |
+| Works under any orchestrator (k8s, ECS, Nomad, Cloud Run) | Yes                    | n/a                                       | Yes                                 | Partial            | Partial | Partial | No      | Yes              |
+| Tiny dependency footprint                                 | Yes (1 dep)            | n/a                                       | Yes (1 dep)                         | No (large)         | Partial | Partial | Partial | Yes              |
+| TypeScript types shipped                                  | Yes                    | n/a                                       | Yes                                 | Partial            | No      | No      | Partial | Yes (via @types) |
+| Bundles a deploy / monitoring / log-rotation product      | Not a goal             | Not a goal                                | Not a goal                          | Yes (PM2+)         | No      | No      | No      | Not a goal       |
+| File-watching / dev reload                                | Not a goal             | No                                        | Not a goal                          | Yes                | Yes     | No      | Yes     | No               |
+| Windows support                                           | Not a goal             | Partial                                   | Not a goal                          | Yes                | Yes     | No      | Yes     | Yes              |
 
-The rows marked ➖ for Daemonix are **deliberate non-goals**. We treat the absence of those features as a feature.
+Daemonix leaves out the rows marked Not a goal on purpose: each is a job for another tool.
 
 No tool in the table keeps a Node.js process from exhausting its heap, or all of them together from exhausting the
 memory of the system. None of them controls how much memory your code uses. An orchestrator can only kill the
@@ -714,7 +716,7 @@ act after the memory is gone. Preventing it is sizing: see [Sizing CPU and Memor
 A few notes on how to read the matrix:
 
 - **Daemonix** by itself does not know how to start your service when the machine boots, or how to stop it
-  cleanly when the machine shuts down. That is a job for the OS / orchestrator. So Daemonix gets a ❌ on the
+  cleanly when the machine shuts down. That is a job for the OS / orchestrator. So Daemonix gets a No on the
   "auto start/stop with the server, container, or cluster" row, on purpose.
 - **Daemonix + Orchestrator** is the intended deployment shape. The orchestrator handles boot, host failure,
   scaling, and shutdown lifecycle; Daemonix handles in-process clustering, signal coherence, and graceful
@@ -1058,7 +1060,6 @@ Things to do:
 - No comment that switches a lint rule or the type check off for the code next to it, such as
   `// oxlint-disable-next-line` or `// @ts-ignore`. `npm run lint` fails on each of them: `lint/suppressions.mts`
   reads every JavaScript and TypeScript file for them. A rule changes only in `.oxlintrc.json` or `tsconfig.json`.
-- Code must be awesome!
 
 ### Releases
 
