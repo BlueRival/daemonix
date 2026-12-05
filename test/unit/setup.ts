@@ -11,6 +11,7 @@ import {
 export interface Setup {
   readonly isPrimary: boolean;
   readonly app?: TestApp;
+  readonly exitOnUncaughtException?: boolean;
   readonly workers?: WorkersConfig;
   readonly cores?: FakeOptions['cores'];
   readonly files?: FakeOptions['files'];
@@ -27,6 +28,7 @@ export interface Started {
 export function create({
   isPrimary,
   app = asyncApp(),
+  exitOnUncaughtException = true,
   workers = {},
   cores,
   files,
@@ -37,7 +39,7 @@ export function create({
     ...(files === undefined ? {} : { files }),
   });
   const log = new FakeLog();
-  const config: Config = { log: log.log, workers };
+  const config: Config = { log: log.log, exitOnUncaughtException, workers };
   return { daemonix: new Daemonix(app, config, system), system, log, app };
 }
 

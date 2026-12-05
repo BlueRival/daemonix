@@ -9,13 +9,13 @@ import { describeThrown } from './thrown';
 const EXIT_UNCAUGHT_EXCEPTION = 1;
 const EXIT_CONTRACT_BROKEN = 1;
 
-const NO_RESTART_WARNING =
-  'DAEMONIX RUNNING WITH restartOnException set to FALSE. THIS SHOULD ONLY BE USED FOR DEBUG AND TESTING. DO NOT RUN THIS IN PRODUCTION.';
+const NO_EXIT_WARNING =
+  'DAEMONIX RUNNING WITH exitOnUncaughtException set to FALSE. THIS SHOULD ONLY BE USED FOR DEBUG AND TESTING. DO NOT RUN THIS IN PRODUCTION.';
 
-/** Logs the warning against running with restartOnException off, when it is off. */
-export function warnWhenNotRestarting({ config }: Context): void {
-  if (!config.workers.restartOnException) {
-    config.log('error', NO_RESTART_WARNING);
+/** Logs the warning against running with exitOnUncaughtException off, when it is off. */
+export function warnWhenNotExiting({ config }: Context): void {
+  if (!config.exitOnUncaughtException) {
+    config.log('error', NO_EXIT_WARNING);
   }
 }
 
@@ -37,9 +37,9 @@ export function onUncaughtException(
   const { message, stack } = describeThrown(thrown);
   const what =
     where === undefined ? 'UNCAUGHT EXCEPTION' : `UNCAUGHT EXCEPTION ${where}`;
-  warnWhenNotRestarting(context);
+  warnWhenNotExiting(context);
   config.log('error', `${what}: ${message}`, stack);
-  if (config.workers.restartOnException) {
+  if (config.exitOnUncaughtException) {
     system.process.exit(EXIT_UNCAUGHT_EXCEPTION);
   }
 }
@@ -47,7 +47,7 @@ export function onUncaughtException(
 /**
  * The code Daemonix was given broke the contract. Daemonix does not guess what the code
  * meant: it logs what the code did, with the stack trace of the error, and the process ends
- * with an error code. restartOnException does not change this.
+ * with an error code. exitOnUncaughtException does not change this.
  */
 export function onBrokenContract(
   { config, system }: Context,

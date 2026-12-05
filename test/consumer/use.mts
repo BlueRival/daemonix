@@ -20,10 +20,13 @@ const workers: Types.WorkersConfig = {
   count: 'auto',
   restartTimeout: 1000,
   shutdownTimeout: 30000,
-  restartOnException: true,
 };
 
-const config: Types.Config = { log, workers };
+const config: Types.Config = {
+  log,
+  exitOnUncaughtException: true,
+  workers,
+};
 
 const daemonix = new Daemonix(new MyApp(), config);
 

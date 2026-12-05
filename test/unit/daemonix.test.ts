@@ -95,14 +95,18 @@ describe('Daemonix', () => {
     assert.equal(system.cluster.forked.length, 1);
   });
 
-  it('warns at the start when restartOnException is off', async () => {
+  it('warns at the start when exitOnUncaughtException is off', async () => {
     const { log } = await start({
       isPrimary: true,
-      workers: { count: 1, restartOnException: false },
+      exitOnUncaughtException: false,
+      workers: { count: 1 },
     });
 
     assert.equal(log.at('error').length, 1);
-    assert.match(log.at('error')[0] ?? '', /restartOnException set to FALSE/);
+    assert.match(
+      log.at('error')[0] ?? '',
+      /exitOnUncaughtException set to FALSE/,
+    );
   });
 
   it('exits when stop() is called before run()', async () => {
@@ -356,10 +360,11 @@ describe('Daemonix: a callback that fails', () => {
     assert.deepEqual(system.process.exits, [1]);
   });
 
-  it('logs it and keeps running when restartOnException is off', async () => {
+  it('logs it and keeps running when exitOnUncaughtException is off', async () => {
     const { daemonix, system, log } = create({
       isPrimary: true,
-      workers: { count: 1, restartOnException: false },
+      exitOnUncaughtException: false,
+      workers: { count: 1 },
     });
 
     callUntyped(daemonix, 'run', throwsFailure);

@@ -36,21 +36,40 @@ const logSchema = z.custom<LogCallback>(
 
 const timeoutSchema = z.int().min(0).max(MAX_TIMEOUT_MS);
 
-const workersSchema = z.strictObject({
-  count: z
-    .union(
-      [z.literal('auto'), z.int().min(1).max(MAX_WORKER_COUNT)],
-      `expected 'auto' or a whole number from 1 to ${String(MAX_WORKER_COUNT)}`,
-    )
-    .default('auto'),
-  restartOnException: z.boolean().default(true),
-  restartTimeout: timeoutSchema.default(DEFAULT_RESTART_TIMEOUT_MS),
-  shutdownTimeout: timeoutSchema.default(DEFAULT_SHUTDOWN_TIMEOUT_MS),
-});
+// The name exitOnUncaughtException had in version 3, where it was one of the worker settings.
+const NAME_IN_VERSION_3 = 'restartOnException';
+
+const workersSchema = z.strictObject(
+  {
+    count: z
+      .union(
+        [z.literal('auto'), z.int().min(1).max(MAX_WORKER_COUNT)],
+        `expected 'auto' or a whole number from 1 to ${String(MAX_WORKER_COUNT)}`,
+      )
+      .default('auto'),
+    restartTimeout: timeoutSchema.default(DEFAULT_RESTART_TIMEOUT_MS),
+    shutdownTimeout: timeoutSchema.default(DEFAULT_SHUTDOWN_TIMEOUT_MS),
+  },
+  {
+    // A config written for version 3 is told where its setting went. Every other problem
+    // keeps the words of zod.
+    error: issue => {
+      if (
+        issue.code !== 'unrecognized_keys' ||
+        !issue.keys.includes(NAME_IN_VERSION_3)
+      ) {
+        return undefined;
+      }
+      const unrecognized = issue.keys.map(key => `"${key}"`).join(', ');
+      return `Unrecognized: ${unrecognized}. "${NAME_IN_VERSION_3}" is now "exitOnUncaughtException", at the top level of the config.`;
+    },
+  },
+);
 
 const configSchema = z
   .strictObject({
     log: logSchema.optional(),
+    exitOnUncaughtException: z.boolean().default(true),
     workers: workersSchema.prefault({}),
   })
   .prefault({});

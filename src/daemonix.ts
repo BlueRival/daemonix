@@ -11,7 +11,7 @@ import {
 } from './callback';
 import { parseConfig, type Config } from './config';
 import * as CONSTANTS from './constants';
-import { onUncaughtException, warnWhenNotRestarting } from './fatal';
+import { onUncaughtException, warnWhenNotExiting } from './fatal';
 import { Lifecycle } from './lifecycle';
 import { guardLog, ownLog } from './log';
 import { PrimaryRole } from './primary';
@@ -122,7 +122,7 @@ export class Daemonix {
       pid: system.process.pid,
     });
     lifecycle.set('running');
-    warnWhenNotRestarting(this.#context);
+    warnWhenNotExiting(this.#context);
     this.#listen(role);
     await role.start();
     return isPrimary

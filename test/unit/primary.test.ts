@@ -562,10 +562,11 @@ describe('the primary process: an uncaught exception', () => {
     assert.deepEqual(system.process.kills, []);
   });
 
-  it('keeps running when restartOnException is off', async () => {
+  it('keeps running when exitOnUncaughtException is off', async () => {
     const { system } = await start({
       isPrimary: true,
-      workers: { count: 1, restartOnException: false },
+      exitOnUncaughtException: false,
+      workers: { count: 1 },
     });
 
     system.process.throwUncaught(failure);

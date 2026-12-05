@@ -158,11 +158,11 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
     });
   });
 
-  it('keeps running after an uncaught exception when restartOnException is off', async () => {
+  it('keeps running after an uncaught exception when exitOnUncaughtException is off', async () => {
     const { system, log } = await start({
       isPrimary: false,
       app: makeApp(),
-      workers: { restartOnException: false },
+      exitOnUncaughtException: false,
     });
 
     system.process.throwUncaught(new Error('look at me in a debugger'));
@@ -170,8 +170,14 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
     assert.deepEqual(system.process.kills, []);
     assert.deepEqual(system.process.exits, []);
     assert.equal(log.at('error').length, 3);
-    assert.match(log.at('error')[0] ?? '', /restartOnException set to FALSE/);
-    assert.match(log.at('error')[1] ?? '', /restartOnException set to FALSE/);
+    assert.match(
+      log.at('error')[0] ?? '',
+      /exitOnUncaughtException set to FALSE/,
+    );
+    assert.match(
+      log.at('error')[1] ?? '',
+      /exitOnUncaughtException set to FALSE/,
+    );
   });
 });
 
@@ -236,7 +242,7 @@ describe('a worker process whose app breaks the contract', () => {
     );
   });
 
-  it('exits with code 1 also when restartOnException is off', () => {
+  it('exits with code 1 also when exitOnUncaughtException is off', () => {
     const app = untypedApp({
       init: done => {
         done('0');
@@ -245,7 +251,7 @@ describe('a worker process whose app breaks the contract', () => {
     const { daemonix, system } = create({
       isPrimary: false,
       app,
-      workers: { restartOnException: false },
+      exitOnUncaughtException: false,
     });
 
     void daemonix.run();

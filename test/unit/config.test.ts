@@ -7,9 +7,9 @@ const givenLog = (): void => {};
 describe('parseConfig', () => {
   it('fills in every worker setting when nothing is given, and no log function', () => {
     assert.deepEqual(parseConfig(undefined), {
+      exitOnUncaughtException: true,
       workers: {
         count: 'auto',
-        restartOnException: true,
         restartTimeout: 1000,
         shutdownTimeout: 30000,
       },
@@ -20,9 +20,9 @@ describe('parseConfig', () => {
     const config = parseConfig({ log: givenLog, workers: { count: 3 } });
 
     assert.equal(config.log, givenLog);
+    assert.equal(config.exitOnUncaughtException, true);
     assert.deepEqual(config.workers, {
       count: 3,
-      restartOnException: true,
       restartTimeout: 1000,
       shutdownTimeout: 30000,
     });
@@ -32,6 +32,13 @@ describe('parseConfig', () => {
     const config = parseConfig({ workers: { count: undefined } });
 
     assert.equal(config.workers.count, 'auto');
+  });
+
+  it('takes exitOnUncaughtException as given', () => {
+    assert.equal(
+      parseConfig({ exitOnUncaughtException: false }).exitOnUncaughtException,
+      false,
+    );
   });
 
   it('gives each call its own values', () => {
@@ -61,9 +68,19 @@ describe('parseConfig', () => {
       'workers.shutdownTimeout',
     ],
     [
-      'a restartOnException that is not true or false',
-      { workers: { restartOnException: 'no' } },
-      'workers.restartOnException',
+      'an exitOnUncaughtException that is not true or false',
+      { exitOnUncaughtException: 'no' },
+      'exitOnUncaughtException: Invalid input: expected boolean, received string',
+    ],
+    [
+      'the name the setting had in version 3, and says what to use now',
+      { workers: { restartOnException: false } },
+      '  workers: Unrecognized: "restartOnException". "restartOnException" is now "exitOnUncaughtException", at the top level of the config.',
+    ],
+    [
+      'the name the setting had in version 3 next to another unknown setting, and names both',
+      { workers: { cuont: 2, restartOnException: false } },
+      '  workers: Unrecognized: "cuont", "restartOnException". "restartOnException" is now',
     ],
     ['a log that is not a function', { log: 'console' }, 'log'],
     ['a setting it does not know', { workers: { cuont: 2 } }, 'cuont'],
