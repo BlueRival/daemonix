@@ -25,7 +25,8 @@ export function warnWhenNotRestarting({ config }: Context): void {
  * code tells whatever started the process that it failed.
  *
  * @param where For an exception that Daemonix caught itself, in code it was given at a point
- *   where nothing can take the exception: where that was, as in `in the callback of run()`.
+ *   where nothing can take the exception: where that was, as in
+ *   `in the callback given to run()`.
  */
 export function onUncaughtException(
   context: Context,

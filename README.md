@@ -43,6 +43,7 @@ What changes for your code when you move from version 3:
 - [Basic Usage](#basic-usage)
 - [Advanced Usage](#advanced-usage)
 - [The Contract](#the-contract)
+  - [Functions you pass to Daemonix](#functions-you-pass-to-daemonix)
   - [Why Daemonix is this strict](#why-daemonix-is-this-strict)
 - [Uncaught Exceptions](#uncaught-exceptions)
 - [Sizing CPU and Memory](#sizing-cpu-and-memory)
@@ -236,6 +237,10 @@ daemonix config is not valid:
 
 Each method returns a promise when it is called without a callback, and returns nothing when it is given one.
 
+A method takes a callback function, or no argument. Given anything else, such as `run('yes')`, the method throws a
+`ContractError` and starts nothing. A callback gets `null` as its first argument when the method succeeded, and the
+`Error` when it failed.
+
 | Method              | What it does                                                                                     | When it reports back                                                                                                             |
 | ------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `run()`             | Starts Daemonix. The primary process starts the workers. Each worker process calls `app.init()`. | In the primary: when the workers have been started, without waiting for their `init()`. In a worker: when `init()` has finished. |
@@ -243,6 +248,7 @@ Each method returns a promise when it is called without a callback, and returns 
 | `waitForShutdown()` | Nothing by itself: it waits.                                                                     | When the graceful shutdown is finished. The process exits right after. At once when Daemonix is not running.                     |
 
 `run()` reports the kind of process: `CONSTANTS.PROCESS_TYPES.PRIMARY` (0) or `CONSTANTS.PROCESS_TYPES.WORKER` (1).
+A callback gets it as its second argument.
 
 - Daemonix runs once in a process. A second `run()` fails with an error.
 - A worker in which `app.init()` fails logs the error and exits with code 1. The primary process starts a new worker
@@ -258,6 +264,8 @@ Each method returns a promise when it is called without a callback, and returns 
 - A shutdown that is forced reports nothing: the process is killed. That is the primary process after a second
   signal to stop or after `workers.shutdownTimeout`.
 - An uncaught exception reports nothing either: the process exits at once with code 1.
+- A callback that throws, or that returns a promise that is rejected, is handled as an
+  [uncaught exception](#uncaught-exceptions). The log line says which callback it was.
 - When a worker is stopped by itself, with `stop()` or with SIGTERM to that worker, the primary process starts a new
   worker in its place.
 
@@ -396,6 +404,34 @@ value passed to `done`, and a method that returns a wrong value or a promise of 
 not see a second call of `done`, or a method that returns a promise and also calls `done`. Daemonix checks every rule
 while the code runs, for apps written in JavaScript and for what the compiler cannot see.
 
+### Functions you pass to Daemonix
+
+Daemonix trusts no function it is given. It calls each one inside a trap. Whatever the function throws, and whatever
+becomes of a promise it returns, has one outcome, and Daemonix decides it:
+
+| Function                                                     | When it throws, or its promise is rejected                                                                     |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `app.init()` and `app.dinit()`                               | An `Error` is a failure of the method. Any other value breaks the contract, as described above.                |
+| `config.log`                                                 | Daemonix writes the error and the line that was not logged to stderr, and carries on.                          |
+| A callback given to `run()`, `stop()` or `waitForShutdown()` | Daemonix handles it as an [uncaught exception](#uncaught-exceptions). The log line says which callback it was. |
+
+`run()`, `stop()` and `waitForShutdown()` take a callback function, or no argument. Given anything else, the method
+throws a `ContractError` before it starts anything:
+
+```
+daemonix contract broken: run() was called with 'yes'. run() takes a callback function, or no argument.
+```
+
+A callback that throws, or that returns a promise that is rejected, gets this line in the log, with its stack trace:
+
+```
+UNCAUGHT EXCEPTION in the callback given to run(): no database
+```
+
+Daemonix does not wait for a callback, and it does not look at a value the callback returns.
+
+In TypeScript a wrong argument to `run()`, `stop()` or `waitForShutdown()` does not compile.
+
 ### Why Daemonix is this strict
 
 Daemonix is strict because we care whether your app stays up.
@@ -425,9 +461,15 @@ The line Daemonix logs has the level `error`, the message `UNCAUGHT EXCEPTION: `
 and the stack trace as `meta`. JavaScript can throw any value. When the value is not an Error, the message shows the
 value, as in `UNCAUGHT EXCEPTION: a value that is not an Error was thrown: null`, and there is no stack trace.
 
-Daemonix catches an exception itself where code it was given throws and nothing else can take the exception. It
-handles that exception the same way, and the message says where it was thrown, as in
-`UNCAUGHT EXCEPTION in app.init() after it called done: no database`.
+Daemonix catches an exception itself where code it was given throws and nothing else can take the exception: a
+method of the app that throws after it called `done`, and a callback given to `run()`, `stop()` or
+`waitForShutdown()` that throws or returns a promise that is rejected. It handles that exception the same way, and
+the message says where it was thrown:
+
+```
+UNCAUGHT EXCEPTION in app.init() after it called done: no database
+UNCAUGHT EXCEPTION in the callback given to run(): no database
+```
 
 The process exits as soon as the log function returns. Daemonix does not wait for a log function that writes later:
 one that collects lines and writes them in batches, or that returns a promise, can lose this line. Daemonix's own log

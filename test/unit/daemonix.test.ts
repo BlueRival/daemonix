@@ -6,8 +6,26 @@ import DefaultExport, {
   type Types,
 } from '../../src/index';
 import ImportEntry, * as importEntry from '../../src/index.mjs';
-import { asyncApp, FakeSystem, NOT_AN_ERROR } from './fakes';
+import type { Unchecked } from '../../src/parse';
+import {
+  asyncApp,
+  FakeSystem,
+  NOT_AN_ERROR,
+  promiseCallbacksHaveRun,
+} from './fakes';
 import { create, start } from './setup';
+
+// The methods of Daemonix that take a callback.
+const METHODS = ['run', 'stop', 'waitForShutdown'] as const;
+
+// Calls a method the way code written in JavaScript can: nothing checks the argument.
+function callUntyped(
+  daemonix: Daemonix,
+  method: (typeof METHODS)[number],
+  given: Unchecked,
+): void {
+  Reflect.apply(daemonix[method], daemonix, [given]);
+}
 
 describe('Daemonix', () => {
   it('is the default export and a named export', () => {
@@ -200,6 +218,177 @@ describe('Daemonix with callbacks', () => {
 
     assert.deepEqual(await Promise.all([stopped, waited]), [null, null]);
   });
+});
+
+describe('Daemonix: a method given something that is not a callback', () => {
+  it.each(METHODS)(
+    '%s() throws a ContractError that shows what it was given',
+    method => {
+      const { daemonix } = create({ isPrimary: true, workers: { count: 1 } });
+
+      assert.throws(
+        () => {
+          callUntyped(daemonix, method, 'yes');
+        },
+        {
+          name: 'ContractError',
+          message: `daemonix contract broken: ${method}() was called with 'yes'. ${method}() takes a callback function, or no argument.`,
+        },
+      );
+    },
+  );
+
+  it('takes null for something that is not a callback', () => {
+    const { daemonix } = create({ isPrimary: true, workers: { count: 1 } });
+
+    assert.throws(
+      () => {
+        callUntyped(daemonix, 'run', null);
+      },
+      {
+        name: 'ContractError',
+        message:
+          'daemonix contract broken: run() was called with null. run() takes a callback function, or no argument.',
+      },
+    );
+  });
+
+  it.each(METHODS)('%s() starts nothing', method => {
+    const { daemonix, system, log } = create({
+      isPrimary: true,
+      workers: { count: 1 },
+    });
+
+    assert.throws(() => {
+      callUntyped(daemonix, method, 42);
+    });
+
+    assert.deepEqual(log.lines, []);
+    assert.deepEqual(system.cluster.forked, []);
+    assert.deepEqual(system.timers.delays, []);
+    assert.deepEqual(system.process.exits, []);
+  });
+
+  it('runs all the same when it is called correctly afterwards', async () => {
+    const { daemonix } = create({ isPrimary: true, workers: { count: 1 } });
+
+    assert.throws(() => {
+      callUntyped(daemonix, 'run', 'yes');
+    });
+
+    assert.equal(await daemonix.run(), CONSTANTS.PROCESS_TYPES.PRIMARY);
+  });
+});
+
+const callbackFailure = new Error('the callback failed');
+
+function throwsFailure(): never {
+  throw callbackFailure;
+}
+
+async function rejectsWithFailure(): Promise<void> {
+  await Promise.reject(callbackFailure);
+}
+
+// Code written in JavaScript can throw any value, also one that is not an Error.
+function throwsWhatIsNotAnError(): never {
+  throw NOT_AN_ERROR;
+}
+
+async function resolvesWithValue(): Promise<number> {
+  return await Promise.resolve(42);
+}
+
+describe('Daemonix: a callback that fails', () => {
+  it.each(METHODS)(
+    'logs what the callback given to %s() threw, with where it was thrown, and exits with code 1',
+    async method => {
+      const { daemonix, system, log } = create({
+        isPrimary: true,
+        workers: { count: 1 },
+      });
+
+      callUntyped(daemonix, method, throwsFailure);
+      await promiseCallbacksHaveRun();
+
+      assert.deepEqual(log.lines.at(-1), {
+        level: 'error',
+        message: `UNCAUGHT EXCEPTION in the callback given to ${method}(): the callback failed`,
+        meta: callbackFailure.stack,
+      });
+      assert.deepEqual(system.process.exits, [1]);
+    },
+  );
+
+  it.each(METHODS)(
+    'does the same when the callback given to %s() returns a promise that is rejected',
+    async method => {
+      const { daemonix, system, log } = create({
+        isPrimary: true,
+        workers: { count: 1 },
+      });
+
+      callUntyped(daemonix, method, rejectsWithFailure);
+      await promiseCallbacksHaveRun();
+
+      assert.deepEqual(log.lines.at(-1), {
+        level: 'error',
+        message: `UNCAUGHT EXCEPTION in the callback given to ${method}(): the callback failed`,
+        meta: callbackFailure.stack,
+      });
+      assert.deepEqual(system.process.exits, [1]);
+    },
+  );
+
+  it('shows what the callback threw when that is not an Error', async () => {
+    const { daemonix, system, log } = create({ isPrimary: true });
+
+    callUntyped(daemonix, 'waitForShutdown', throwsWhatIsNotAnError);
+    await promiseCallbacksHaveRun();
+
+    assert.deepEqual(log.lines, [
+      {
+        level: 'error',
+        message:
+          "UNCAUGHT EXCEPTION in the callback given to waitForShutdown(): a value that is not an Error was thrown: { name: 'NotAnError', message: 'only looks like an Error' }",
+      },
+    ]);
+    assert.deepEqual(system.process.exits, [1]);
+  });
+
+  it('logs it and keeps running when restartOnException is off', async () => {
+    const { daemonix, system, log } = create({
+      isPrimary: true,
+      workers: { count: 1, restartOnException: false },
+    });
+
+    callUntyped(daemonix, 'run', throwsFailure);
+    await promiseCallbacksHaveRun();
+
+    assert.deepEqual(log.lines.at(-1), {
+      level: 'error',
+      message:
+        'UNCAUGHT EXCEPTION in the callback given to run(): the callback failed',
+      meta: callbackFailure.stack,
+    });
+    assert.deepEqual(system.process.exits, []);
+  });
+
+  it.each([
+    ['a value', (): number => 42],
+    ['a promise that resolves with a value', resolvesWithValue],
+  ])(
+    'does not look at what a callback returns: %s',
+    async (_what, callback) => {
+      const { daemonix, system, log } = create({ isPrimary: true });
+
+      callUntyped(daemonix, 'waitForShutdown', callback);
+      await promiseCallbacksHaveRun();
+
+      assert.deepEqual(log.lines, []);
+      assert.deepEqual(system.process.exits, []);
+    },
+  );
 });
 
 describe('Daemonix: an uncaught exception', () => {

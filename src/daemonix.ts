@@ -1,6 +1,14 @@
 // Daemonix: runs an app in a cluster of worker processes, and stops it gracefully.
 
 import { parseApp, type App } from './app';
+import {
+  report,
+  requireCallback,
+  type Callback,
+  type DoneCallback,
+  type MethodWithCallback,
+  type RunCallback,
+} from './callback';
 import { parseConfig, type Config } from './config';
 import * as CONSTANTS from './constants';
 import { onUncaughtException, warnWhenNotRestarting } from './fatal';
@@ -9,35 +17,10 @@ import { guardLog, ownLog } from './log';
 import { PrimaryRole } from './primary';
 import { finishAndExit, type Context, type Role } from './role';
 import { nodeSystem, type System } from './system';
-import { asError } from './thrown';
 import type { ProcessTypeValues } from './types';
 import { WorkerRole } from './worker';
 
 const EXIT_OK = 0;
-
-export type DoneCallback = (error: Error | null) => void;
-
-export type RunCallback = (
-  error: Error | null,
-  type?: ProcessTypeValues,
-) => void;
-
-// Reports the outcome of a promise to a Node.js style callback. Code outside Daemonix may
-// throw a value that is not an Error. The callback is promised an Error, so it gets one
-// that shows the value.
-function report<Value>(
-  promise: Promise<Value>,
-  done: (error: Error | null, value?: Value) => void,
-): void {
-  promise.then(
-    value => {
-      done(null, value);
-    },
-    caught => {
-      done(asError(caught));
-    },
-  );
-}
 
 export class Daemonix {
   readonly CONSTANTS = CONSTANTS;
@@ -79,12 +62,8 @@ export class Daemonix {
   run(): Promise<ProcessTypeValues>;
   run(done: RunCallback): void;
   run(done?: RunCallback): Promise<ProcessTypeValues> | undefined {
-    const running = this.#run();
-    if (done === undefined) {
-      return running;
-    }
-    report(running, done);
-    return undefined;
+    requireCallback('run', done);
+    return this.#report('run', this.#run(), done);
   }
 
   /**
@@ -95,23 +74,37 @@ export class Daemonix {
   stop(): Promise<void>;
   stop(done: DoneCallback): void;
   stop(done?: DoneCallback): Promise<void> | undefined {
-    const stopping = this.#stop();
-    if (done === undefined) {
-      return stopping;
-    }
-    report(stopping, done);
-    return undefined;
+    requireCallback('stop', done);
+    return this.#report('stop', this.#stop(), done);
   }
 
   /** Reports when shutdown is finished, and at once when Daemonix is not running. */
   waitForShutdown(): Promise<void>;
   waitForShutdown(done: DoneCallback): void;
   waitForShutdown(done?: DoneCallback): Promise<void> | undefined {
+    requireCallback('waitForShutdown', done);
     const stopped = this.#context.lifecycle.whenStopped();
+    return this.#report('waitForShutdown', stopped, done);
+  }
+
+  // The outcome of a method goes to the caller one way: as the promise, when the caller
+  // gave no callback, and otherwise to the callback. What the callback throws is an uncaught
+  // exception, and the log line says which callback threw it.
+  #report<Value>(
+    method: MethodWithCallback,
+    outcome: Promise<Value>,
+    done: Callback<Value> | undefined,
+  ): Promise<Value> | undefined {
     if (done === undefined) {
-      return stopped;
+      return outcome;
     }
-    report(stopped, done);
+    report(outcome, done, thrown => {
+      onUncaughtException(
+        this.#context,
+        thrown,
+        `in the callback given to ${method}()`,
+      );
+    });
     return undefined;
   }
 
