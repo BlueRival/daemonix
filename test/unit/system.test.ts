@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'vitest';
+import { describe, it, vi } from 'vitest';
 import { nodeSystem } from '../../src/system';
 
 describe('nodeSystem', () => {
@@ -23,5 +23,16 @@ describe('nodeSystem', () => {
     });
 
     assert.deepEqual(fired, []);
+  });
+
+  it('writes to the error stream through the console of Node.js, as one text', () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+
+    nodeSystem.writeError('first line\nsecond line');
+
+    assert.deepEqual(consoleError.mock.calls, [['first line\nsecond line']]);
+    consoleError.mockRestore();
   });
 });

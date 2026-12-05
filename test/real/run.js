@@ -11,9 +11,9 @@
 // On this machine it checks that require and import both load the package, the number of
 // workers that 'auto' starts, the heap limit each worker gets, that stop() and
 // waitForShutdown() report before the exit, that the primary process keeps running while a
-// worker cannot be started, and that an uncaught exception in the primary process ends it
-// with exit code 1. In containers it checks the number of workers and the heap limit under
-// each CPU and memory limit.
+// worker cannot be started, that a log function that fails stops no process, and that an
+// uncaught exception in the primary process ends it with exit code 1. In containers it
+// checks the number of workers and the heap limit under each CPU and memory limit.
 //
 // Exits with 1 when any run differs from what is expected.
 
@@ -235,6 +235,35 @@ function startFailsCheck(packageFolder) {
   };
 }
 
+// What Daemonix writes to its error stream when the log function fails: once for the
+// primary process, where the function throws, and once for the worker, where it returns a
+// promise that fails.
+const LOG_FAILURES = [
+  'daemonix: the log function (config.log) failed: Error: the log of the primary process is broken',
+  'daemonix: the log function (config.log) failed: Error: the log of the worker is broken',
+];
+
+// A log function that fails must stop neither the primary process nor the worker, and each
+// failure must be on the error stream.
+function logFailsCheck(packageFolder) {
+  const outputFaults = exactFaults({ workers: 1 });
+  return {
+    label:
+      'a log function that fails stops neither the primary process nor the worker',
+    command: process.execPath,
+    args: ['test/real/log-fails.js', packageFolder],
+    faults: (status, got, errors) => [
+      ...outputFaults(status, got),
+      ...failed(
+        LOG_FAILURES.map(text => [
+          errors.includes(text),
+          `expected on the error stream: ${text}`,
+        ]),
+      ),
+    ],
+  };
+}
+
 // Runs one case. Returns true when it did what is wanted. The timeout only ends a run that
 // hangs.
 function check({ label, command, args, cwd = root, faults }) {
@@ -244,7 +273,7 @@ function check({ label, command, args, cwd = root, faults }) {
     timeout: 120000,
   });
   const output = (result.stdout || '').trim();
-  const found = faults(result.status, parse(output));
+  const found = faults(result.status, parse(output), result.stderr || '');
   const pass = found.length === 0;
   console.log(`${pass ? 'pass' : 'FAIL'}  ${label}: ${output || 'no output'}`);
   if (!pass) {
@@ -260,6 +289,7 @@ function hostRuns(packageFolder, scratch) {
     appOnHost(packageFolder),
     waitCheck(packageFolder),
     startFailsCheck(packageFolder),
+    logFailsCheck(packageFolder),
     uncaughtCheck(packageFolder, path.join(scratch, 'notes')),
   ];
 }

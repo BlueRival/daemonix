@@ -222,3 +222,45 @@ describe('Daemonix: an uncaught exception', () => {
     },
   );
 });
+
+describe('Daemonix: a log function that fails', () => {
+  const failure = new Error('disk full');
+  const lost = (line: string): string =>
+    `daemonix: the log function (config.log) failed: ${String(failure.stack)}\n` +
+    `daemonix: the line it did not log: ${line}`;
+
+  it('replaces a worker that died all the same, and writes the line to the error stream', async () => {
+    const { system, log } = await start({
+      isPrimary: true,
+      workers: { count: 1 },
+    });
+    log.failure = failure;
+
+    system.cluster.exitAll();
+
+    assert.deepEqual(system.timers.delays, [1000]);
+    assert.deepEqual(system.errors, [
+      lost('warning: worker 100 exited unexpectedly, restarting in 1000ms'),
+    ]);
+    assert.deepEqual(system.process.exits, []);
+  });
+
+  it.each([
+    ['the primary process', true],
+    ['a worker process', false],
+  ])(
+    'still exits with code 1 on an uncaught exception in %s',
+    async (_kind, isPrimary) => {
+      const { system, log } = await start({ isPrimary });
+      const uncaught = new Error('boom');
+      log.failure = failure;
+
+      system.process.throwUncaught(uncaught);
+
+      assert.deepEqual(system.errors, [
+        lost(`error: UNCAUGHT EXCEPTION: boom\n${String(uncaught.stack)}`),
+      ]);
+      assert.deepEqual(system.process.exits, [1]);
+    },
+  );
+});

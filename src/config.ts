@@ -15,7 +15,10 @@ const DEFAULT_SHUTDOWN_TIMEOUT_MS = 30_000;
 const logLevelSchema = z.enum(['error', 'info', 'warning']);
 
 // What a log line carries besides its message: a stack trace, or the id of a process.
-const logMetaSchema = z.union([z.string(), z.strictObject({ pid: z.int() })]);
+const logMetaSchema = z.union([
+  z.string(),
+  z.strictObject({ pid: z.int() }).readonly(),
+]);
 
 const logFunctionSchema = z.function({
   input: [logLevelSchema, z.string(), logMetaSchema.optional()],

@@ -1,6 +1,6 @@
 // The parts of Node.js that Daemonix uses, as the smallest interfaces it needs. This is the
-// only file that touches the real cluster, process, os, file system and timers. Everything
-// else receives a System, so the tests pass their own.
+// only file that touches the real cluster, process, os, file system, timers and error
+// stream. Everything else receives a System, so the tests pass their own.
 
 import cluster from 'node:cluster';
 import { readFileSync } from 'node:fs';
@@ -62,6 +62,8 @@ export interface System {
   readonly readFile: ReadFile;
   /** Calls back once, after the given number of milliseconds. */
   readonly after: (milliseconds: number, callback: () => void) => Cancel;
+  /** Writes one text, and a line end, to the error stream of the process. */
+  readonly writeError: (text: string) => void;
 }
 
 function after(milliseconds: number, callback: () => void): Cancel {
@@ -71,6 +73,13 @@ function after(milliseconds: number, callback: () => void): Cancel {
   };
 }
 
+// Through the console, and not process.stderr.write: when the stream reports an error for
+// a write, with nothing listening, that error is an uncaught exception. The console of
+// Node.js listens for it and drops it.
+function writeError(text: string): void {
+  console.error(text);
+}
+
 /** The real Node.js this process runs on. */
 export const nodeSystem: System = {
   cluster,
@@ -78,4 +87,5 @@ export const nodeSystem: System = {
   os,
   readFile: readFileSync,
   after,
+  writeError,
 };

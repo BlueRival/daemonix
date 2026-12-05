@@ -260,6 +260,10 @@ error when `new Daemonix()` runs.
 A function that gets every line Daemonix logs. The default logs nothing. Since this is logging outside your app, and
 probably outside your logging system, we recommend writing to stderr.
 
+A log function that fails does not stop Daemonix. When the function throws, or returns a promise that is rejected,
+Daemonix writes the error and the line that was not logged to stderr, and carries on. Daemonix does not wait for a
+promise that the function returns.
+
 ### config.workers
 
 #### workers.count: default 'auto'
@@ -816,7 +820,8 @@ Things to do:
   `vitest.config.js`. The tests in `test/unit` run Daemonix on stand-ins for the Node.js cluster, process and timers,
   so no test waits for time to pass.
 - `npm run test:real` builds the package and runs it for real on your machine: with `require` and with `import`, with
-  real workers, with a worker that cannot be started, and with an uncaught exception in the primary process.
+  real workers, with a worker that cannot be started, with a log function that fails, and with an uncaught exception
+  in the primary process.
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two
   user files it checks are in `test/consumer`.
 - Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.

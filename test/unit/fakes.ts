@@ -208,6 +208,13 @@ export class FakeSystem implements System {
   readonly readFile: ReadFile;
   readonly after = this.timers.after;
 
+  /** What was written to the error stream of the process, in order. */
+  readonly errors: string[] = [];
+
+  readonly writeError = (text: string): void => {
+    this.errors.push(text);
+  };
+
   constructor({ isPrimary, cores = DEFAULT_CORES, files = {} }: FakeOptions) {
     this.cluster = new FakeCluster(isPrimary);
     this.os = {
@@ -232,9 +239,16 @@ export interface LogLine {
 
 export class FakeLog {
   readonly lines: LogLine[] = [];
+
+  /** When set, the log function logs nothing and throws this. */
+  failure: Error | undefined;
+
   #watchers: { readonly message: string; readonly seen: () => void }[] = [];
 
   readonly log: LogCallback = (level, message, meta) => {
+    if (this.failure !== undefined) {
+      throw this.failure;
+    }
     this.lines.push(
       meta === undefined ? { level, message } : { level, message, meta },
     );

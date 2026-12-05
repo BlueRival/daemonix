@@ -4,6 +4,7 @@ import { parseApp, type App } from './app';
 import { parseConfig, type Config } from './config';
 import * as CONSTANTS from './constants';
 import { Lifecycle } from './lifecycle';
+import { guardLog } from './log';
 import type { Unchecked } from './parse';
 import { PrimaryRole } from './primary';
 import { finishAndExit, type Context, type Role } from './role';
@@ -55,9 +56,16 @@ export class Daemonix {
    *   timers of Node.js.
    */
   constructor(app: App, config?: Config, system: System = nodeSystem) {
+    const parsedApp = parseApp(app);
+    const parsedConfig = parseConfig(config);
     this.#context = {
-      app: parseApp(app),
-      config: parseConfig(config),
+      app: parsedApp,
+      // Every line Daemonix logs goes through the guard, so a log function that fails
+      // cannot end the process.
+      config: {
+        ...parsedConfig,
+        log: guardLog(parsedConfig.log, system.writeError),
+      },
       system,
       lifecycle: new Lifecycle(),
     };
