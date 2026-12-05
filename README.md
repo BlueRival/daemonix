@@ -834,6 +834,8 @@ Things to do:
 - Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.
   The lint covers every JavaScript and TypeScript file, and limits how long, how branched and how hard to follow a
   function in `src` may be. The lint rules of Daemonix's own are in `lint/rules.mts`, and their tests in `test/lint`.
+- `npm run lint` builds the package first. The lint reads the types of the code, and the two user files in
+  `test/consumer` get the types of Daemonix from the built package.
 - No `any`, no `unknown`, no type assertion, no `!` after a value, and no function that calls itself. `npm run lint`
   fails on each of them.
 - In a TypeScript file every lint rule that reads the types of the code is on. Some of what they require: a condition

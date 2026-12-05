@@ -230,6 +230,7 @@
     },
     {
       // These files import the package the way a user of it does, by its default export.
+      // Their types come from the built package, so "npm run lint" builds it first.
       "files": ["test/consumer/**"],
       "rules": { "import/no-named-as-default": "off" }
     }
