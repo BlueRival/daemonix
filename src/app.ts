@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 import { ContractError, show } from './contract';
-import { follow, invoke } from './outside';
+import { invoke, watch } from './outside';
 import { parseWith, type Unchecked } from './parse';
 
 // What done takes: no argument or null for success, an Error for failure.
@@ -85,7 +85,8 @@ const FAILS = 'A method fails with an Error.';
  * throws before it has reported is a failure too. Anything else breaks the contract.
  *
  * Nothing the method does is trusted: each value is checked, and each of the ways to report
- * can come at any time, more than once, or never.
+ * can come at any time, more than once, or never. A second report is a broken contract,
+ * whichever way it comes: a second call of done, or a promise that reports again.
  */
 class Call {
   readonly #name: MethodName;
@@ -147,8 +148,11 @@ class Call {
       this.#broke(`returned a promise and also called done. ${ONE_WAY}`);
     }
     this.#returnedPromise = true;
-    // Both outcomes have a handler, so a rejection is never an uncaught exception.
-    follow(parsed.data).then(this.#resolved, this.#rejected);
+    watch(parsed.data, {
+      resolved: this.#resolved,
+      rejected: this.#rejected,
+      again: this.#reportedAgain,
+    });
   }
 
   readonly #resolved = (value: Unchecked): void => {
@@ -168,6 +172,12 @@ class Call {
     }
     this.#broke(
       `returned a promise that was rejected with ${show(reason)}. ${FAILS}`,
+    );
+  };
+
+  readonly #reportedAgain = (): void => {
+    this.#broke(
+      `returned a promise that reported its outcome more than once. ${ONCE}`,
     );
   };
 

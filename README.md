@@ -361,7 +361,8 @@ and what the contract takes, and the worker exits at once with code 1.
 In both forms a method may throw an `Error` before it has reported. That is a failure too.
 
 A `Promise` is the built-in one of Node.js, which is what an `async` function returns. A promise of another library,
-or any other object with a `then` method, is not one.
+or any other object with a `then` method, is not one. A built-in promise reports once. Daemonix does not rely on that:
+it counts, and a second report from a promise breaks the contract the same way a second call of `done` does.
 
 Each of these breaks the contract:
 
@@ -373,6 +374,7 @@ Each of these breaks the contract:
 | Returns a promise and also calls `done`                                 | `async init(done) { await connect(); done(); }`         |
 | Returns a promise that resolves with a value                            | `init() { return Promise.all([connect(), listen()]); }` |
 | Rejects its promise with a value that is not an `Error`                 | `async init() { throw 'no database'; }`                 |
+| Returns a promise that reports its outcome more than once               | a promise whose `then` method was replaced              |
 | Throws a value that is not an `Error`                                   | `init(done) { throw 'no database'; }`                   |
 
 Arguments to `done` after the first are not looked at, so `connect(done)` works with a `connect` that calls back

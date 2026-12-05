@@ -58,3 +58,49 @@ export function callTrapped<Given extends readonly Unchecked[]>(
   }
   follow(gave.value).then(undefined, failed);
 }
+
+/** Takes what a promise from outside reports. */
+export interface Reports {
+  readonly resolved: (value: Unchecked) => void;
+  readonly rejected: (reason: Unchecked) => void;
+  /** The promise reported again, after its outcome. */
+  readonly again: () => void;
+}
+
+type Report = (value: Unchecked) => void;
+
+// Reading the then method of a promise, and calling it, are both code from outside.
+function callThen(
+  promise: Promise<Unchecked>,
+  resolved: Report,
+  rejected: Report,
+): void {
+  promise.then(resolved, rejected);
+}
+
+/**
+ * Hands what a promise from outside reports to `reports`: its outcome once, and each report
+ * after that as `again`.
+ *
+ * A promise of Node.js reports once, and later. A promise whose then method was replaced
+ * can report any number of times, report while it is called, or throw. What the then method
+ * throws, and what reading it throws, counts as one more report of a failure.
+ */
+export function watch(promise: Promise<Unchecked>, reports: Reports): void {
+  let reported = false;
+  const once =
+    (report: Report): Report =>
+    value => {
+      if (reported) {
+        reports.again();
+        return;
+      }
+      reported = true;
+      report(value);
+    };
+  const rejected = once(reports.rejected);
+  const gave = invoke(callThen, promise, once(reports.resolved), rejected);
+  if (gave.threw) {
+    rejected(gave.value);
+  }
+}

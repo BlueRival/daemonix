@@ -315,18 +315,55 @@ describe('callApp: a method that breaks the contract', () => {
 });
 
 describe('callApp: a promise that does not behave as one', () => {
-  it('takes the first outcome only when the then method of the promise reports three', async () => {
+  it('reports a promise that reports its outcome a second time, after the outcome of the first', async () => {
     const promise = promiseWithThen({
-      value: (resolve: Settle, reject: Settle): void => {
+      value: (resolve: Settle): void => {
         resolve();
-        resolve(42);
-        reject(NOT_AN_ERROR);
+        resolve();
       },
     });
 
     const seen = await call((): object => promise);
 
-    assert.deepEqual(seen, { ended: [SUCCEEDED], broken: [], uncaught: [] });
+    assert.deepEqual(seen, {
+      ended: [SUCCEEDED],
+      broken: [
+        `daemonix contract broken: app.init() returned a promise that reported its outcome more than once. ${ONCE}`,
+      ],
+      uncaught: [],
+    });
+  });
+
+  it('reports a promise that fails after it succeeded', async () => {
+    const promise = promiseWithThen({
+      value: (resolve: Settle, reject: Settle): void => {
+        resolve();
+        reject(new Error('failed after all'));
+      },
+    });
+
+    const seen = await call((): object => promise);
+
+    assert.deepEqual(seen, {
+      ended: [SUCCEEDED],
+      broken: [
+        `daemonix contract broken: app.init() returned a promise that reported its outcome more than once. ${ONCE}`,
+      ],
+      uncaught: [],
+    });
+  });
+
+  it('fails with the Error that the then method of the promise throws', async () => {
+    const failure = new Error('then failed');
+    const promise = promiseWithThen({
+      value: (): never => {
+        throw failure;
+      },
+    });
+
+    const seen = await call((): object => promise);
+
+    assert.deepEqual(seen, { ended: [failure], broken: [], uncaught: [] });
   });
 
   it('fails with the Error that reading the then method of the promise throws', async () => {
