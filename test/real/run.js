@@ -11,8 +11,8 @@
 // On this machine it checks that require and import both load the package, the number of
 // workers that 'auto' starts, the heap limit each worker gets, that stop() and
 // waitForShutdown() report before the exit, that the primary process keeps running while a
-// worker cannot be started, and the new primary process that follows an uncaught exception
-// in the primary. In containers it checks the number of workers and the heap limit under
+// worker cannot be started, and that an uncaught exception in the primary process ends it
+// with exit code 1. In containers it checks the number of workers and the heap limit under
 // each CPU and memory limit.
 //
 // Exits with 1 when any run differs from what is expected.
@@ -119,12 +119,13 @@ function appFaults(want) {
   };
 }
 
-// The reasons the output of a run is not exactly the wanted value.
-function exactFaults(want) {
+// The reasons a run did not print exactly the wanted value, or did not exit with the wanted
+// code.
+function exactFaults(want, exitCode = 0) {
   const wanted = JSON.stringify(want);
   return (status, got) =>
     failed([
-      [status === 0, `exit ${status}`],
+      [status === exitCode, `exit ${status}, expected ${exitCode}`],
       [JSON.stringify(got) === wanted, `expected ${wanted}`],
     ]);
 }
@@ -200,21 +201,16 @@ function importCheck(packageFolder) {
   };
 }
 
-// The new primary process must get the Node.js option and the arguments of the first one,
-// and must start only after both workers of the first one have stopped their app.
-function newPrimaryCheck(packageFolder, notesFile) {
-  const nodeOption = '--max-old-space-size=300';
+// An uncaught exception must end the primary process with exit code 1. Anything printed
+// after the one line means that the app of a worker was stopped, or that a second primary
+// process was started.
+function uncaughtCheck(packageFolder, notesFile) {
   return {
-    label: 'new primary process after an uncaught exception in the primary',
+    label:
+      'an uncaught exception in the primary process ends it with exit code 1',
     command: process.execPath,
-    args: [nodeOption, 'test/real/copy.js', packageFolder, notesFile],
-    faults: exactFaults({
-      newPrimary: true,
-      nodeOptions: [nodeOption],
-      arguments: [packageFolder, notesFile],
-      workers: 2,
-      stoppedBefore: 2,
-    }),
+    args: ['test/real/uncaught.js', packageFolder, notesFile],
+    faults: exactFaults({ workers: 2 }, 1),
   };
 }
 
@@ -264,7 +260,7 @@ function hostRuns(packageFolder, scratch) {
     appOnHost(packageFolder),
     waitCheck(packageFolder),
     startFailsCheck(packageFolder),
-    newPrimaryCheck(packageFolder, path.join(scratch, 'notes')),
+    uncaughtCheck(packageFolder, path.join(scratch, 'notes')),
   ];
 }
 

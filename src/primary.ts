@@ -22,9 +22,6 @@ export class PrimaryRole implements Role {
   // to the primary is open. Only this class changes the set.
   readonly #workers = new Set<WorkerLike>();
 
-  // True while this process is stopping to make room for a new primary process.
-  #startsCopy = false;
-
   // Stops the timer that forces the shutdown. Empty until a shutdown has begun.
   #forceTimers: readonly Cancel[] = [];
 
@@ -54,22 +51,10 @@ export class PrimaryRole implements Role {
     config.log('info', `primary process received ${signal} signal`);
     // A second request to stop means: now.
     if (lifecycle.isShuttingDown) {
-      this.#startsCopy = false;
       this.#force();
       return;
     }
-    this.#stopWorkers('shutting_down');
-  }
-
-  // After an uncaught exception the workers are still sound, so they stop gracefully. A
-  // new primary process is started once they are gone, when the ports are free again.
-  fail(): void {
-    if (this.#context.lifecycle.isShuttingDown) {
-      this.#force();
-      return;
-    }
-    this.#startsCopy = true;
-    this.#stopWorkers('restarting');
+    this.#stopWorkers();
   }
 
   #targetWorkerCount(): number {
@@ -177,9 +162,9 @@ export class PrimaryRole implements Role {
     this.#forkLater();
   }
 
-  #stopWorkers(status: 'restarting' | 'shutting_down'): void {
+  #stopWorkers(): void {
     const { config, lifecycle, system } = this.#context;
-    lifecycle.set(status);
+    lifecycle.set('shutting_down');
     this.#signalWorkers('SIGTERM');
     const cancelForce = system.after(config.workers.shutdownTimeout, () => {
       this.#force();
@@ -211,7 +196,6 @@ export class PrimaryRole implements Role {
     for (const cancel of this.#forceTimers) {
       cancel();
     }
-    this.#startCopy();
     finishAndExit(this.#context, EXIT_OK);
   }
 
@@ -219,19 +203,6 @@ export class PrimaryRole implements Role {
   #force(): void {
     const { process } = this.#context.system;
     this.#signalWorkers('SIGKILL');
-    this.#startCopy();
     process.kill(process.pid, 'SIGKILL');
-  }
-
-  // The same command line this process was started with, Node.js options included.
-  #startCopy(): void {
-    const { config, system } = this.#context;
-    if (!this.#startsCopy) {
-      return;
-    }
-    this.#startsCopy = false;
-    const { argv, execArgv, execPath } = system.process;
-    config.log('info', 'starting a new primary process');
-    system.startDetached(execPath, [...execArgv, ...argv.slice(1)]);
   }
 }

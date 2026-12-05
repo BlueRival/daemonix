@@ -4,9 +4,8 @@
  * stopped: before run(), and again once shutdown is finished.
  * running: started and not asked to stop.
  * shutting_down: asked to stop.
- * restarting: the primary process is stopping its workers to start a new primary process.
  */
-export type Status = 'restarting' | 'running' | 'shutting_down' | 'stopped';
+export type Status = 'running' | 'shutting_down' | 'stopped';
 
 export class Lifecycle {
   #status: Status = 'stopped';

@@ -124,9 +124,6 @@ export interface Kill {
 
 export class FakeProcess extends EventEmitter implements ProcessLike {
   readonly pid = PRIMARY_PID;
-  readonly execPath = '/usr/bin/node';
-  readonly execArgv = ['--max-old-space-size=768'];
-  readonly argv = ['/usr/bin/node', '/srv/app/server.js', '--port', '8080'];
   readonly kills: Kill[] = [];
   readonly exits: number[] = [];
 
@@ -191,11 +188,6 @@ export class FakeTimers {
   }
 }
 
-export interface Detached {
-  readonly command: string;
-  readonly args: readonly string[];
-}
-
 export interface FakeOptions {
   readonly isPrimary: boolean;
   /** The cores of the host. */
@@ -210,7 +202,6 @@ export class FakeSystem implements System {
   readonly cluster: FakeCluster;
   readonly process = new FakeProcess();
   readonly timers = new FakeTimers();
-  readonly detached: Detached[] = [];
   readonly os: OsLike;
   readonly readFile: ReadFile;
   readonly after = this.timers.after;
@@ -229,10 +220,6 @@ export class FakeSystem implements System {
       return text;
     };
   }
-
-  readonly startDetached = (command: string, args: readonly string[]): void => {
-    this.detached.push({ command, args });
-  };
 }
 
 export interface LogLine {

@@ -12,6 +12,7 @@ import type { ProcessTypeValues } from './types';
 import { WorkerRole } from './worker';
 
 const EXIT_OK = 0;
+const EXIT_UNCAUGHT_EXCEPTION = 1;
 
 const NO_RESTART_WARNING =
   'DAEMONIX RUNNING WITH restartOnException set to FALSE. THIS SHOULD ONLY BE USED FOR DEBUG AND TESTING. DO NOT RUN THIS IN PRODUCTION.';
@@ -151,7 +152,7 @@ export class Daemonix {
   #listen(role: Role): void {
     const { process } = this.#context.system;
     process.on('uncaughtException', error => {
-      this.#onUncaughtException(role, error);
+      this.#onUncaughtException(error);
     });
     // Ctrl+C, or kill -2.
     process.on('SIGINT', () => {
@@ -163,12 +164,15 @@ export class Daemonix {
     });
   }
 
-  #onUncaughtException(role: Role, error: Error): void {
-    const { config } = this.#context;
+  // The state of a process is not known after an uncaught exception, so the process ends
+  // at once, in the primary and in a worker alike: nothing is stopped gracefully first.
+  // The exit code tells whatever started the process that it failed.
+  #onUncaughtException(error: Error): void {
+    const { config, system } = this.#context;
     this.#warnWhenNotRestarting();
     config.log('error', `UNCAUGHT EXCEPTION: ${error.message}`, error.stack);
     if (config.workers.restartOnException) {
-      role.fail();
+      system.process.exit(EXIT_UNCAUGHT_EXCEPTION);
     }
   }
 

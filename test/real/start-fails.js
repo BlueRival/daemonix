@@ -48,11 +48,6 @@ function log(level, message, meta) {
   if (level !== 'info') {
     console.error(level, message, meta || '');
   }
-  // After an uncaught exception Daemonix starts a new primary process. Here that one would
-  // fail the same way, and so would each one after it. This exit ends that at the first.
-  if (message.startsWith('UNCAUGHT EXCEPTION')) {
-    process.exit(1);
-  }
 }
 
 function watchWorkers() {

@@ -306,7 +306,6 @@ describe.each(['SIGINT', 'SIGTERM'] as const)(
       assert.deepEqual(system.process.exits, [0]);
       assert.deepEqual(system.process.kills, []);
       assert.deepEqual(system.timers.delays, []);
-      assert.deepEqual(system.detached, []);
       assert.deepEqual(log.messages.slice(3), [
         `primary process received ${signal} signal`,
         'signaled worker 100 with SIGTERM',
@@ -426,110 +425,34 @@ describe('the primary process: shutdown', () => {
 describe('the primary process: an uncaught exception', () => {
   const failure = new Error('primary broke');
 
-  it('stops the workers gracefully, then starts a new primary with the same command line', async () => {
-    const { daemonix, system, log } = await start({
+  it('logs the exception and exits at once with code 1, without stopping the workers', async () => {
+    const { system, log } = await start({
       isPrimary: true,
       workers: { count: 2 },
     });
 
     system.process.throwUncaught(failure);
 
-    assert.deepEqual(signalsOf(system.cluster.forked), [
-      ['SIGTERM'],
-      ['SIGTERM'],
-    ]);
-    assert.deepEqual(system.detached, []);
-    assert.deepEqual(system.process.exits, []);
+    assert.deepEqual(system.process.exits, [1]);
+    assert.deepEqual(signalsOf(system.cluster.forked), [[], []]);
     assert.deepEqual(system.process.kills, []);
-
-    system.cluster.exitAll();
-    await daemonix.waitForShutdown();
-
-    assert.deepEqual(system.detached, [
-      {
-        command: '/usr/bin/node',
-        args: [
-          '--max-old-space-size=768',
-          '/srv/app/server.js',
-          '--port',
-          '8080',
-        ],
-      },
-    ]);
-    system.timers.passEventLoop();
-    assert.deepEqual(system.process.exits, [0]);
-    assert.deepEqual(log.lines[3], {
+    assert.deepEqual(system.timers.delays, []);
+    assert.deepEqual(log.lines.at(-1), {
       level: 'error',
       message: 'UNCAUGHT EXCEPTION: primary broke',
       meta: failure.stack,
     });
-    assert.equal(log.messages.at(-1), 'starting a new primary process');
   });
 
-  it('starts no new worker for one that exits while it restarts', async () => {
-    const { system } = await start({ isPrimary: true, workers: { count: 2 } });
-    const [first] = system.cluster.forked;
-    assert.ok(first !== undefined);
-
-    system.process.throwUncaught(failure);
-    system.cluster.exit(first);
-
-    assert.deepEqual(system.timers.delays, [SHUTDOWN_TIMEOUT]);
-    assert.equal(system.cluster.forked.length, 2);
-  });
-
-  it('kills the workers that do not exit in time, and still starts a new primary', async () => {
-    const { system } = await start({ isPrimary: true, workers: { count: 1 } });
-
-    system.process.throwUncaught(failure);
-    system.timers.fire(SHUTDOWN_TIMEOUT);
-
-    assert.deepEqual(signalsOf(system.cluster.forked), [
-      ['SIGTERM', 'SIGKILL'],
-    ]);
-    assert.equal(system.detached.length, 1);
-    assert.deepEqual(system.process.kills, [
-      { pid: PRIMARY_PID, signal: 'SIGKILL' },
-    ]);
-  });
-
-  it('starts no new primary when a signal asks it to stop while it restarts', async () => {
-    const { system } = await start({ isPrimary: true, workers: { count: 1 } });
-
-    system.process.throwUncaught(failure);
-    system.process.signal('SIGTERM');
-
-    assert.deepEqual(system.detached, []);
-    assert.deepEqual(system.process.kills, [
-      { pid: PRIMARY_PID, signal: 'SIGKILL' },
-    ]);
-  });
-
-  it('starts no new primary when it was already shutting down', async () => {
+  it('exits with code 1 also while it shuts down', async () => {
     const { system } = await start({ isPrimary: true, workers: { count: 1 } });
 
     system.process.signal('SIGTERM');
     system.process.throwUncaught(failure);
 
-    assert.deepEqual(system.detached, []);
-    assert.deepEqual(signalsOf(system.cluster.forked), [
-      ['SIGTERM', 'SIGKILL'],
-    ]);
-    assert.deepEqual(system.process.kills, [
-      { pid: PRIMARY_PID, signal: 'SIGKILL' },
-    ]);
-  });
-
-  it('starts one new primary when a second exception follows the first', async () => {
-    const { system } = await start({ isPrimary: true, workers: { count: 1 } });
-
-    system.process.throwUncaught(failure);
-    system.process.throwUncaught(failure);
-
-    assert.equal(system.detached.length, 1);
-    assert.deepEqual(system.process.kills, [
-      { pid: PRIMARY_PID, signal: 'SIGKILL' },
-    ]);
+    assert.deepEqual(system.process.exits, [1]);
+    assert.deepEqual(signalsOf(system.cluster.forked), [['SIGTERM']]);
+    assert.deepEqual(system.process.kills, []);
   });
 
   it('keeps running when restartOnException is off', async () => {
@@ -541,7 +464,6 @@ describe('the primary process: an uncaught exception', () => {
     system.process.throwUncaught(failure);
 
     assert.deepEqual(signalsOf(system.cluster.forked), [[]]);
-    assert.deepEqual(system.detached, []);
     assert.deepEqual(system.process.exits, []);
   });
 });

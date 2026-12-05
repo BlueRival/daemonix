@@ -1,8 +1,7 @@
 // The parts of Node.js that Daemonix uses, as the smallest interfaces it needs. This is the
-// only file that touches the real cluster, process, os, file system, child processes and
-// timers. Everything else receives a System, so the tests pass their own.
+// only file that touches the real cluster, process, os, file system and timers. Everything
+// else receives a System, so the tests pass their own.
 
-import { spawn } from 'node:child_process';
 import cluster from 'node:cluster';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
@@ -40,9 +39,6 @@ export interface ClusterLike {
 
 export interface ProcessLike {
   readonly pid: number;
-  readonly argv: readonly string[];
-  readonly execArgv: readonly string[];
-  readonly execPath: string;
   on(event: 'uncaughtException', listener: (error: Error) => void): void;
   on(event: StopSignal, listener: () => void): void;
   kill(pid: number, signal: KillSignal): boolean;
@@ -62,16 +58,8 @@ export interface System {
   readonly process: ProcessLike;
   readonly os: OsLike;
   readonly readFile: ReadFile;
-  /** Starts a process that keeps running after this one has exited. */
-  readonly startDetached: (command: string, args: readonly string[]) => void;
   /** Calls back once, after the given number of milliseconds. */
   readonly after: (milliseconds: number, callback: () => void) => Cancel;
-}
-
-// The new process gets the output and error streams of this one, so what it logs goes where
-// the logs of this process went.
-function startDetached(command: string, args: readonly string[]): void {
-  spawn(command, args, { detached: true, stdio: 'inherit' }).unref();
 }
 
 function after(milliseconds: number, callback: () => void): Cancel {
@@ -87,6 +75,5 @@ export const nodeSystem: System = {
   process,
   os,
   readFile: readFileSync,
-  startDetached,
   after,
 };

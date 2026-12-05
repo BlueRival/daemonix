@@ -17,8 +17,6 @@ export interface Role {
   start(): Promise<void> | void;
   /** A signal, or stop(), asked this process to stop. */
   terminate(signal: StopSignal): void;
-  /** An uncaught exception was thrown in this process. */
-  fail(): void;
 }
 
 /**

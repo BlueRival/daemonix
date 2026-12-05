@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:net';
 import { describe, it } from 'vitest';
 import { nodeSystem } from '../../src/system';
 
@@ -24,31 +23,5 @@ describe('nodeSystem', () => {
     });
 
     assert.deepEqual(fired, []);
-  });
-
-  it('starts a process of its own with the given command line', async () => {
-    const server = createServer();
-    await new Promise<void>(resolve => {
-      server.listen(0, '127.0.0.1', resolve);
-    });
-    const address = server.address();
-    assert.ok(address !== null && typeof address === 'object');
-    const received = new Promise<string>(resolve => {
-      server.once('connection', socket => {
-        socket.setEncoding('utf8').once('data', resolve);
-      });
-    });
-    const script =
-      "require('net').connect(Number(process.argv[1])).end(process.argv[2])";
-
-    nodeSystem.startDetached(process.execPath, [
-      '-e',
-      script,
-      String(address.port),
-      'hello from the new process',
-    ]);
-
-    assert.equal(await received, 'hello from the new process');
-    server.close();
   });
 });

@@ -47,13 +47,6 @@ export class WorkerRole implements Role {
     void this.#shutDown();
   }
 
-  // The state of a process is not known after an uncaught exception, so the app is not
-  // asked to clean up: the process ends at once and the primary starts a new worker.
-  fail(): void {
-    const { process } = this.#context.system;
-    process.kill(process.pid, 'SIGKILL');
-  }
-
   async #shutDown(): Promise<void> {
     const { app, config, system } = this.#context;
     const cancelTimeout = system.after(config.workers.shutdownTimeout, () => {

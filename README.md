@@ -4,7 +4,7 @@ Daemonix is an awesome tool for managing NodeJS processes/clusters as a daemon i
 will:
 
 - Cluster your code to take advantage of multiple CPUs
-- Manage uncaught exceptions by restarting in a controlled way
+- Log an uncaught exception and exit the process with code 1, so that a failure is never hidden
 - Handle restarting workers that unexpectedly die or become unresponsive.
 - Work with any CI/CD pattern
 - Work with any process management, whether OS based or home brewed: SystemV, Upstart, PM2, etc.
@@ -21,19 +21,19 @@ Version 4 is Daemonix written in TypeScript, with a new interface. It needs Node
 
 What changes for your code when you move from version 3:
 
-| Version 3                                                                         | Version 4                                                                                                                                     |
-| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `daemonix({ app: App, log, workers })`                                            | `new Daemonix(new App(), { log, workers }).run()`                                                                                             |
-| `const daemonix = require('daemonix')`                                            | `const { Daemonix } = require('daemonix')`, or `import Daemonix from 'daemonix'`                                                              |
-| You pass the App class. Daemonix creates an instance in each worker process.      | You pass an App instance. Your code creates it, so its constructor runs in every process, the primary included. Do the work in `init()`.      |
-| The App constructor gets the environment name.                                    | Daemonix passes nothing to your app.                                                                                                          |
-| `workers.count` defaults to 2.                                                    | `workers.count` defaults to `'auto'`.                                                                                                         |
-| A count that is not valid becomes 1. A setting Daemonix does not know is ignored. | A setting that is not valid, or that Daemonix does not know, throws when `new Daemonix()` runs. A count written as text, `'4'`, is not valid. |
-| On an uncaught exception a worker runs `dinit()` and exits.                       | On an uncaught exception a worker is killed at once, without `dinit()`.                                                                       |
-| On an uncaught exception the primary process stops the workers and exits.         | On an uncaught exception the primary process stops the workers, starts a new primary process, and exits.                                      |
-| Runs on Node.js 16 and newer.                                                     | Runs on Node.js 22 and newer.                                                                                                                 |
+| Version 3                                                                             | Version 4                                                                                                                                     |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `daemonix({ app: App, log, workers })`                                                | `new Daemonix(new App(), { log, workers }).run()`                                                                                             |
+| `const daemonix = require('daemonix')`                                                | `const { Daemonix } = require('daemonix')`, or `import Daemonix from 'daemonix'`                                                              |
+| You pass the App class. Daemonix creates an instance in each worker process.          | You pass an App instance. Your code creates it, so its constructor runs in every process, the primary included. Do the work in `init()`.      |
+| The App constructor gets the environment name.                                        | Daemonix passes nothing to your app.                                                                                                          |
+| `workers.count` defaults to 2.                                                        | `workers.count` defaults to `'auto'`.                                                                                                         |
+| A count that is not valid becomes 1. A setting Daemonix does not know is ignored.     | A setting that is not valid, or that Daemonix does not know, throws when `new Daemonix()` runs. A count written as text, `'4'`, is not valid. |
+| On an uncaught exception a worker runs `dinit()` and exits.                           | On an uncaught exception a worker exits at once with code 1, without `dinit()`.                                                               |
+| On an uncaught exception the primary process stops the workers and exits with code 0. | On an uncaught exception the primary process exits at once with code 1. Its workers end with it, without `dinit()`.                           |
+| Runs on Node.js 16 and newer.                                                         | Runs on Node.js 22 and newer.                                                                                                                 |
 
-[Uncaught Exceptions](#uncaught-exceptions) describes the last two in full.
+[Uncaught Exceptions](#uncaught-exceptions) describes the two rows about an uncaught exception in full.
 
 ## Table of Contents
 
@@ -244,8 +244,9 @@ Each method returns a promise when it is called without a callback, and returns 
 - `stop()` before `run()` logs a warning and exits the process with code 0.
 - After `stop()` or `waitForShutdown()` has reported, the code that waited runs, and then the process exits. Work
   that code starts and does not finish at once is cut off by the exit, so do the cleanup of your app in `dinit()`.
-- A shutdown that is forced reports nothing: the process is killed. That is a worker after an uncaught exception,
-  and the primary process after a second signal to stop or after `workers.shutdownTimeout`.
+- A shutdown that is forced reports nothing: the process is killed. That is the primary process after a second
+  signal to stop or after `workers.shutdownTimeout`.
+- An uncaught exception reports nothing either: the process exits at once with code 1.
 - When a worker is stopped by itself, with `stop()` or with SIGTERM to that worker, the primary process starts a new
   worker in its place.
 
@@ -310,41 +311,26 @@ while it is `false`.
 
 ## Uncaught Exceptions
 
-After an uncaught exception the state of a process is not known, so Daemonix replaces the process. What it does
-depends on the kind of process.
+After an uncaught exception the state of a process is not known. Daemonix logs the exception and exits the process at
+once with code 1. It stops nothing gracefully first, and it does not start the process again.
 
-| Where the exception is thrown | What Daemonix does                                                                                                                           |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| A worker process              | Logs the exception. Kills the worker at once, without `app.dinit()`. The primary process starts a new worker after `workers.restartTimeout`. |
-| The primary process           | Logs the exception. Stops the workers gracefully, then starts a new primary process with the same command line, and exits.                   |
+| Where the exception is thrown | What Daemonix does                                                       | What happens next                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| A worker process              | Logs the exception. Exits the worker with code 1, without `app.dinit()`. | The primary process starts a new worker after `workers.restartTimeout`.                       |
+| The primary process           | Logs the exception. Exits the primary process with code 1.               | Every worker ends at once, without `app.dinit()`. Whatever started Daemonix gets exit code 1. |
+
+The line Daemonix logs has the level `error`, the message `UNCAUGHT EXCEPTION: ` followed by the message of the error,
+and the stack trace as `meta`.
 
 **A worker process.** `app.dinit()` is not called, because code that has just failed in an unknown way cannot be
 trusted to clean up. Requests the worker was handling are cut off. The other workers keep answering.
 
-**The primary process.** The workers are still sound, so each gets `workers.shutdownTimeout` to finish `app.dinit()`.
+**The primary process.** Daemonix keeps the workers running. It does not keep the primary process running: that is
+the job of whatever started Daemonix, such as systemd or a container runtime. Set it to start Daemonix again after a
+failure: `Restart=on-failure` for systemd, `--restart on-failure` for Docker. Both take exit code 1 as a failure.
 
-1. The primary process sends SIGTERM to every worker.
-2. When the last worker has exited, it starts a new primary process and exits with code 0. The new process gets the
-   same Node.js options, the same script and the same arguments, and writes to the same output.
-3. If a worker has not exited after `workers.shutdownTimeout`, the primary process kills the workers, starts the new
-   primary process, and kills itself.
-
-A signal to stop that arrives while the workers are stopping cancels the new primary process: the workers and the
-primary process are killed at once. An uncaught exception during a shutdown does the same.
-
-The new primary process is not a child of your service manager. Whether it keeps running depends on what started the
-first one:
-
-| What started Daemonix                                | What happens to the new primary process                                                                                                                     |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A shell, or anything that does not watch the process | It keeps running.                                                                                                                                           |
-| A container, with Daemonix as the first process      | The container ends when the first primary process exits, and the new one ends with it. The restart policy of the container decides whether it starts again. |
-| systemd, with its default `KillMode=control-group`   | The service stops when the first primary process exits, and systemd ends the processes that remain. `Restart=` decides whether the service starts again.    |
-
-Under a container or systemd, use a setting that restarts after every exit: `--restart always` for Docker,
-`Restart=always` for systemd. The first primary process exits with code 0 when the workers stopped in time. A setting
-that restarts only after a failure, such as `--restart on-failure` or `Restart=on-failure`, takes code 0 as a normal
-stop and leaves the service stopped.
+When the primary process exits, Node.js ends each of its workers at once, so `app.dinit()` does not run in them and
+the requests they were handling are cut off.
 
 With `workers.restartOnException: false`, nothing of this happens: the exception is logged and the process keeps
 running.
@@ -484,27 +470,27 @@ handling them together is not scope creep — it is the smallest honest unit of 
 
 Legend: ✅ first-class · ⚠️ partial / awkward / opinionated · ❌ not supported · ➖ explicitly out of scope (good thing)
 
-| Concern                                                   | **Daemonix** | **Orchestrator (systemd / Docker / k8s)** | **Daemonix + Orchestrator**    | PM2           | forever | naught | nodemon | native `cluster` |
-| --------------------------------------------------------- | ------------ | ----------------------------------------- | ------------------------------ | ------------- | ------- | ------ | ------- | ---------------- |
-| Pure library (no global install, no daemon binary)        | ✅           | ❌                                        | ✅                             | ❌            | ❌      | ❌     | ❌      | ✅               |
-| Single, narrow responsibility (SRP)                       | ✅           | ✅                                        | ✅                             | ❌            | ⚠️      | ⚠️     | ⚠️      | ✅               |
-| Multi-CPU clustering with auto worker count               | ✅           | ❌                                        | ✅                             | ✅            | ❌      | ✅     | ❌      | ⚠️ (manual)      |
-| Coherent POSIX signal handling (SIGINT/SIGTERM funneled)  | ✅           | ⚠️                                        | ✅                             | ⚠️            | ❌      | ⚠️     | ❌      | ❌               |
-| Graceful shutdown lifecycle (`init` / `dinit`)            | ✅           | ❌                                        | ✅                             | ⚠️ (events)   | ❌      | ⚠️     | ❌      | ❌               |
-| Bounded shutdown timeout with forced kill                 | ✅           | ✅                                        | ✅                             | ✅            | ❌      | ⚠️     | ❌      | ❌               |
-| Restart on uncaught exception (controlled)                | ✅           | ⚠️ (whole container)                      | ✅                             | ✅            | ✅      | ✅     | ⚠️      | ❌               |
-| Keeps Node.js processes from running out of memory        | ❌           | ⚠️ (kills the whole container)            | ⚠️ (kills the whole container) | ⚠️ (restarts) | ❌      | ❌     | ❌      | ❌               |
-| Auto start/stop with the server, container, or cluster    | ❌           | ✅                                        | ✅                             | ⚠️            | ❌      | ❌     | ❌      | ❌               |
-| 12-factor logs to stdout/stderr (no log files)            | ✅           | ✅                                        | ✅                             | ❌ (own)      | ❌      | ⚠️     | ⚠️      | ✅               |
-| 12-factor config from the environment                     | ✅           | ✅                                        | ✅                             | ⚠️ (JSON)     | ⚠️      | ⚠️     | ⚠️      | ✅               |
-| No PID files, no state on disk                            | ✅           | ✅                                        | ✅                             | ❌            | ❌      | ❌     | ❌      | ✅               |
-| Container-native (PID 1 friendly, no double supervisor)   | ✅           | ✅                                        | ✅                             | ❌            | ❌      | ⚠️     | ❌      | ✅               |
-| Works under any orchestrator (k8s, ECS, Nomad, Cloud Run) | ✅           | n/a                                       | ✅                             | ⚠️            | ⚠️      | ⚠️     | ❌      | ✅               |
-| Tiny dependency footprint                                 | ✅ (1 dep)   | n/a                                       | ✅ (1 dep)                     | ❌ (large)    | ⚠️      | ⚠️     | ⚠️      | ✅               |
-| TypeScript types shipped                                  | ✅           | n/a                                       | ✅                             | ⚠️            | ❌      | ❌     | ⚠️      | ✅ (via @types)  |
-| Bundles a deploy / monitoring / log-rotation product      | ➖           | ➖                                        | ➖                             | ✅ (PM2+)     | ❌      | ❌     | ❌      | ➖               |
-| File-watching / dev reload                                | ➖           | ❌                                        | ➖                             | ✅            | ✅      | ❌     | ✅      | ❌               |
-| Windows support                                           | ➖           | ⚠️                                        | ➖                             | ✅            | ✅      | ❌     | ✅      | ✅               |
+| Concern                                                   | **Daemonix**      | **Orchestrator (systemd / Docker / k8s)** | **Daemonix + Orchestrator**    | PM2           | forever | naught | nodemon | native `cluster` |
+| --------------------------------------------------------- | ----------------- | ----------------------------------------- | ------------------------------ | ------------- | ------- | ------ | ------- | ---------------- |
+| Pure library (no global install, no daemon binary)        | ✅                | ❌                                        | ✅                             | ❌            | ❌      | ❌     | ❌      | ✅               |
+| Single, narrow responsibility (SRP)                       | ✅                | ✅                                        | ✅                             | ❌            | ⚠️      | ⚠️     | ⚠️      | ✅               |
+| Multi-CPU clustering with auto worker count               | ✅                | ❌                                        | ✅                             | ✅            | ❌      | ✅     | ❌      | ⚠️ (manual)      |
+| Coherent POSIX signal handling (SIGINT/SIGTERM funneled)  | ✅                | ⚠️                                        | ✅                             | ⚠️            | ❌      | ⚠️     | ❌      | ❌               |
+| Graceful shutdown lifecycle (`init` / `dinit`)            | ✅                | ❌                                        | ✅                             | ⚠️ (events)   | ❌      | ⚠️     | ❌      | ❌               |
+| Bounded shutdown timeout with forced kill                 | ✅                | ✅                                        | ✅                             | ✅            | ❌      | ⚠️     | ❌      | ❌               |
+| Restart on uncaught exception (controlled)                | ⚠️ (workers only) | ⚠️ (whole container)                      | ✅                             | ✅            | ✅      | ✅     | ⚠️      | ❌               |
+| Keeps Node.js processes from running out of memory        | ❌                | ⚠️ (kills the whole container)            | ⚠️ (kills the whole container) | ⚠️ (restarts) | ❌      | ❌     | ❌      | ❌               |
+| Auto start/stop with the server, container, or cluster    | ❌                | ✅                                        | ✅                             | ⚠️            | ❌      | ❌     | ❌      | ❌               |
+| 12-factor logs to stdout/stderr (no log files)            | ✅                | ✅                                        | ✅                             | ❌ (own)      | ❌      | ⚠️     | ⚠️      | ✅               |
+| 12-factor config from the environment                     | ✅                | ✅                                        | ✅                             | ⚠️ (JSON)     | ⚠️      | ⚠️     | ⚠️      | ✅               |
+| No PID files, no state on disk                            | ✅                | ✅                                        | ✅                             | ❌            | ❌      | ❌     | ❌      | ✅               |
+| Container-native (PID 1 friendly, no double supervisor)   | ✅                | ✅                                        | ✅                             | ❌            | ❌      | ⚠️     | ❌      | ✅               |
+| Works under any orchestrator (k8s, ECS, Nomad, Cloud Run) | ✅                | n/a                                       | ✅                             | ⚠️            | ⚠️      | ⚠️     | ❌      | ✅               |
+| Tiny dependency footprint                                 | ✅ (1 dep)        | n/a                                       | ✅ (1 dep)                     | ❌ (large)    | ⚠️      | ⚠️     | ⚠️      | ✅               |
+| TypeScript types shipped                                  | ✅                | n/a                                       | ✅                             | ⚠️            | ❌      | ❌     | ⚠️      | ✅ (via @types)  |
+| Bundles a deploy / monitoring / log-rotation product      | ➖                | ➖                                        | ➖                             | ✅ (PM2+)     | ❌      | ❌     | ❌      | ➖               |
+| File-watching / dev reload                                | ➖                | ❌                                        | ➖                             | ✅            | ✅      | ❌     | ✅      | ❌               |
+| Windows support                                           | ➖                | ⚠️                                        | ➖                             | ✅            | ✅      | ❌     | ✅      | ✅               |
 
 The rows marked ➖ for Daemonix are **deliberate non-goals**. We treat the absence of those features as a feature.
 
@@ -670,7 +656,7 @@ Thanks!
 Daemonix aims to be a very simple interface that does some very important things. In order of most, to least important:
 
 1. Handles start and stop signals from the OS in a consistent, graceful manner.
-1. Handles uncaught exceptions with a graceful restart.
+1. Handles uncaught exceptions by logging them and exiting the process with code 1.
 1. Handles un-expected process exits with a delay and restart.
 1. Handles clustering to utilize multiple CPUs and to help balance memory/CPU consumption.
 1. Logs what it is doing to a logging callback supplied by user.
@@ -704,6 +690,8 @@ management tool in your OS.
       manner to ensure graceful start-up and shutdown occurs. Daemonix handles coordinating these signals and
       ensures all processes start and stop as expected regardless of the OS or signal used.
     - Once all workers have exited, the primary exits with code 0.
+    - If an uncaught exception is thrown, Daemonix logs it and exits the primary process at once with code 1. The
+      workers end with it. See [Uncaught Exceptions](#uncaught-exceptions).
   - Worker process
     - Daemonix calls `app.init()`. If init fails, Daemonix logs the error and exits the worker with code 1, and the
       primary process starts a new worker after `workers.restartTimeout`.
@@ -712,8 +700,8 @@ management tool in your OS.
     - If SIGTERM is received, Daemonix calls `app.dinit()` to shut down the worker process, and exits with code 0
       when it has finished. If dinit takes more than `workers.shutdownTimeout`, Daemonix exits the worker without
       waiting longer.
-    - If an uncaught exception is thrown, Daemonix kills the worker at once, and the primary process starts a new
-      worker to replace it. See [Uncaught Exceptions](#uncaught-exceptions).
+    - If an uncaught exception is thrown, Daemonix logs it and exits the worker at once with code 1, and the primary
+      process starts a new worker to replace it. See [Uncaught Exceptions](#uncaught-exceptions).
 
 ### Signals Processing
 
@@ -827,8 +815,7 @@ Things to do:
   `vitest.config.js`. The tests in `test/unit` run Daemonix on stand-ins for the Node.js cluster, process and timers,
   so no test waits for time to pass.
 - `npm run test:real` builds the package and runs it for real on your machine: with `require` and with `import`, with
-  real workers, with a worker that cannot be started, and through the start of a new primary process after an
-  uncaught exception.
+  real workers, with a worker that cannot be started, and with an uncaught exception in the primary process.
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two
   user files it checks are in `test/consumer`.
 - Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.

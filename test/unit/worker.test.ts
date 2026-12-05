@@ -138,7 +138,7 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
     assert.deepEqual(system.process.exits, [0]);
   });
 
-  it('kills itself at once on an uncaught exception, without stopping the app', async () => {
+  it('exits at once with code 1 on an uncaught exception, without stopping the app', async () => {
     const { system, app, log } = await start({
       isPrimary: false,
       app: makeApp(),
@@ -147,9 +147,9 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
 
     system.process.throwUncaught(failure);
 
-    assert.deepEqual(system.process.kills, [
-      { pid: PRIMARY_PID, signal: 'SIGKILL' },
-    ]);
+    assert.deepEqual(system.process.exits, [1]);
+    assert.deepEqual(system.process.kills, []);
+    assert.deepEqual(system.timers.delays, []);
     assert.deepEqual(app.calls, ['init']);
     assert.deepEqual(log.lines.at(-1), {
       level: 'error',
