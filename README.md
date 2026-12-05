@@ -827,7 +827,8 @@ Things to do:
   `vitest.config.js`. The tests in `test/unit` run Daemonix on stand-ins for the Node.js cluster, process and timers,
   so no test waits for time to pass.
 - `npm run test:real` builds the package and runs it for real on your machine: with `require` and with `import`, with
-  real workers, and through the start of a new primary process after an uncaught exception.
+  real workers, with a worker that cannot be started, and through the start of a new primary process after an
+  uncaught exception.
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two
   user files it checks are in `test/consumer`.
 - Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.

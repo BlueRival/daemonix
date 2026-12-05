@@ -3,9 +3,10 @@ name: Real runs
 # Packs Daemonix as it is published, installs that package, and runs it for real. The
 # package is built once, on the latest LTS version of Node.js, which .nvmrc names. It is then
 # run on each Node.js version that Node.js still supports. On the virtual machine of the
-# runner: require and import of the package, the number of workers that 'auto' starts, and
-# the new primary process after an uncaught exception. In containers: the number of workers
-# and the heap limit, with and without CPU and memory limits. Other workflows call this one.
+# runner: require and import of the package, the number of workers that 'auto' starts, a
+# worker that cannot be started, and the new primary process after an uncaught exception. In
+# containers: the number of workers and the heap limit, with and without CPU and memory
+# limits. Other workflows call this one.
 on:
   workflow_call:
 

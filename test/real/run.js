@@ -10,9 +10,10 @@
 //
 // On this machine it checks that require and import both load the package, the number of
 // workers that 'auto' starts, the heap limit each worker gets, that stop() and
-// waitForShutdown() report before the exit, and the new primary process that follows an
-// uncaught exception in the primary. In containers it checks the number of
-// workers and the heap limit under each CPU and memory limit.
+// waitForShutdown() report before the exit, that the primary process keeps running while a
+// worker cannot be started, and the new primary process that follows an uncaught exception
+// in the primary. In containers it checks the number of workers and the heap limit under
+// each CPU and memory limit.
 //
 // Exits with 1 when any run differs from what is expected.
 
@@ -227,6 +228,17 @@ function waitCheck(packageFolder) {
   };
 }
 
+// A worker that cannot be started must not end the primary process. It tries again, and
+// runs the worker once a start works.
+function startFailsCheck(packageFolder) {
+  return {
+    label: 'the primary process keeps running while a worker cannot be started',
+    command: process.execPath,
+    args: ['test/real/start-fails.js', packageFolder],
+    faults: exactFaults({ failedStarts: 2, workers: 1 }),
+  };
+}
+
 // Runs one case. Returns true when it did what is wanted. The timeout only ends a run that
 // hangs.
 function check({ label, command, args, cwd = root, faults }) {
@@ -251,6 +263,7 @@ function hostRuns(packageFolder, scratch) {
     importCheck(packageFolder),
     appOnHost(packageFolder),
     waitCheck(packageFolder),
+    startFailsCheck(packageFolder),
     newPrimaryCheck(packageFolder, path.join(scratch, 'notes')),
   ];
 }
