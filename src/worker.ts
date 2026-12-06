@@ -7,6 +7,7 @@ import type { Unchecked } from './parse';
 import { finishAndExit, type Context, type Role } from './role';
 import type { StopSignal } from './system';
 import { describeThrown } from './thrown';
+import { sendToPrimary } from './to-primary';
 
 const EXIT_OK = 0;
 const EXIT_INIT_FAILED = 1;
@@ -46,23 +47,13 @@ export class WorkerRole implements Role {
   // when it gets this message. A message that is not sent costs the worker its life when the
   // time limit is up, so the cause is logged here, where it is known.
   #tellPrimaryInitFinished(): void {
-    // send() is called on the process, not taken off it: Node.js reads the channel from
-    // `this` inside send().
-    const { process } = this.#context.system;
-    if (process.send === undefined) {
-      this.#logNotTold('this process has no channel to a primary process');
-      return;
-    }
-    try {
-      process.send(INIT_FINISHED, error => {
-        if (error !== null) {
-          this.#logNotTold(error.message, error.stack);
-        }
-      });
-    } catch (caught) {
-      const { message, stack } = describeThrown(caught);
-      this.#logNotTold(message, stack);
-    }
+    sendToPrimary(
+      this.#context.system.process,
+      INIT_FINISHED,
+      (reason, stack) => {
+        this.#logNotTold(reason, stack);
+      },
+    );
   }
 
   #logNotTold(reason: string, stack?: string): void {
