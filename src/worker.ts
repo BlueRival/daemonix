@@ -2,7 +2,7 @@
 
 import { callApp, type Faults } from './app';
 import { onBrokenContract, onUncaughtException } from './fatal';
-import { INIT_FINISHED } from './messages';
+import { INIT_FINISHED, memoryProfile } from './messages';
 import type { Unchecked } from './parse';
 import { finishAndExit, type Context, type Role } from './role';
 import type { StopSignal } from './system';
@@ -11,6 +11,10 @@ import { sendToPrimary } from './to-primary';
 
 const EXIT_OK = 0;
 const EXIT_INIT_FAILED = 1;
+
+// Often enough to follow how the memory of a worker grows; each profile costs the worker
+// under a microsecond to read and one small message to send.
+const MEMORY_PROFILE_PERIOD_MS = 30_000;
 
 export class WorkerRole implements Role {
   readonly #context: Context;
@@ -31,6 +35,12 @@ export class WorkerRole implements Role {
 
   async start(): Promise<void> {
     const { app, config, system } = this.#context;
+    // Started before app.init(), so the primary process learns the heap limit of a worker
+    // also when its init() never finishes.
+    this.#sendMemoryProfile();
+    system.every(MEMORY_PROFILE_PERIOD_MS, () => {
+      this.#sendMemoryProfile();
+    });
     try {
       config.log('info', 'starting app.init()');
       await callApp('init', app.init.bind(app), this.#faults);
@@ -52,6 +62,23 @@ export class WorkerRole implements Role {
       INIT_FINISHED,
       (reason, stack) => {
         this.#logNotTold(reason, stack);
+      },
+    );
+  }
+
+  // A profile that does not arrive costs nothing but that one reading, and the next one
+  // follows, so it is a warning and the worker keeps running.
+  #sendMemoryProfile(): void {
+    const { config, system } = this.#context;
+    sendToPrimary(
+      system.process,
+      memoryProfile(system.memory()),
+      (reason, stack) => {
+        config.log(
+          'warning',
+          `could not send the memory profile of this worker to the primary process: ${reason}`,
+          stack,
+        );
       },
     );
   }

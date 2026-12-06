@@ -5,6 +5,7 @@
 
 import { z } from 'zod';
 import type { Unchecked } from './parse';
+import type { MemorySample } from './system';
 
 const initFinishedSchema = z.strictObject({
   daemonix: z.literal('app.init() finished'),
@@ -20,4 +21,22 @@ export const INIT_FINISHED: z.output<typeof initFinishedSchema> = {
 
 export function isInitFinished(message: Unchecked): boolean {
   return initFinishedSchema.safeParse(message).success;
+}
+
+const memoryProfileSchema = z.strictObject({
+  daemonix: z.literal('worker memory'),
+  heapUsedBytes: z.number(),
+  heapLimitBytes: z.number(),
+  residentBytes: z.number(),
+});
+
+/**
+ * The memory of a worker, which only the worker can read: the V8 heap is inside the process,
+ * where the operating system cannot see it. A worker sends one when it starts, and again
+ * every 30 seconds. Daemonix does not act on it in the primary process: it is for the app.
+ */
+export type MemoryProfile = z.output<typeof memoryProfileSchema>;
+
+export function memoryProfile(sample: MemorySample): MemoryProfile {
+  return { daemonix: 'worker memory', ...sample };
 }

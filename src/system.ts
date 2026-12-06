@@ -5,6 +5,7 @@
 import cluster from 'node:cluster';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
+import v8 from 'node:v8';
 import type { Unchecked } from './parse';
 
 /** A signal Daemonix sends to a process. */
@@ -68,6 +69,16 @@ export interface OsLike {
   cpus(): { readonly length: number };
 }
 
+/** The memory of this process at one moment, in bytes. */
+export interface MemorySample {
+  /** The part of the V8 heap that JavaScript objects use now. */
+  readonly heapUsedBytes: number;
+  /** The most the V8 heap of this process may grow to. Fixed when the process starts. */
+  readonly heapLimitBytes: number;
+  /** All the memory the process holds: the heap, Buffers, code and native memory. */
+  readonly residentBytes: number;
+}
+
 /** Reads a whole text file, and throws when it cannot. */
 export type ReadFile = (file: string, encoding: 'utf8') => string;
 
@@ -78,6 +89,10 @@ export interface System {
   readonly readFile: ReadFile;
   /** Calls back once, after the given number of milliseconds. */
   readonly after: (milliseconds: number, callback: () => void) => Cancel;
+  /** Calls back every given number of milliseconds, until it is stopped. */
+  readonly every: (milliseconds: number, callback: () => void) => Cancel;
+  /** Reads the memory of this process. */
+  readonly memory: () => MemorySample;
   /** Writes one text, and a line end, to the error stream of the process. */
   readonly writeError: (text: string) => void;
 }
@@ -86,6 +101,27 @@ function after(milliseconds: number, callback: () => void): Cancel {
   const timer = setTimeout(callback, milliseconds);
   return () => {
     clearTimeout(timer);
+  };
+}
+
+// unref(): this timer alone does not keep the process running. A worker runs for as long as
+// its app and its channel to the primary process do, not for as long as it reports.
+function every(milliseconds: number, callback: () => void): Cancel {
+  const timer = setInterval(callback, milliseconds).unref();
+  return () => {
+    clearInterval(timer);
+  };
+}
+
+// The cheapest reads Node.js has for these numbers, so that a worker can report them often.
+// process.memoryUsage() is not used: its docs say it "iterates over each page" of the
+// process, while process.memoryUsage.rss() reads the one number directly.
+function memory(): MemorySample {
+  const heap = v8.getHeapStatistics();
+  return {
+    heapUsedBytes: heap.used_heap_size,
+    heapLimitBytes: heap.heap_size_limit,
+    residentBytes: process.memoryUsage.rss(),
   };
 }
 
@@ -103,5 +139,7 @@ export const nodeSystem: System = {
   os,
   readFile: readFileSync,
   after,
+  every,
+  memory,
   writeError,
 };

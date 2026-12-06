@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import v8 from 'node:v8';
 import { describe, it, vi } from 'vitest';
 import { nodeSystem } from '../../src/system';
 
@@ -23,6 +24,36 @@ describe('nodeSystem', () => {
     });
 
     assert.deepEqual(fired, []);
+  });
+
+  it('calls back every period until the timer is stopped', async () => {
+    let calls = 0;
+    await new Promise<void>(resolve => {
+      const cancel = nodeSystem.every(1, () => {
+        calls += 1;
+        if (calls === 3) {
+          cancel();
+          resolve();
+        }
+      });
+    });
+
+    // Timers of the same delay fire in the order they were set, so a fourth call of the
+    // stopped timer would have come before this one.
+    await new Promise<void>(resolve => {
+      nodeSystem.after(1, resolve);
+    });
+
+    assert.equal(calls, 3);
+  });
+
+  it('reads the memory of this process from V8 and the operating system', () => {
+    const sample = nodeSystem.memory();
+
+    assert.equal(sample.heapLimitBytes, v8.getHeapStatistics().heap_size_limit);
+    assert.ok(sample.heapUsedBytes > 0);
+    assert.ok(sample.heapUsedBytes < sample.heapLimitBytes);
+    assert.ok(sample.residentBytes > sample.heapUsedBytes);
   });
 
   it('writes to the error stream through the console of Node.js, as one text', () => {
