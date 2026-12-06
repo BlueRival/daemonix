@@ -23,23 +23,24 @@ Version 4 is Daemonix written in TypeScript, with a new interface. It needs Node
 
 What changes for your code when you move from version 3:
 
-| Version 3                                                                             | Version 4                                                                                                                                                                                                |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `daemonix({ app: App, log, workers })`                                                | `new Daemonix(new App(), { log, workers }).run()`                                                                                                                                                        |
-| `const daemonix = require('daemonix')`                                                | `const { Daemonix } = require('daemonix')`, or `import Daemonix from 'daemonix'`                                                                                                                         |
-| You pass the App class. Daemonix creates an instance in each worker process.          | You pass an App instance. Your code creates it, so its constructor runs in every process, the primary included. Do the work in `init()`.                                                                 |
-| The App constructor gets the environment name.                                        | Daemonix passes nothing to your app.                                                                                                                                                                     |
-| `workers.count` defaults to 2.                                                        | `workers.count` defaults to `'auto'`.                                                                                                                                                                    |
-| A count that is not valid becomes 1. A setting Daemonix does not know is ignored.     | A setting that is not valid, or that Daemonix does not know, throws when `new Daemonix()` runs. A count written as text, `'4'`, is not valid.                                                            |
-| On an uncaught exception a worker runs `dinit()` and exits.                           | On an uncaught exception a worker exits at once with code 1, without `dinit()`.                                                                                                                          |
-| `workers.restartOnException`                                                          | `exitOnUncaughtException`, at the top level of the config: it holds for the primary process as much as for the workers. The old name throws when `new Daemonix()` runs, and the error names the new one. |
-| On an uncaught exception the primary process stops the workers and exits with code 0. | On an uncaught exception the primary process exits at once with code 1. Its workers end with it, without `dinit()`.                                                                                      |
-| Every falsy value passed to `done` reports success, such as `done(false)`.            | `done` takes no argument or `null` for success, and an `Error` for failure. Any other value, such as `done(false)` or `done('0')`, breaks the contract.                                                  |
-| What a method returns, and how often it calls `done`, is not checked.                 | A method reports its outcome once, and one way. A method that breaks [the contract](#the-contract) ends its worker with exit code 1.                                                                     |
-| `init()` has no time limit. A worker whose `init()` never reports stays as it is.     | `workers.initTimeout`, default 30000 ms. The primary process kills a worker whose `init()` has not finished by then, also one whose `init()` blocks its event loop, and starts a new one.                |
-| Nothing watches the memory of a worker.                                               | `workers.memory`, on from 4.1.0. The primary process replaces a worker whose memory is projected to reach 90% of its limit, and kills one projected to reach 95%. `workers.memory: false` turns it off.  |
-| Without a `log` function, Daemonix logs nothing.                                      | Without a `log` function, Daemonix logs only errors, to stderr, one JSON object per line. To log nothing, pass `log: () => {}`.                                                                          |
-| Runs on Node.js 16 and newer.                                                         | Runs on Node.js 22.18.0 and newer.                                                                                                                                                                       |
+| Version 3                                                                                | Version 4                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `daemonix({ app: App, log, workers })`                                                   | `new Daemonix(new App(), { log, workers }).run()`                                                                                                                                                         |
+| `const daemonix = require('daemonix')`                                                   | `const { Daemonix } = require('daemonix')`, or `import Daemonix from 'daemonix'`                                                                                                                          |
+| You pass the App class. Daemonix creates an instance in each worker process.             | You pass an App instance. Your code creates it, so its constructor runs in every process, the primary included. Do the work in `init()`.                                                                  |
+| The App constructor gets the environment name.                                           | Daemonix passes nothing to your app.                                                                                                                                                                      |
+| `workers.count` defaults to 2.                                                           | `workers.count` defaults to `'auto'`.                                                                                                                                                                     |
+| A count that is not valid becomes 1. A setting Daemonix does not know is ignored.        | A setting that is not valid, or that Daemonix does not know, throws when `new Daemonix()` runs. A count written as text, `'4'`, is not valid.                                                             |
+| On an uncaught exception a worker runs `dinit()` and exits.                              | On an uncaught exception a worker exits at once with code 1, without `dinit()`.                                                                                                                           |
+| `workers.restartOnException`                                                             | `exitOnUncaughtException`, at the top level of the config: it holds for the primary process as much as for the workers. The old name throws when `new Daemonix()` runs, and the error names the new one.  |
+| On an uncaught exception the primary process stops the workers and exits with code 0.    | On an uncaught exception the primary process stops the workers, so each one runs `dinit()`, and then exits with code 1. Before 4.2.0 it exited at once, and its workers ended with it, without `dinit()`. |
+| When the primary process is killed, Node.js ends each worker at once, without `dinit()`. | From 4.2.0, a worker whose primary process is killed runs `dinit()` and exits.                                                                                                                            |
+| Every falsy value passed to `done` reports success, such as `done(false)`.               | `done` takes no argument or `null` for success, and an `Error` for failure. Any other value, such as `done(false)` or `done('0')`, breaks the contract.                                                   |
+| What a method returns, and how often it calls `done`, is not checked.                    | A method reports its outcome once, and one way. A method that breaks [the contract](#the-contract) ends its worker with exit code 1.                                                                      |
+| `init()` has no time limit. A worker whose `init()` never reports stays as it is.        | `workers.initTimeout`, default 30000 ms. The primary process kills a worker whose `init()` has not finished by then, also one whose `init()` blocks its event loop, and starts a new one.                 |
+| Nothing watches the memory of a worker.                                                  | `workers.memory`, on from 4.1.0. The primary process replaces a worker whose memory is projected to reach 90% of its limit, and kills one projected to reach 95%. `workers.memory: false` turns it off.   |
+| Without a `log` function, Daemonix logs nothing.                                         | Without a `log` function, Daemonix logs only errors, to stderr, one JSON object per line. To log nothing, pass `log: () => {}`.                                                                           |
+| Runs on Node.js 16 and newer.                                                            | Runs on Node.js 22.18.0 and newer.                                                                                                                                                                        |
 
 [Uncaught Exceptions](#uncaught-exceptions) describes the two rows about an uncaught exception in full.
 
@@ -295,7 +296,8 @@ A callback gets it as its second argument.
   that code starts and does not finish at once is cut off by the exit, so do the cleanup of your app in `dinit()`.
 - A shutdown that is forced reports nothing: the process is killed. That is the primary process after a second
   signal to stop or after `workers.shutdownTimeout`.
-- An uncaught exception reports nothing either: the process exits at once with code 1.
+- An uncaught exception reports nothing either: the process exits with code 1. A worker exits at once. The primary
+  process first stops its workers, as [Uncaught Exceptions](#uncaught-exceptions) describes.
 - A callback that throws, or that returns a promise that is rejected, is handled as an
   [uncaught exception](#uncaught-exceptions). The log line says which callback it was.
 - When a worker is stopped by itself, with `stop()` or with SIGTERM to that worker, the primary process starts a new
@@ -482,6 +484,9 @@ whole number from 0 to 2147483647.
 If it is normal for your application to take 30000ms or longer to shutdown, set this number higher. We recommend it to
 be set between 2x and 3x times expected shutdown time.
 
+The same limit holds when the primary process stops the workers after an uncaught exception of its own, and when a
+worker stops its app because its primary process is gone.
+
 ### config.exitOnUncaughtException: default true
 
 With `true`, a process exits with code 1 on an uncaught exception, as [Uncaught Exceptions](#uncaught-exceptions)
@@ -600,13 +605,13 @@ them.
 
 ## Uncaught Exceptions
 
-After an uncaught exception the state of a process is not known. Daemonix logs the exception and exits the process at
-once with code 1. It stops nothing gracefully first, and it does not start the process again.
+After an uncaught exception the state of a process is not known. Daemonix logs the exception and ends the process with
+exit code 1. It does not start the process again.
 
-| Where the exception is thrown | What Daemonix does                                                       | What happens next                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| A worker process              | Logs the exception. Exits the worker with code 1, without `app.dinit()`. | The primary process starts a new worker after `workers.restartTimeout`.                       |
-| The primary process           | Logs the exception. Exits the primary process with code 1.               | Every worker ends at once, without `app.dinit()`. Whatever started Daemonix gets exit code 1. |
+| Where the exception is thrown | What Daemonix does                                                                                                                                                        | What happens next                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| A worker process              | Logs the exception. Exits the worker at once with code 1, without `app.dinit()`.                                                                                          | The primary process starts a new worker after `workers.restartTimeout`. |
+| The primary process           | Logs the exception. Sends SIGTERM to every worker, so each one runs `app.dinit()`, waits for them up to `workers.shutdownTimeout`, kills any left, and exits with code 1. | Whatever started Daemonix gets exit code 1.                             |
 
 The line Daemonix logs has the level `error`, the message `UNCAUGHT EXCEPTION: ` followed by the message of the error,
 and the stack trace as `meta`. JavaScript can throw any value. When the value is not an Error, the message shows the
@@ -622,20 +627,28 @@ UNCAUGHT EXCEPTION in app.init() after it called done: no database
 UNCAUGHT EXCEPTION in the callback given to run(): no database
 ```
 
-The process exits as soon as the log function returns. Daemonix does not wait for a log function that writes later:
-one that collects lines and writes them in batches, or that returns a promise, can lose this line. Daemonix's own log
-function writes the line before it returns. The one case in which part of it is lost: stderr is a pipe or a socket,
+A worker exits as soon as the log function returns, and the primary process as soon as its workers have exited.
+Daemonix does not wait for a log function that writes later: one that collects lines and writes them in batches, or
+that returns a promise, can lose this line. Daemonix's own log function writes the line before it returns. The one case in which part of it is lost: stderr is a pipe or a socket,
 and its reader is so far behind that there is no room left for the line.
 
 **A worker process.** `app.dinit()` is not called, because code that has just failed in an unknown way cannot be
 trusted to clean up. Requests the worker was handling are cut off. The other workers keep answering.
 
-**The primary process.** Daemonix keeps the workers running. It does not keep the primary process running: that is
-the job of whatever started Daemonix, such as systemd or a container runtime. Set it to start Daemonix again after a
-failure: `Restart=on-failure` for systemd, `--restart on-failure` for Docker. Both take exit code 1 as a failure.
+**The primary process.** The workers did not fail, so they stop the way they do on a shutdown: each one runs
+`app.dinit()` and finishes the requests it was handling. The primary process starts no new workers while it waits.
+A second uncaught exception, or a signal to stop, while it waits ends the wait: the primary process kills the workers
+and exits with code 1 at once.
 
-When the primary process exits, Node.js ends each of its workers at once, so `app.dinit()` does not run in them and
-the requests they were handling are cut off.
+Daemonix does not keep the primary process running: that is the job of whatever started Daemonix, such as systemd or
+a container runtime. Set it to start Daemonix again after a failure: `Restart=on-failure` for systemd,
+`--restart on-failure` for Docker. Both take exit code 1 as a failure.
+
+**A primary process that is killed.** A primary process killed with SIGKILL, for example by the kernel when the
+system runs out of memory, can do nothing more. Each worker sees its channel to the primary process close, logs it at
+level `error`, runs `app.dinit()` within `workers.shutdownTimeout`, and exits. One case is out of reach: in a container
+where the primary process is the first process, PID 1, the kernel kills every other process in the container when it
+exits, so the workers end without `app.dinit()`.
 
 With `exitOnUncaughtException: false`, nothing of this happens: the exception is logged and the process keeps
 running.
@@ -1000,8 +1013,8 @@ management tool in your OS.
       manner to ensure graceful start-up and shutdown occurs. Daemonix handles coordinating these signals and
       ensures all processes start and stop as expected regardless of the OS or signal used.
     - Once all workers have exited, the primary exits with code 0.
-    - If an uncaught exception is thrown, Daemonix logs it and exits the primary process at once with code 1. The
-      workers end with it. See [Uncaught Exceptions](#uncaught-exceptions).
+    - If an uncaught exception is thrown, Daemonix logs it, stops the workers the same way, and then exits the
+      primary process with code 1. See [Uncaught Exceptions](#uncaught-exceptions).
   - Worker process
     - Daemonix calls `app.init()`. If init fails, Daemonix logs the error and exits the worker with code 1. When
       init has finished, Daemonix tells the primary process. If that has not happened within
@@ -1014,6 +1027,8 @@ management tool in your OS.
       waiting longer.
     - If an uncaught exception is thrown, Daemonix logs it and exits the worker at once with code 1, and the primary
       process starts a new worker to replace it. See [Uncaught Exceptions](#uncaught-exceptions).
+    - If the primary process is gone without stopping the worker, for example because it was killed, Daemonix logs it
+      and stops the worker the same way as on SIGTERM.
 
 ### Signals Processing
 
@@ -1091,7 +1106,8 @@ to restart the server, which may also hang if the process won't exit.
 
 A SIGKILL from the OS is a slightly different story. SIGKILL immediately, without any guile or reservation just deletes
 the process. There is no chance for the primary to catch the signal and propagate it to the worker processes. The
-workers notice that the primary is gone, because their channel to it closes, and exit by themselves.
+workers notice that the primary is gone, because their channel to it closes, and each one runs `app.dinit()` and exits
+by itself.
 
 #### Worker Process
 
