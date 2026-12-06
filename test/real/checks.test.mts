@@ -13,6 +13,7 @@ import {
   ownLogFaults,
   startFailsFaults,
   primaryKilledFaults,
+  stuckWorkerFaults,
   uncaughtFaults,
   waitFaults,
   type Ran,
@@ -486,5 +487,30 @@ describe('the run of an app whose old space grows', () => {
       memoryGrowsFaults(ran(killed, memoryLog('warning', 'info'))),
       [`expected the output ${REPLACED}`],
     );
+  });
+});
+
+describe('the run whose worker does not finish app.dinit() after an uncaught exception', () => {
+  it('has no fault when the worker was killed before it could finish, and the primary process exited with code 1', () => {
+    assert.deepEqual(
+      stuckWorkerFaults({ ...ran('{"workers":1}'), exitCode: 1 }),
+      [],
+    );
+  });
+
+  it('must kill the worker before it finishes app.dinit()', () => {
+    assert.deepEqual(
+      stuckWorkerFaults({
+        ...ran('{"workers":1}\n{"stopped":"worker"}'),
+        exitCode: 1,
+      }),
+      ['expected the output {"workers":1}'],
+    );
+  });
+
+  it('must exit with code 1', () => {
+    assert.deepEqual(stuckWorkerFaults(ran('{"workers":1}')), [
+      'exit code 0, expected exit code 1',
+    ]);
   });
 });

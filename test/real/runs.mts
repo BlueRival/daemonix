@@ -12,6 +12,7 @@ import {
   ownLogFaults,
   startFailsFaults,
   primaryKilledFaults,
+  stuckWorkerFaults,
   uncaughtFaults,
   waitFaults,
   type Faults,
@@ -190,6 +191,12 @@ export function hostRuns(setup: Setup, notesFile: string): readonly Run[] {
       label:
         'an uncaught exception in the primary process stops its workers with app.dinit(), then ends it with exit code 1',
       faults: uncaughtFaults,
+    },
+    {
+      ...onThisMachine(setup, 'dinit-hangs.js'),
+      label:
+        'after an uncaught exception the primary process kills a worker whose app.dinit() does not finish within workers.shutdownTimeout, then exits with code 1',
+      faults: stuckWorkerFaults,
     },
   ];
 }

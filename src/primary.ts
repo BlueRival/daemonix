@@ -120,9 +120,14 @@ export class PrimaryRole implements Role {
   // kills every other process when it exits.
   fail(): void {
     const { lifecycle } = this.#context;
-    // A second failure, or one after the workers are gone: nothing is left to wait for.
-    if (this.#failed || this.#finished) {
+    // The workers are gone: only the exit is left.
+    if (this.#finished) {
       exitFailed(this.#context);
+      return;
+    }
+    // A second failure: this process cannot be trusted to wait any longer.
+    if (this.#failed) {
+      this.#force();
       return;
     }
     this.#failed = true;
@@ -371,7 +376,7 @@ export class PrimaryRole implements Role {
     this.#initTimers.clear();
     this.#signalWorkers('SIGTERM');
     const cancelForce = system.after(config.workers.shutdownTimeout, () => {
-      this.#onShutdownTimeout();
+      this.#force();
     });
     this.#forceTimers = [...this.#forceTimers, cancelForce];
     this.#finishWhenNoneIsLeft();
@@ -433,19 +438,10 @@ export class PrimaryRole implements Role {
     );
   }
 
-  // After a failure this process only ends itself, with the exit code of the failure. The
-  // workers are not killed: each one holds its own app.dinit() to the same timeout, and
-  // keeps stopping its app when this process is gone.
-  #onShutdownTimeout(): void {
-    if (this.#failed) {
-      exitFailed(this.#context);
-      return;
-    }
-    this.#force();
-  }
-
-  // The workers did not exit in time, or a second request to stop came in. After a failure
-  // the process exits with its exit code, so whatever started it learns that it failed.
+  // The workers did not exit in time, or a second request to stop came in. The workers are
+  // killed first: the operating system does not end the children of a process that exits,
+  // so a worker left running would have no primary process. After a failure the process
+  // exits with its exit code, so whatever started it learns that it failed.
   #force(): void {
     const { process } = this.#context.system;
     this.#signalWorkers('SIGKILL');

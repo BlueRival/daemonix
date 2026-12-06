@@ -110,6 +110,7 @@ describe('the runs on this machine', () => {
         'the primary process replaces a worker whose old space grows toward its limit, before it runs out',
         'a worker whose primary process is killed stops its app with app.dinit()',
         'an uncaught exception in the primary process stops its workers with app.dinit(), then ends it with exit code 1',
+        'after an uncaught exception the primary process kills a worker whose app.dinit() does not finish within workers.shutdownTimeout, then exits with code 1',
       ],
     );
   });
@@ -146,6 +147,7 @@ describe('the runs on this machine', () => {
         ['memory-grows.js'],
         ['primary-killed.js'],
         ['uncaught.js', '/scratch/notes'],
+        ['dinit-hangs.js'],
       ].map(([app, ...more]) => [
         '/bin/node',
         '/repository',

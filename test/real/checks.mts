@@ -275,6 +275,16 @@ export const uncaughtFaults = exact({
 });
 
 /**
+ * After an uncaught exception, a worker whose app.dinit() does not finish in time must be
+ * killed by the primary process, which then exits with code 1. A second line means that
+ * the worker finished app.dinit(), so it was not killed.
+ */
+export const stuckWorkerFaults = exact({
+  output: JSON.stringify({ workers: 1 }),
+  exitCode: FAILURE,
+});
+
+/**
  * A worker whose primary process is killed must stop its app all the same. The primary
  * process ends by SIGKILL, which leaves no exit code.
  */
