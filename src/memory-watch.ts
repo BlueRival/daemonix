@@ -102,20 +102,20 @@ export class MemoryWatch<Key> {
     }
     const readings = addReading(trend.readings, {
       atMs,
-      bytes: profile.heapUsedBytes,
+      bytes: profile.oldSpaceUsedBytes,
     });
     const projectedBytes = project(readings);
     if (projectedBytes === undefined) {
       this.#trends.set(key, { ...trend, readings });
       return undefined;
     }
-    const percent = (projectedBytes * PERCENT) / profile.heapLimitBytes;
+    const percent = (projectedBytes * PERCENT) / profile.oldSpaceLimitBytes;
     const judged = judgePercent(trend.standing, percent, this.#limits);
     this.#trends.set(key, { readings, standing: judged.standing });
     return {
       verdict: judged.verdict,
       projectedBytes,
-      limitBytes: profile.heapLimitBytes,
+      limitBytes: profile.oldSpaceLimitBytes,
     };
   }
 }

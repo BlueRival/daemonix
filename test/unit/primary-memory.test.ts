@@ -44,8 +44,11 @@ async function startTwo(workers: WorkersConfig = {}): Promise<WithWorkers> {
       system.cluster.send(
         worker,
         memoryProfile({
-          heapUsedBytes: used * MIB,
-          heapLimitBytes: LIMIT_MIB * MIB,
+          // The whole heap is larger: only the old space counts.
+          heapUsedBytes: (used + 30) * MIB,
+          heapLimitBytes: (LIMIT_MIB + 96) * MIB,
+          oldSpaceUsedBytes: used * MIB,
+          oldSpaceLimitBytes: LIMIT_MIB * MIB,
           externalBytes: 0,
           residentBytes: 2 * used * MIB,
         }),
@@ -84,7 +87,7 @@ describe('the primary process: the memory of the workers', () => {
       {
         level: 'warning',
         message:
-          'worker 100 heap is projected to reach 91% of its limit (910 of 1000 MiB) in 10 seconds, starting a worker to replace it',
+          'worker 100 old space is projected to reach 91% of its limit (910 of 1000 MiB) in 10 seconds, starting a worker to replace it',
       },
       { level: 'info', message: 'worker 102 started' },
     ]);
@@ -165,7 +168,7 @@ describe('the primary process: the memory of the workers', () => {
       {
         level: 'error',
         message:
-          'worker 100 heap is projected to reach 100% of its limit (1000 of 1000 MiB) in 10 seconds, killing it',
+          'worker 100 old space is projected to reach 100% of its limit (1000 of 1000 MiB) in 10 seconds, killing it',
       },
       { level: 'info', message: 'signaled worker 100 with SIGKILL' },
     ]);
@@ -194,7 +197,7 @@ describe('the primary process: the memory of the workers', () => {
 
     assert.equal(system.cluster.forked.length, 2);
     assert.deepEqual(log.at('error'), [
-      'worker 100 heap is projected to reach 92% of its limit (920 of 1000 MiB) in 10 seconds, right after app.init(). A new worker would start the same way, so it is not restarted for its memory. Raise the heap limit, with --max-old-space-size.',
+      'worker 100 old space is projected to reach 92% of its limit (920 of 1000 MiB) in 10 seconds, right after app.init(). A new worker would start the same way, so it is not restarted for its memory. Raise its limit, with --max-old-space-size.',
     ]);
   });
 

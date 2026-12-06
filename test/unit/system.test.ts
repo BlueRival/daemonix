@@ -55,6 +55,12 @@ describe('nodeSystem', () => {
     assert.ok(sample.heapUsedBytes < sample.heapLimitBytes);
     assert.ok(sample.residentBytes > sample.heapUsedBytes);
     assert.ok(sample.externalBytes >= 0);
+    assert.ok(
+      sample.oldSpaceUsedBytes > 0 &&
+        sample.oldSpaceUsedBytes <= sample.heapUsedBytes,
+    );
+    // The tests run without an option that sets the old space limit.
+    assert.equal(sample.oldSpaceLimitBytes, sample.heapLimitBytes);
   });
 
   it('reads a clock that never goes back', () => {

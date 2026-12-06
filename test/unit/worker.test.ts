@@ -434,7 +434,9 @@ describe('the memory profile a worker process sends to the primary process', () 
       {
         daemonix: 'worker memory',
         heapUsedBytes: 20_000_000,
-        heapLimitBytes: 2_000_000_000,
+        heapLimitBytes: 2_100_000_000,
+        oldSpaceUsedBytes: 15_000_000,
+        oldSpaceLimitBytes: 2_000_000_000,
         externalBytes: 5_000_000,
         residentBytes: 60_000_000,
       },
@@ -447,7 +449,9 @@ describe('the memory profile a worker process sends to the primary process', () 
     assert.deepEqual(system.timers.periods, [PROFILE_PERIOD]);
     const later = {
       heapUsedBytes: 35_000_000,
-      heapLimitBytes: 2_000_000_000,
+      heapLimitBytes: 2_100_000_000,
+      oldSpaceUsedBytes: 28_000_000,
+      oldSpaceLimitBytes: 2_000_000_000,
       externalBytes: 7_000_000,
       residentBytes: 90_000_000,
     };

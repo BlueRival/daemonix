@@ -30,12 +30,12 @@ function mib(bytes: number): string {
   return String(Math.round(bytes / MIB));
 }
 
-// For example: worker 100 heap is projected to reach 91% of its limit (910 of 1000 MiB)
+// For example: worker 100 old space is projected to reach 91% of its limit (910 of 1000 MiB)
 // in 10 seconds. The percent is rounded down, so a heap shown at 90% has reached 90%.
 function projection(worker: WorkerLike, judgment: MemoryJudgment): string {
   const { projectedBytes, limitBytes } = judgment;
   const percent = Math.floor((projectedBytes * PERCENT) / limitBytes);
-  return `worker ${pidOf(worker)} heap is projected to reach ${String(percent)}% of its limit (${mib(projectedBytes)} of ${mib(limitBytes)} MiB) in 10 seconds`;
+  return `worker ${pidOf(worker)} old space is projected to reach ${String(percent)}% of its limit (${mib(projectedBytes)} of ${mib(limitBytes)} MiB) in 10 seconds`;
 }
 
 // The worker that is replaced for its memory, and whether it has been told to stop. Only
@@ -203,7 +203,7 @@ export class PrimaryRole implements Role {
     }
     this.#context.config.log(
       'error',
-      `${projection(worker, judgment)}, right after app.init(). A new worker would start the same way, so it is not restarted for its memory. Raise the heap limit, with --max-old-space-size.`,
+      `${projection(worker, judgment)}, right after app.init(). A new worker would start the same way, so it is not restarted for its memory. Raise its limit, with --max-old-space-size.`,
     );
   }
 

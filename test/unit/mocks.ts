@@ -306,7 +306,9 @@ const DEFAULT_CORES = 4;
 /** What the mock reports about the memory of this process until a test changes it. */
 export const FIRST_MEMORY: MemorySample = {
   heapUsedBytes: 20_000_000,
-  heapLimitBytes: 2_000_000_000,
+  heapLimitBytes: 2_100_000_000,
+  oldSpaceUsedBytes: 15_000_000,
+  oldSpaceLimitBytes: 2_000_000_000,
   externalBytes: 5_000_000,
   residentBytes: 60_000_000,
 };

@@ -29,8 +29,10 @@ const bytesSchema = z.int().min(0);
 const memoryProfileSchema = z.strictObject({
   daemonix: z.literal('worker memory'),
   heapUsedBytes: bytesSchema,
+  heapLimitBytes: bytesSchema,
+  oldSpaceUsedBytes: bytesSchema,
   // At least 1: the percent of the limit divides by it.
-  heapLimitBytes: z.int().min(1),
+  oldSpaceLimitBytes: z.int().min(1),
   externalBytes: bytesSchema,
   residentBytes: bytesSchema,
 });
@@ -38,7 +40,8 @@ const memoryProfileSchema = z.strictObject({
 /**
  * The memory of a worker, which only the worker can read: the V8 heap is inside the process,
  * where the operating system cannot see it. A worker sends one when it starts, and again
- * every 2 seconds. The primary process replaces a worker whose heap grows toward its limit.
+ * every 2 seconds. The primary process replaces a worker whose old space grows toward its
+ * limit.
  */
 export type MemoryProfile = z.output<typeof memoryProfileSchema>;
 

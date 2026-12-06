@@ -230,6 +230,27 @@
       }
     },
     {
+      // system.ts is where Daemonix meets Node.js. It reads NODE_OPTIONS, the way Node.js
+      // itself does, to learn the heap limit this process was started with. The environment
+      // still sets nothing in Daemonix: its settings come from the config only.
+      "files": ["src/system.ts"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Date",
+            "property": "now",
+            "message": "Pass the clock in."
+          },
+          {
+            "object": "Math",
+            "property": "random",
+            "message": "Pass the random source in."
+          }
+        ]
+      }
+    },
+    {
       // The assertions of node:assert are typed as checks of a type. A test that compares
       // two values of one type would be reported as a check that is not needed.
       "files": ["test/**/*.ts", "test/**/*.mts"],

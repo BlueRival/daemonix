@@ -68,11 +68,14 @@ describe('the verdict on a projected percent', () => {
   });
 });
 
-// A profile of a heap of `usedBytes` out of a limit of 1000 bytes.
+// A profile of an old space of `usedBytes` out of a limit of 1000 bytes. The whole heap is
+// larger, and its numbers must not count.
 function profileOf(usedBytes: number) {
   return memoryProfile({
-    heapUsedBytes: usedBytes,
-    heapLimitBytes: 1000,
+    heapUsedBytes: usedBytes + 50,
+    heapLimitBytes: 1100,
+    oldSpaceUsedBytes: usedBytes,
+    oldSpaceLimitBytes: 1000,
     externalBytes: 0,
     residentBytes: 2000,
   });
