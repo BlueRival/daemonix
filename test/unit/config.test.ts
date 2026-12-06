@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'vitest';
+import { parseConfig } from '../../src/config';
+
+const givenLog = (): void => {};
+
+describe('parseConfig', () => {
+  it('fills in every worker setting when nothing is given, and no log function', () => {
+    assert.deepEqual(parseConfig(undefined), {
+      exitOnUncaughtException: true,
+      workers: {
+        count: 'auto',
+        initTimeout: 30000,
+        restartTimeout: 1000,
+        shutdownTimeout: 30000,
+      },
+    });
+  });
+
+  it('keeps the values that are given and fills in the rest', () => {
+    const config = parseConfig({ log: givenLog, workers: { count: 3 } });
+
+    assert.equal(config.log, givenLog);
+    assert.equal(config.exitOnUncaughtException, true);
+    assert.deepEqual(config.workers, {
+      count: 3,
+      initTimeout: 30000,
+      restartTimeout: 1000,
+      shutdownTimeout: 30000,
+    });
+  });
+
+  it('uses the default for a setting that is given as undefined', () => {
+    const config = parseConfig({ workers: { count: undefined } });
+
+    assert.equal(config.workers.count, 'auto');
+  });
+
+  it('takes exitOnUncaughtException as given', () => {
+    assert.equal(
+      parseConfig({ exitOnUncaughtException: false }).exitOnUncaughtException,
+      false,
+    );
+  });
+
+  it('gives each call its own values', () => {
+    parseConfig({ workers: { count: 7, shutdownTimeout: 5 } });
+
+    assert.equal(parseConfig({}).workers.count, 'auto');
+    assert.equal(parseConfig({}).workers.shutdownTimeout, 30000);
+  });
+
+  it.each([
+    ['a count below 1', { workers: { count: 0 } }, 'workers.count'],
+    ['a count that is not whole', { workers: { count: 1.5 } }, 'workers.count'],
+    [
+      'a count as text',
+      { workers: { count: '4' } },
+      "workers.count: expected 'auto' or a whole number from 1 to 4096",
+    ],
+    ['a count above 4096', { workers: { count: 4097 } }, 'workers.count'],
+    [
+      'an init timeout of 0: a worker gets at least 1 ms to start',
+      { workers: { initTimeout: 0 } },
+      'workers.initTimeout: Too small: expected number to be >=1',
+    ],
+    [
+      'an init timeout a timer cannot hold',
+      { workers: { initTimeout: 2147483648 } },
+      'workers.initTimeout: Too big: expected number to be <=2147483647',
+    ],
+    [
+      'an init timeout that is not whole',
+      { workers: { initTimeout: 1.5 } },
+      'workers.initTimeout',
+    ],
+    [
+      'a negative restart timeout',
+      { workers: { restartTimeout: -1 } },
+      'workers.restartTimeout',
+    ],
+    [
+      'a shutdown timeout a timer cannot hold',
+      { workers: { shutdownTimeout: 2147483648 } },
+      'workers.shutdownTimeout',
+    ],
+    [
+      'an exitOnUncaughtException that is not true or false',
+      { exitOnUncaughtException: 'no' },
+      'exitOnUncaughtException: Invalid input: expected boolean, received string',
+    ],
+    [
+      'the name the setting had in version 3, and says what to use now',
+      { workers: { restartOnException: false } },
+      '  workers: Unrecognized: "restartOnException". "restartOnException" is now "exitOnUncaughtException", at the top level of the config.',
+    ],
+    [
+      'the name the setting had in version 3 next to another unknown setting, and names both',
+      { workers: { cuont: 2, restartOnException: false } },
+      '  workers: Unrecognized: "cuont", "restartOnException". "restartOnException" is now',
+    ],
+    ['a log that is not a function', { log: 'console' }, 'log'],
+    ['a setting it does not know', { workers: { cuont: 2 } }, 'cuont'],
+    ['a config that is not an object', 'auto', 'expected object'],
+  ])('refuses %s', (_name, input, expected) => {
+    assert.throws(
+      () => parseConfig(input),
+      (error: Error) =>
+        error.message.startsWith('daemonix config is not valid:') &&
+        error.message.includes(expected),
+    );
+  });
+});

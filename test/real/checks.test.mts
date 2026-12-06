@@ -1,0 +1,412 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'vitest';
+import {
+  appFaults,
+  contractFaults,
+  INIT_TIMED_OUT_PATTERN,
+  initTimeoutFaults,
+  loadedFaults,
+  logFailsFaults,
+  ownLogFaults,
+  startFailsFaults,
+  uncaughtFaults,
+  waitFaults,
+  type Ran,
+} from './checks.mts';
+
+interface Report {
+  readonly workers: number;
+  readonly source: string;
+  readonly memoryMiB: number;
+  readonly heapMiB: readonly number[];
+}
+
+// What app.js printed on a machine with 16 CPUs and 128 GiB of memory.
+const REPORT: Report = {
+  workers: 16,
+  source: 'availableParallelism',
+  memoryMiB: 131072,
+  heapMiB: [4192],
+};
+
+function ran(output: string, errors = ''): Ran {
+  return { exitCode: 0, output, errors };
+}
+
+// A run of app.js that printed REPORT with the given changes.
+function reported(changes: Partial<Report>): Ran {
+  return ran(JSON.stringify({ ...REPORT, ...changes }));
+}
+
+function line(fields: Readonly<Record<string, number | string>>): string {
+  return JSON.stringify({ source: 'daemonix', ...fields });
+}
+
+describe('a run of app.js', () => {
+  it('has no fault when the workers, the source and the heap limit are as wanted', () => {
+    assert.deepEqual(appFaults({ runnable: 16 })(reported({})), []);
+  });
+
+  it('must start at least 2 workers', () => {
+    assert.deepEqual(appFaults({ runnable: 1 })(reported({ workers: 1 })), [
+      'expected 2 workers',
+    ]);
+  });
+
+  it('must start a worker for each CPU of the CPU limit, rounded up, and name the limit', () => {
+    assert.deepEqual(appFaults({ runnable: 16, cpuLimit: 2.5 })(reported({})), [
+      'expected 3 workers',
+      'expected source cgroup quota',
+    ]);
+  });
+
+  it('must see the memory limit when the run sets one', () => {
+    assert.deepEqual(
+      appFaults({ runnable: 16, memoryMiB: 1024 })(
+        reported({ memoryMiB: 2048, heapMiB: [1040] }),
+      ),
+      ['expected to see 1024 MiB of memory'],
+    );
+  });
+
+  it('may have a heap limit from half of the memory to 15 percent above that', () => {
+    const faults = appFaults({ runnable: 16 });
+
+    assert.deepEqual(faults(reported({ memoryMiB: 1024, heapMiB: [512] })), []);
+    assert.deepEqual(faults(reported({ memoryMiB: 1024, heapMiB: [588] })), []);
+    assert.deepEqual(faults(reported({ memoryMiB: 1024, heapMiB: [511] })), [
+      'expected a heap limit from 512 to 588 MiB',
+    ]);
+    assert.deepEqual(faults(reported({ memoryMiB: 1024, heapMiB: [589] })), [
+      'expected a heap limit from 512 to 588 MiB',
+    ]);
+  });
+
+  it('may have a heap limit of at most 2 GiB below 15 GiB of memory', () => {
+    assert.deepEqual(
+      appFaults({ runnable: 16 })(
+        reported({ memoryMiB: 15359, heapMiB: [3000] }),
+      ),
+      ['expected a heap limit from 2048 to 2355 MiB'],
+    );
+  });
+
+  it('may have a heap limit of at most 4 GiB from 15 GiB of memory', () => {
+    assert.deepEqual(
+      appFaults({ runnable: 16 })(
+        reported({ memoryMiB: 15360, heapMiB: [3000] }),
+      ),
+      ['expected a heap limit from 4096 to 4710 MiB'],
+    );
+  });
+
+  it('must have the heap limit that --max-old-space-size sets', () => {
+    assert.deepEqual(
+      appFaults({ runnable: 16, heapOption: 768 })(
+        reported({ memoryMiB: 2048, heapMiB: [1040] }),
+      ),
+      ['expected a heap limit from 768 to 883 MiB'],
+    );
+  });
+
+  it('must have one heap limit for all workers', () => {
+    assert.deepEqual(
+      appFaults({ runnable: 16 })(reported({ heapMiB: [4192, 4200] })),
+      ['expected one heap limit for all workers'],
+    );
+  });
+
+  it('must exit with code 0', () => {
+    assert.deepEqual(
+      appFaults({ runnable: 16 })({ ...reported({}), exitCode: 1 }),
+      ['exit code 1, expected exit code 0'],
+    );
+  });
+
+  it('must have an exit code', () => {
+    assert.deepEqual(
+      appFaults({ runnable: 16 })({
+        output: JSON.stringify(REPORT),
+        errors: '',
+      }),
+      ['no exit code, expected exit code 0'],
+    );
+  });
+
+  it('must print JSON', () => {
+    assert.deepEqual(appFaults({ runnable: 16 })(ran('')), [
+      'expected the report of app.js on the output: it is not JSON',
+    ]);
+  });
+
+  it('must print the report of app.js and nothing else', () => {
+    assert.deepEqual(
+      appFaults({ runnable: 16 })(
+        ran(JSON.stringify({ ...REPORT, workers: '16', extra: 1 })),
+      ),
+      [
+        'expected the report of app.js on the output: ' +
+          'workers: Invalid input: expected number, received string; ' +
+          'Unrecognized key: "extra"',
+      ],
+    );
+  });
+});
+
+const LOADED =
+  '{"daemonixIsAClass":true,"defaultIsDaemonix":true,"processTypes":{"PRIMARY":0,"WORKER":1}}';
+
+describe('a run that must print one fixed line', () => {
+  it('has no fault when it printed that line and exited with the wanted code', () => {
+    assert.deepEqual(loadedFaults(ran(LOADED)), []);
+    assert.deepEqual(
+      waitFaults(ran('{"reported":["stop","waitForShutdown"],"exit":0}')),
+      [],
+    );
+    assert.deepEqual(
+      startFailsFaults(ran('{"failedStarts":2,"workers":1}')),
+      [],
+    );
+    assert.deepEqual(
+      uncaughtFaults({ ...ran('{"workers":2}'), exitCode: 1 }),
+      [],
+    );
+  });
+
+  it('must print exactly that line', () => {
+    assert.deepEqual(
+      uncaughtFaults({
+        ...ran('{"workers":2}\n{"stopped":"worker"}'),
+        exitCode: 1,
+      }),
+      ['expected the output {"workers":2}'],
+    );
+    assert.deepEqual(loadedFaults(ran('')), [`expected the output ${LOADED}`]);
+  });
+
+  it('must exit with the wanted code', () => {
+    assert.deepEqual(uncaughtFaults(ran('{"workers":2}')), [
+      'exit code 0, expected exit code 1',
+    ]);
+  });
+});
+
+const PRIMARY_LOG_FAILED =
+  'daemonix: the log function (config.log) failed: Error: the log of the primary process is broken';
+const WORKER_LOG_FAILED =
+  'daemonix: the log function (config.log) failed: Error: the log of the worker is broken';
+
+describe('the run with a log function that fails', () => {
+  it('has no fault when each failure is on the error stream', () => {
+    const errors = `${PRIMARY_LOG_FAILED}\n    at log\n${WORKER_LOG_FAILED}\n`;
+
+    assert.deepEqual(logFailsFaults(ran('{"workers":1}', errors)), []);
+  });
+
+  it('must have the failure of each process on the error stream', () => {
+    assert.deepEqual(logFailsFaults(ran('{"workers":1}', PRIMARY_LOG_FAILED)), [
+      `expected on the error stream: ${WORKER_LOG_FAILED}`,
+    ]);
+    assert.deepEqual(logFailsFaults(ran('{"workers":2}', '')), [
+      'expected the output {"workers":1}',
+      `expected on the error stream: ${PRIMARY_LOG_FAILED}`,
+      `expected on the error stream: ${WORKER_LOG_FAILED}`,
+    ]);
+  });
+});
+
+// What Daemonix wrote in a run of own-log.js. The primary process had the id 100, the worker
+// the id 200.
+const OWN_LOG = [
+  line({ level: 'info', pid: 100, message: 'primary started' }),
+  line({ level: 'info', pid: 100, message: 'worker 200 started' }),
+  line({ level: 'info', pid: 200, message: 'worker started' }),
+  line({ level: 'info', pid: 200, message: 'starting app.init()' }),
+  line({ level: 'info', pid: 200, message: 'finished app.init()' }),
+  line({
+    level: 'error',
+    pid: 100,
+    message: 'UNCAUGHT EXCEPTION: thrown by the test',
+    stack:
+      'Error: thrown by the test\n    at Immediate.<anonymous> (own-log.js:37:13)',
+  }),
+];
+
+const WANTED_OF_PRIMARY =
+  'expected the primary process to log [["info","primary started"],' +
+  '["info","worker <pid> started"],["error","UNCAUGHT EXCEPTION: thrown by the test"]]';
+const WANTED_OF_WORKER =
+  'expected the worker to log [["info","worker started"],' +
+  '["info","starting app.init()"],["info","finished app.init()"]]';
+
+function ownLogRun(lines: readonly string[]): Ran {
+  return { exitCode: 1, output: '{"workers":1}', errors: lines.join('\n') };
+}
+
+describe('the run without a log function', () => {
+  it('has no fault when both processes logged what is wanted, as JSON lines', () => {
+    assert.deepEqual(ownLogFaults(ownLogRun([...OWN_LOG, ''])), []);
+  });
+
+  it('must exit with code 1 after it printed its line', () => {
+    assert.deepEqual(ownLogFaults({ ...ownLogRun(OWN_LOG), exitCode: 0 }), [
+      'exit code 0, expected exit code 1',
+    ]);
+  });
+
+  it('must have nothing but JSON lines of Daemonix on the error stream', () => {
+    const wanted = [
+      'expected every line on the error stream to be one JSON object from Daemonix',
+    ];
+
+    assert.deepEqual(ownLogFaults(ownLogRun([...OWN_LOG, 'a text'])), wanted);
+    assert.deepEqual(
+      ownLogFaults(
+        ownLogRun([
+          ...OWN_LOG,
+          JSON.stringify({
+            source: 'other',
+            level: 'info',
+            pid: 300,
+            message: '',
+          }),
+        ]),
+      ),
+      wanted,
+    );
+    assert.deepEqual(
+      ownLogFaults(
+        ownLogRun([
+          ...OWN_LOG.slice(0, 5),
+          line({
+            level: 'error',
+            pid: 100,
+            message: 'UNCAUGHT EXCEPTION: thrown by the test',
+            stack: 'Error: thrown by the test\n    at own-log.js:37:13',
+            other: 1,
+          }),
+        ]),
+      ),
+      [
+        ...wanted,
+        'expected the primary process to log [["info","primary started"],' +
+          '["info","worker <pid> started"],["error","UNCAUGHT EXCEPTION: thrown by the test"]]',
+        'expected the stack trace inside the line of the uncaught exception',
+      ],
+    );
+  });
+
+  it('must have every line of the worker', () => {
+    assert.deepEqual(
+      ownLogFaults(ownLogRun(OWN_LOG.filter((_, index) => index !== 4))),
+      [WANTED_OF_WORKER],
+    );
+  });
+
+  it('must have the line of the uncaught exception, with its stack trace', () => {
+    assert.deepEqual(ownLogFaults(ownLogRun(OWN_LOG.slice(0, 5))), [
+      WANTED_OF_PRIMARY,
+      'expected the stack trace inside the line of the uncaught exception',
+    ]);
+    assert.deepEqual(
+      ownLogFaults(
+        ownLogRun([
+          ...OWN_LOG.slice(0, 5),
+          line({
+            level: 'error',
+            pid: 100,
+            message: 'UNCAUGHT EXCEPTION: thrown by the test',
+          }),
+        ]),
+      ),
+      ['expected the stack trace inside the line of the uncaught exception'],
+    );
+  });
+
+  it('must have the line that the primary process started', () => {
+    assert.deepEqual(ownLogFaults(ownLogRun(OWN_LOG.slice(1))), [
+      WANTED_OF_PRIMARY,
+      'expected the worker to log [["info","worker started"],' +
+        '["info","starting app.init()"],["info","finished app.init()"]]',
+      'expected the stack trace inside the line of the uncaught exception',
+    ]);
+  });
+});
+
+const CONTRACT_BROKEN =
+  "daemonix contract broken: app.init() called done with '0'. done takes no argument or null for success, or an Error for failure.";
+
+function contractRun(stack: string): Ran {
+  const errors = [
+    line({ level: 'info', pid: 100, message: 'primary started' }),
+    'a text that is not from Daemonix',
+    line({ level: 'error', pid: 200, message: CONTRACT_BROKEN, stack }),
+    line({
+      level: 'warning',
+      pid: 100,
+      message: 'worker 200 exited unexpectedly',
+    }),
+  ];
+  return ran('{"workerExitCode":1}', errors.join('\n'));
+}
+
+describe('the run of an app that breaks the contract', () => {
+  it('has no fault when the line of the broken contract leads to the app', () => {
+    const stack = `ContractError: ${CONTRACT_BROKEN}\n    at App.init (/test/real/contract-broken.js:27:5)`;
+
+    assert.deepEqual(contractFaults(contractRun(stack)), []);
+  });
+
+  it('must have the stack trace of a ContractError that leads to the app', () => {
+    assert.deepEqual(
+      contractFaults(
+        contractRun(`ContractError: ${CONTRACT_BROKEN}\n    at other.js:1:1`),
+      ),
+      ['expected the stack trace to lead to the app that called done'],
+    );
+    assert.deepEqual(
+      contractFaults(contractRun('Error: other\n    at contract-broken.js')),
+      ['expected the stack trace of a ContractError inside that line'],
+    );
+  });
+
+  it('must have the line of the broken contract at level error', () => {
+    assert.deepEqual(contractFaults(ran('{"workerExitCode":0}', '')), [
+      'expected the output {"workerExitCode":1}',
+      `expected a line at level error with the message: ${CONTRACT_BROKEN}`,
+      'expected the stack trace of a ContractError inside that line',
+      'expected the stack trace to lead to the app that called done',
+    ]);
+  });
+});
+
+const INIT_TIMED_OUT =
+  'worker 200 did not finish app.init() within 100ms, killing it. If app.init() needs longer, raise workers.initTimeout.';
+const KILLED = '{"workerExitCode":null,"workerSignal":"SIGKILL"}';
+
+describe('the run of an app whose init() never finishes', () => {
+  it('has no fault when the worker was killed and the line of the time limit is logged at level error', () => {
+    const errors = line({ level: 'error', pid: 100, message: INIT_TIMED_OUT });
+
+    assert.deepEqual(initTimeoutFaults(ran(KILLED, errors)), []);
+  });
+
+  it('must have the line of the time limit at level error', () => {
+    const errors = line({ level: 'info', pid: 100, message: INIT_TIMED_OUT });
+
+    assert.deepEqual(initTimeoutFaults(ran(KILLED, errors)), [
+      `expected a line at level error with the message: ${String(INIT_TIMED_OUT_PATTERN)}`,
+    ]);
+  });
+
+  it('must have the worker killed with SIGKILL', () => {
+    const errors = line({ level: 'error', pid: 100, message: INIT_TIMED_OUT });
+
+    assert.deepEqual(
+      initTimeoutFaults(
+        ran('{"workerExitCode":1,"workerSignal":null}', errors),
+      ),
+      [`expected the output ${KILLED}`],
+    );
+  });
+});

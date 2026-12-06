@@ -1,0 +1,123 @@
+// A worker process: it runs the app.
+
+import { callApp, type Faults } from './app';
+import { onBrokenContract, onUncaughtException } from './fatal';
+import { INIT_FINISHED } from './messages';
+import type { Unchecked } from './parse';
+import { finishAndExit, type Context, type Role } from './role';
+import type { StopSignal } from './system';
+import { describeThrown } from './thrown';
+
+const EXIT_OK = 0;
+const EXIT_INIT_FAILED = 1;
+
+export class WorkerRole implements Role {
+  readonly #context: Context;
+  readonly #faults: Faults;
+  #exited = false;
+
+  constructor(context: Context) {
+    this.#context = context;
+    this.#faults = {
+      broken: error => {
+        onBrokenContract(context, error);
+      },
+      uncaught: (thrown, where) => {
+        onUncaughtException(context, thrown, where);
+      },
+    };
+  }
+
+  async start(): Promise<void> {
+    const { app, config, system } = this.#context;
+    try {
+      config.log('info', 'starting app.init()');
+      await callApp('init', app.init.bind(app), this.#faults);
+      config.log('info', 'finished app.init()');
+      this.#tellPrimaryInitFinished();
+    } catch (caught) {
+      this.#logFailure('app init err', caught);
+      // No wait for those who wait for a shutdown: the app never ran.
+      system.process.exit(EXIT_INIT_FAILED);
+    }
+  }
+
+  // The primary process holds the time limit of init(), and stops its timer for this worker
+  // when it gets this message. A message that is not sent costs the worker its life when the
+  // time limit is up, so the cause is logged here, where it is known.
+  #tellPrimaryInitFinished(): void {
+    // send() is called on the process, not taken off it: Node.js reads the channel from
+    // `this` inside send().
+    const { process } = this.#context.system;
+    if (process.send === undefined) {
+      this.#logNotTold('this process has no channel to a primary process');
+      return;
+    }
+    try {
+      process.send(INIT_FINISHED, error => {
+        if (error !== null) {
+          this.#logNotTold(error.message, error.stack);
+        }
+      });
+    } catch (caught) {
+      const { message, stack } = describeThrown(caught);
+      this.#logNotTold(message, stack);
+    }
+  }
+
+  #logNotTold(reason: string, stack?: string): void {
+    this.#context.config.log(
+      'error',
+      `could not tell the primary process that app.init() finished, so it will end this worker when workers.initTimeout is up: ${reason}`,
+      stack,
+    );
+  }
+
+  terminate(signal: StopSignal): void {
+    const { config, lifecycle } = this.#context;
+    // Ctrl+C in a terminal signals the primary and its workers at once. The worker waits
+    // for the SIGTERM the primary sends, so the primary stays in charge of the shutdown.
+    if (signal === 'SIGINT') {
+      config.log('info', 'worker process ignored SIGINT signal');
+      return;
+    }
+    config.log('info', `worker process handling ${signal} signal`);
+    if (lifecycle.isShuttingDown) {
+      return;
+    }
+    lifecycle.set('shutting_down');
+    void this.#shutDown();
+  }
+
+  async #shutDown(): Promise<void> {
+    const { app, config, system } = this.#context;
+    const cancelTimeout = system.after(config.workers.shutdownTimeout, () => {
+      config.log('warning', 'app.dinit() timed out, forcing shutdown');
+      this.#exit();
+    });
+    try {
+      config.log('info', 'starting app.dinit()');
+      await callApp('dinit', app.dinit.bind(app), this.#faults);
+      config.log('info', 'finished app.dinit()');
+    } catch (caught) {
+      this.#logFailure('app dinit err', caught);
+    }
+    cancelTimeout();
+    this.#exit();
+  }
+
+  #exit(): void {
+    if (this.#exited) {
+      return;
+    }
+    this.#exited = true;
+    finishAndExit(this.#context, EXIT_OK);
+  }
+
+  // The Error the app failed with. Reading the method from the app can throw too, and that
+  // can be any value.
+  #logFailure(what: string, failure: Unchecked): void {
+    const { message, stack } = describeThrown(failure);
+    this.#context.config.log('error', `${what}: ${message}`, stack);
+  }
+}

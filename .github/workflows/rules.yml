@@ -19,6 +19,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # The latest LTS version of Node.js.
+          node-version-file: .nvmrc
+      # The scripts check what they read with zod, the one package the library itself
+      # needs. No development package is installed, and no script of a package runs.
+      - name: Install what the scripts need
+        run: npm ci --omit=dev --ignore-scripts
       - name: Read change_scope from the description
         id: read
         env:
@@ -26,7 +34,7 @@ jobs:
           # A dependency bot cannot fill in the field. Its updates count as revisions.
           DEFAULT_SCOPE: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && 'revision' || '' }}
         run: |
-          scope="$(node .github/scripts/change-scope.js)"
+          scope="$(node .github/scripts/change-scope.mts)"
           echo "change_scope: $scope"
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
 
@@ -56,7 +64,12 @@ jobs:
           token: ${{ steps.bot.outputs.token || github.token }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          # The latest LTS version of Node.js.
+          node-version-file: .nvmrc
+      # The scripts check what they read with zod, the one package the library itself
+      # needs. No development package is installed, and no script of a package runs.
+      - name: Install what the scripts need
+        run: npm ci --omit=dev --ignore-scripts
       # The version counts from the package version and the release tags of the target
       # branch, so the tags come with it.
       - name: Target branch
@@ -73,7 +86,7 @@ jobs:
         run: |
           bot_id="$(gh api "/users/$BOT_NAME" --jq .id)"
           export BOT_EMAIL="$bot_id+$BOT_NAME@users.noreply.github.com"
-          result="$(node .github/scripts/set-version.js "$SCOPE")"
+          result="$(node .github/scripts/set-version.mts "$SCOPE")"
           echo "$result"
           case "$result" in
             *"(committed)")
@@ -91,7 +104,7 @@ jobs:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           PULL_REQUEST: ${{ github.event.pull_request.html_url }}
         run: |
-          held="$(node .github/scripts/major-runtime-updates.js)"
+          held="$(node .github/scripts/major-runtime-updates.mts)"
           if [ -n "$held" ]; then
             echo "::notice::Not merged automatically: this is a major update of $held."
             gh pr merge --disable-auto "$PULL_REQUEST"
@@ -101,4 +114,4 @@ jobs:
       # The bot cannot push to a fork. There the author sets the version, and this checks it.
       - name: Check the version of a fork
         if: ${{ !steps.bot.outputs.token }}
-        run: node .github/scripts/set-version.js --check "$SCOPE"
+        run: node .github/scripts/set-version.mts --check "$SCOPE"

@@ -1,0 +1,188 @@
+// Each script, run the way a workflow runs it: as a command of its own, with its input in
+// the environment and on the command line. The rules themselves are tested where they are
+// written. These tests cover what only a real run shows: that Node.js loads the script, that
+// it reads its input, and what it prints and exits with.
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, it } from 'vitest';
+import { git, type GitEnvironment } from '../../.github/scripts/git.mts';
+import { commitAll, makeRepo, removeRepo, write } from './repo.mts';
+
+const SCRIPTS = fileURLToPath(
+  new URL('../../.github/scripts/', import.meta.url),
+);
+
+// What a command left behind.
+interface Ran {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+// Where a command runs, and with which environment variables.
+interface Place {
+  readonly cwd: string;
+  readonly environment: GitEnvironment;
+}
+
+// The command gets only the variables named here, and the search path, so that a variable
+// of the machine the tests run on cannot change what it does.
+function run(script: string, args: readonly string[], place: Place): Ran {
+  const ran = spawnSync(process.execPath, [`${SCRIPTS}${script}`, ...args], {
+    cwd: place.cwd,
+    env: { PATH: process.env['PATH'], ...place.environment },
+    encoding: 'utf8',
+  });
+  return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr };
+}
+
+// The text of a package.json with this version and these runtime dependencies.
+function packageWith(
+  version: string,
+  dependencies: Readonly<Record<string, string>>,
+): string {
+  return `${JSON.stringify({ name: 'sample', version, dependencies })}\n`;
+}
+
+// A script that does not read a repository runs here.
+const ANYWHERE = SCRIPTS;
+
+describe('a release script that reads no repository, run as a command', () => {
+  it('change-scope prints the scope that BODY declares', () => {
+    const ran = run('change-scope.mts', [], {
+      cwd: ANYWHERE,
+      environment: { BODY: 'A change.\n\nchange_scope: minor\n' },
+    });
+
+    assert.deepEqual(ran, { status: 0, stdout: 'minor\n', stderr: '' });
+  });
+
+  it('change-scope prints DEFAULT_SCOPE when there is no description', () => {
+    const ran = run('change-scope.mts', [], {
+      cwd: ANYWHERE,
+      environment: { DEFAULT_SCOPE: 'revision' },
+    });
+
+    assert.deepEqual(ran, { status: 0, stdout: 'revision\n', stderr: '' });
+  });
+
+  it('change-scope fails, and says what to add, when no scope is declared', () => {
+    const ran = run('change-scope.mts', [], { cwd: ANYWHERE, environment: {} });
+
+    assert.deepEqual(ran, {
+      status: 1,
+      stdout: '',
+      stderr:
+        'change_scope: missing. Add one line to the description: ' +
+        '"change_scope: revision", "change_scope: minor" or "change_scope: major".\n',
+    });
+  });
+
+  it('change-scope refuses a description that is longer than a description can be', () => {
+    const ran = run('change-scope.mts', [], {
+      cwd: ANYWHERE,
+      environment: { BODY: 'a'.repeat(100_001) },
+    });
+
+    assert.deepEqual(ran, {
+      status: 1,
+      stdout: '',
+      stderr:
+        'BODY or DEFAULT_SCOPE is not valid:\n' +
+        '  BODY: Too big: expected string to have <=100000 characters\n',
+    });
+  });
+
+  it('set-version fails, and says how it is used, without a scope', () => {
+    const ran = run('set-version.mts', [], { cwd: ANYWHERE, environment: {} });
+
+    assert.deepEqual(ran, {
+      status: 1,
+      stdout: '',
+      stderr:
+        'set-version: usage: set-version.mts [--check] <revision|minor|major>\n',
+    });
+  });
+
+  it('major-runtime-updates fails when the target branch is set and empty', () => {
+    const ran = run('major-runtime-updates.mts', [], {
+      cwd: ANYWHERE,
+      environment: { BASE_REF: '' },
+    });
+
+    assert.deepEqual(ran, {
+      status: 1,
+      stdout: '',
+      stderr:
+        'major-runtime-updates: BASE_REF is not valid. Name the target branch as ' +
+        'this clone knows it, or leave BASE_REF out for origin/main.\n',
+    });
+  });
+
+  it('rebuild-open-pull-requests fails, and says how it is used, without a target branch', () => {
+    const ran = run('rebuild-open-pull-requests.mts', ['owner/repo'], {
+      cwd: ANYWHERE,
+      environment: {},
+    });
+
+    assert.deepEqual(ran, {
+      status: 1,
+      stdout: '',
+      stderr:
+        'rebuild-open-pull-requests: usage: ' +
+        'rebuild-open-pull-requests.mts <owner/repo> <target branch>\n',
+    });
+  });
+});
+
+describe('a release script that reads a repository, run as a command', () => {
+  let repo = '';
+
+  beforeEach(() => {
+    repo = makeRepo('1.2.3');
+  });
+
+  afterEach(() => {
+    removeRepo(repo);
+  });
+
+  it('set-version --check prints the version the branch holds', () => {
+    write(repo, 'package.json', packageWith('1.3.0', {}));
+
+    const ran = run('set-version.mts', ['--check', 'minor'], {
+      cwd: repo,
+      environment: { BASE_REF: 'main' },
+    });
+
+    assert.deepEqual(ran, {
+      status: 0,
+      stdout: 'version: 1.3.0\n',
+      stderr: '',
+    });
+  });
+
+  it('major-runtime-updates prints the dependency whose major version the branch changes', () => {
+    write(
+      repo,
+      'package.json',
+      packageWith('1.2.3', { left: '1.0.0', right: '2.0.0' }),
+    );
+    commitAll(repo, 'Add dependencies');
+    git(repo, ['checkout', '-q', '-b', 'change']);
+    write(
+      repo,
+      'package.json',
+      packageWith('1.2.3', { left: '2.0.0', right: '2.1.0' }),
+    );
+    commitAll(repo, 'Update dependencies');
+
+    const ran = run('major-runtime-updates.mts', [], {
+      cwd: repo,
+      environment: { BASE_REF: 'main' },
+    });
+
+    assert.deepEqual(ran, { status: 0, stdout: 'left\n', stderr: '' });
+  });
+});
