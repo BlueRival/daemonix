@@ -158,16 +158,24 @@ describe('guardLog', () => {
 });
 
 describe('ownLog', () => {
-  it.each(['info', 'warning', 'error'] as const)(
-    'writes a line of level %s to the error stream as one JSON object, with the id of the process that logs',
+  it('writes a line of level error to the error stream as one JSON object, with the id of the process that logs', () => {
+    const { written, writeError } = errorStream();
+
+    ownLog(writeError, 7)('error', 'worker 100 exited');
+
+    assert.deepEqual(written, [
+      '{"source":"daemonix","level":"error","pid":7,"message":"worker 100 exited"}',
+    ]);
+  });
+
+  it.each(['info', 'warning'] as const)(
+    'writes nothing for a line of level %s',
     level => {
       const { written, writeError } = errorStream();
 
       ownLog(writeError, 7)(level, 'worker 100 exited');
 
-      assert.deepEqual(written, [
-        `{"source":"daemonix","level":"${level}","pid":7,"message":"worker 100 exited"}`,
-      ]);
+      assert.deepEqual(written, []);
     },
   );
 
@@ -188,10 +196,10 @@ describe('ownLog', () => {
   it('writes the id of a process that a line carries as the id of that line', () => {
     const { written, writeError } = errorStream();
 
-    ownLog(writeError, 7)('info', 'primary started', { pid: 7 });
+    ownLog(writeError, 7)('error', 'worker 100 exited', { pid: 100 });
 
     assert.deepEqual(written, [
-      '{"source":"daemonix","level":"info","pid":7,"message":"primary started"}',
+      '{"source":"daemonix","level":"error","pid":100,"message":"worker 100 exited"}',
     ]);
   });
 });

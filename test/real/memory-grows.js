@@ -67,9 +67,20 @@ if (cluster.isPrimary) {
   watchFirstWorker();
 }
 
+// Daemonix's own log function writes only the lines of level error. This run is judged by
+// its lines of level warning and info too, so it writes every line, in the form of
+// Daemonix's own: one JSON object per line on the error stream.
+function log(level, message, meta) {
+  const pid = meta?.pid ?? process.pid;
+  const stack = typeof meta === 'string' ? { stack: meta } : {};
+  console.error(
+    JSON.stringify({ source: 'daemonix', level, pid, message, ...stack }),
+  );
+}
+
 const workers = { count: 1, memory: { restartAtPercent: 50 } };
 
-new Daemonix(new App(), { workers }).run().catch(error => {
+new Daemonix(new App(), { log, workers }).run().catch(error => {
   console.error(error);
   process.exit(1);
 });

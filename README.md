@@ -38,7 +38,7 @@ What changes for your code when you move from version 3:
 | What a method returns, and how often it calls `done`, is not checked.                 | A method reports its outcome once, and one way. A method that breaks [the contract](#the-contract) ends its worker with exit code 1.                                                                     |
 | `init()` has no time limit. A worker whose `init()` never reports stays as it is.     | `workers.initTimeout`, default 30000 ms. The primary process kills a worker whose `init()` has not finished by then, also one whose `init()` blocks its event loop, and starts a new one.                |
 | Nothing watches the memory of a worker.                                               | `workers.memory`, on from 4.1.0. The primary process replaces a worker whose memory is projected to reach 90% of its limit, and kills one projected to reach 95%. `workers.memory: false` turns it off.  |
-| Without a `log` function, Daemonix logs nothing.                                      | Without a `log` function, Daemonix logs to stderr, one JSON object per line. To log nothing, pass `log: () => {}`.                                                                                       |
+| Without a `log` function, Daemonix logs nothing.                                      | Without a `log` function, Daemonix logs only errors, to stderr, one JSON object per line. To log nothing, pass `log: () => {}`.                                                                          |
 | Runs on Node.js 16 and newer.                                                         | Runs on Node.js 22.18.0 and newer.                                                                                                                                                                       |
 
 [Uncaught Exceptions](#uncaught-exceptions) describes the two rows about an uncaught exception in full.
@@ -311,11 +311,10 @@ error when `new Daemonix()` runs.
 A function that gets every line Daemonix logs. Since this is logging outside your app, and probably outside your
 logging system, we recommend writing to stderr.
 
-Without a log function, Daemonix logs through its own. It writes every line to stderr as one JSON object:
+Without a log function, Daemonix logs through its own. It writes only the lines of level `error`, each to stderr as
+one JSON object. Lines of level `info` and `warning` are not written; to see them, pass a log function.
 
 ```
-{"source":"daemonix","level":"info","pid":4242,"message":"primary started"}
-{"source":"daemonix","level":"info","pid":4242,"message":"worker 4243 started"}
 {"source":"daemonix","level":"error","pid":4243,"message":"UNCAUGHT EXCEPTION: boom","stack":"Error: boom\n    at ..."}
 ```
 
@@ -439,6 +438,9 @@ worker 4242 shutdown, replaced for its memory
 worker 4242 old space is projected to reach 96% of its limit (1475 of 1536 MiB) in 10 seconds, killing it
 worker 4242 old space is projected to reach 92% of its limit (1414 of 1536 MiB) in 10 seconds, right after app.init(). A new worker would start the same way, so it is not restarted for its memory. Raise its limit, with --max-old-space-size.
 ```
+
+Daemonix's own log function writes only the lines of level `error`. To see the lines of level `warning` and `info`
+above, pass a [log function](#configlog).
 
 Only one worker is replaced at a time. When every worker grows alike, replacing them all at once would leave the app
 with only new workers, all starting together.

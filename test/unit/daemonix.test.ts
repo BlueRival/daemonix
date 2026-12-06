@@ -422,24 +422,23 @@ function logsNothing(): void {}
 describe('Daemonix: the log function', () => {
   const uncaught = new Error('boom');
 
-  it('uses its own when the config gives none: every line is one JSON object on the error stream', async () => {
+  it('uses its own when the config gives none: only the lines of level error, each one JSON object on the error stream', async () => {
     const system = new MockSystem({ isPrimary: true });
     const daemonix = new Daemonix(
       asyncApp(),
       { workers: { count: 1 } },
       system,
     );
-    const line = { source: 'daemonix', level: 'info', pid: 1 };
 
+    // The start of the primary process and of its worker log at level info: nothing is written.
     await daemonix.run();
     system.process.throwUncaught(uncaught);
 
     assert.deepEqual(system.errors, [
-      JSON.stringify({ ...line, message: 'primary started' }),
-      JSON.stringify({ ...line, message: 'worker 100 started' }),
       JSON.stringify({
-        ...line,
+        source: 'daemonix',
         level: 'error',
+        pid: 1,
         message: 'UNCAUGHT EXCEPTION: boom',
         stack: uncaught.stack,
       }),

@@ -1,8 +1,10 @@
 'use strict';
 
 // A real run of Daemonix without a log function: Daemonix logs through its own, which writes
-// each line to the error stream as one JSON object. The line of an uncaught exception must be
-// there too, although the process exits right after it is logged.
+// only the lines of level error, each to the error stream as one JSON object. The primary
+// process and the worker log their start at level info: none of it may be written. The line
+// of an uncaught exception must be there, although the process exits right after it is
+// logged.
 //
 //   node test/real/own-log.js <folder of the built daemonix package>
 //
@@ -55,7 +57,7 @@ daemonix
   .run()
   .then(type => {
     // In a worker run() reports once app.init() has finished and Daemonix has logged that,
-    // so every line of the worker is written before the primary process is told.
+    // so every line the worker would write is written before the primary process is told.
     if (type === daemonix.CONSTANTS.PROCESS_TYPES.WORKER) {
       process.send('ready');
     }
