@@ -120,6 +120,11 @@
                 "name": ["ContractError"],
                 "path": "src/contract.ts"
               },
+              {
+                "from": "file",
+                "name": ["ClusterWorkerLike"],
+                "path": "src/system.ts"
+              },
               { "from": "package", "name": ["Ranged"], "package": "oxlint" }
             ],
             "ignoreInferredTypes": true,

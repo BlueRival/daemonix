@@ -11,7 +11,7 @@ import {
 } from './callback';
 import { parseConfig, type Config } from './config';
 import * as CONSTANTS from './constants';
-import { onUncaughtException, warnWhenNotExiting } from './fatal';
+import { exitFailed, logUncaughtException, warnWhenNotExiting } from './fatal';
 import { Lifecycle } from './lifecycle';
 import { guardLog, ownLog } from './log';
 import { PrimaryRole } from './primary';
@@ -99,11 +99,10 @@ export class Daemonix {
       return outcome;
     }
     report(outcome, done, thrown => {
-      onUncaughtException(
-        this.#context,
-        thrown,
-        `in the callback given to ${method}()`,
-      );
+      const where = `in the callback given to ${method}()`;
+      if (logUncaughtException(this.#context, thrown, where)) {
+        this.#fail();
+      }
     });
     return undefined;
   }
@@ -141,10 +140,21 @@ export class Daemonix {
     await lifecycle.whenStopped();
   }
 
+  // A callback given to stop() before run() can throw while no role runs.
+  #fail(): void {
+    if (this.#role === undefined) {
+      exitFailed(this.#context);
+      return;
+    }
+    this.#role.fail();
+  }
+
   #listen(role: Role): void {
     const { process } = this.#context.system;
     process.on('uncaughtException', thrown => {
-      onUncaughtException(this.#context, thrown);
+      if (logUncaughtException(this.#context, thrown)) {
+        role.fail();
+      }
     });
     // Ctrl+C, or kill -2.
     process.on('SIGINT', () => {

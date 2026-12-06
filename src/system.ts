@@ -112,6 +112,41 @@ export interface System {
   readonly now: () => number;
   /** Writes one text, and a line end, to the error stream of the process. */
   readonly writeError: (text: string) => void;
+  /**
+   * In a worker: calls back when the primary process is gone without stopping this worker,
+   * for example because it was killed. The worker then keeps running until it exits itself.
+   */
+  readonly onPrimaryGone: (listener: () => void) => void;
+}
+
+/** The cluster worker of this process, as much of it as onPrimaryGone needs. */
+export interface ClusterWorkerLike {
+  exitedAfterDisconnect: boolean;
+  on(event: 'disconnect', listener: () => void): void;
+}
+
+/**
+ * Node.js ends a worker at once, with exit code 0, when its channel to the primary process
+ * closes and the worker did not ask for that: it emits 'disconnect' on the worker, then exits
+ * unless worker.exitedAfterDisconnect is true (lib/internal/cluster/child.js, the same in
+ * Node.js 22, 24 and 26). Setting it in the listener keeps the worker running, so its app is
+ * stopped and not cut off.
+ */
+export function watchPrimary(
+  worker: ClusterWorkerLike | undefined,
+  listener: () => void,
+): void {
+  if (worker === undefined) {
+    return;
+  }
+  worker.on('disconnect', () => {
+    // True when the worker itself asked for the disconnect: the primary is still there.
+    if (worker.exitedAfterDisconnect) {
+      return;
+    }
+    worker.exitedAfterDisconnect = true;
+    listener();
+  });
 }
 
 function after(milliseconds: number, callback: () => void): Cancel {
@@ -192,4 +227,7 @@ export const nodeSystem: System = {
   memory,
   now: () => performance.now(),
   writeError,
+  onPrimaryGone: listener => {
+    watchPrimary(cluster.worker, listener);
+  },
 };

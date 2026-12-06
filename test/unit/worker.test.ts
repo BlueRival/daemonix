@@ -371,6 +371,28 @@ describe('a worker process whose app breaks the contract', () => {
       meta: failure.stack,
     });
   });
+
+  it('logs what init throws after it called done, and keeps running, when exitOnUncaughtException is off', () => {
+    const app = untypedApp({
+      init: done => {
+        done();
+        throw new Error('thrown after done');
+      },
+    });
+    const { daemonix, system, log } = create({
+      isPrimary: false,
+      exitOnUncaughtException: false,
+      app,
+    });
+
+    void daemonix.run();
+
+    assert.deepEqual(system.process.exits, []);
+    assert.equal(
+      log.at('error').at(-1),
+      'UNCAUGHT EXCEPTION in app.init() after it called done: thrown after done',
+    );
+  });
 });
 
 const NOT_TOLD =
@@ -496,5 +518,59 @@ describe('the memory profile a worker process sends to the primary process', () 
     });
     assert.deepEqual(system.process.exits, []);
     assert.deepEqual(system.timers.periods, [PROFILE_PERIOD]);
+  });
+});
+
+describe('a worker process whose primary process is gone', () => {
+  const GONE =
+    'the primary process is gone without stopping this worker, so it stops its app';
+
+  it('logs it, stops the app, and exits with code 0', async () => {
+    const { daemonix, system, app, log } = await start({ isPrimary: false });
+
+    system.primaryGone();
+    await daemonix.waitForShutdown();
+    system.timers.passEventLoop();
+
+    assert.deepEqual(app.calls, ['init', 'dinit']);
+    assert.deepEqual(system.process.exits, [0]);
+    assert.deepEqual(log.at('error'), [GONE]);
+  });
+
+  it('stops sending its memory profile, which nobody can receive', async () => {
+    const { system } = await start({
+      isPrimary: false,
+      app: asyncApp({ dinit: 'never' }),
+    });
+
+    system.primaryGone();
+
+    assert.deepEqual(system.timers.periods, []);
+  });
+
+  it('holds the app to the shutdown timeout', async () => {
+    const { system, app } = await start({
+      isPrimary: false,
+      app: asyncApp({ dinit: 'never' }),
+    });
+
+    system.primaryGone();
+    system.timers.fire(SHUTDOWN_TIMEOUT);
+    system.timers.passEventLoop();
+
+    assert.deepEqual(app.calls, ['init', 'dinit']);
+    assert.deepEqual(system.process.exits, [0]);
+  });
+
+  it('keeps stopping the app it was already stopping, once', async () => {
+    const { daemonix, system, app } = await start({ isPrimary: false });
+
+    system.process.signal('SIGTERM');
+    system.primaryGone();
+    await daemonix.waitForShutdown();
+    system.timers.passEventLoop();
+
+    assert.deepEqual(app.calls, ['init', 'dinit']);
+    assert.deepEqual(system.process.exits, [0]);
   });
 });

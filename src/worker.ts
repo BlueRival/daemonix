@@ -1,7 +1,7 @@
 // A worker process: it runs the app.
 
 import { callApp, type Faults } from './app';
-import { onBrokenContract, onUncaughtException } from './fatal';
+import { exitFailed, logUncaughtException, onBrokenContract } from './fatal';
 import { INIT_FINISHED, memoryProfile } from './messages';
 import type { Unchecked } from './parse';
 import { finishAndExit, type Context, type Role } from './role';
@@ -29,7 +29,9 @@ export class WorkerRole implements Role {
         onBrokenContract(context, error);
       },
       uncaught: (thrown, where) => {
-        onUncaughtException(context, thrown, where);
+        if (logUncaughtException(context, thrown, where)) {
+          this.fail();
+        }
       },
     };
   }
@@ -39,8 +41,13 @@ export class WorkerRole implements Role {
     // Started before app.init(), so the primary process learns the heap limit of a worker
     // also when its init() never finishes.
     this.#sendMemoryProfile();
-    system.every(MEMORY_PROFILE_PERIOD_MS, () => {
+    const stopProfiles = system.every(MEMORY_PROFILE_PERIOD_MS, () => {
       this.#sendMemoryProfile();
+    });
+    system.onPrimaryGone(() => {
+      // Nobody is left to receive a profile.
+      stopProfiles();
+      this.#onPrimaryGone();
     });
     try {
       config.log('info', 'starting app.init()');
@@ -93,7 +100,7 @@ export class WorkerRole implements Role {
   }
 
   terminate(signal: StopSignal): void {
-    const { config, lifecycle } = this.#context;
+    const { config } = this.#context;
     // Ctrl+C in a terminal signals the primary and its workers at once. The worker waits
     // for the SIGTERM the primary sends, so the primary stays in charge of the shutdown.
     if (signal === 'SIGINT') {
@@ -101,11 +108,32 @@ export class WorkerRole implements Role {
       return;
     }
     config.log('info', `worker process handling ${signal} signal`);
+    this.#stop();
+  }
+
+  // Without its primary process, no one would stop this worker. It stops its app itself, the
+  // way it does on the SIGTERM it would have received.
+  #onPrimaryGone(): void {
+    this.#context.config.log(
+      'error',
+      'the primary process is gone without stopping this worker, so it stops its app',
+    );
+    this.#stop();
+  }
+
+  #stop(): void {
+    const { lifecycle } = this.#context;
     if (lifecycle.isShuttingDown) {
       return;
     }
     lifecycle.set('shutting_down');
     void this.#shutDown();
+  }
+
+  // The state of the worker is not known, so it ends at once, without app.dinit(). The
+  // primary process starts a new worker in its place.
+  fail(): void {
+    exitFailed(this.#context);
   }
 
   async #shutDown(): Promise<void> {

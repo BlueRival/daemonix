@@ -534,7 +534,7 @@ describe('the primary process: a signal that cannot be sent', () => {
 describe('the primary process: an uncaught exception', () => {
   const failure = new Error('primary broke');
 
-  it('logs the exception and exits at once with code 1, without stopping the workers', async () => {
+  it('logs the exception, stops the workers with SIGTERM, and exits with code 1 once they have exited', async () => {
     const { system, log } = await start({
       isPrimary: true,
       workers: { count: 2 },
@@ -542,26 +542,105 @@ describe('the primary process: an uncaught exception', () => {
 
     system.process.throwUncaught(failure);
 
+    assert.deepEqual(log.lines.slice(-3), [
+      {
+        level: 'error',
+        message: 'UNCAUGHT EXCEPTION: primary broke',
+        meta: failure.stack,
+      },
+      { level: 'info', message: 'signaled worker 100 with SIGTERM' },
+      { level: 'info', message: 'signaled worker 101 with SIGTERM' },
+    ]);
+    assert.deepEqual(signalsOf(system.cluster.forked), [
+      ['SIGTERM'],
+      ['SIGTERM'],
+    ]);
+    assert.deepEqual(system.process.exits, []);
+
+    system.cluster.exitAll();
+    system.timers.passEventLoop();
+
     assert.deepEqual(system.process.exits, [1]);
-    assert.deepEqual(signalsOf(system.cluster.forked), [[], []]);
     assert.deepEqual(system.process.kills, []);
-    assert.deepEqual(system.timers.delays, []);
-    assert.deepEqual(log.lines.at(-1), {
-      level: 'error',
-      message: 'UNCAUGHT EXCEPTION: primary broke',
-      meta: failure.stack,
-    });
+    assert.deepEqual(system.cluster.forked.length, 2);
   });
 
-  it('exits with code 1 also while it shuts down', async () => {
+  it('kills the workers and exits with code 1 when they do not exit within the shutdown timeout', async () => {
+    const { system } = await start({
+      isPrimary: true,
+      workers: { count: 2, shutdownTimeout: 500 },
+    });
+
+    system.process.throwUncaught(failure);
+    system.timers.fire(500);
+
+    assert.deepEqual(signalsOf(system.cluster.forked), [
+      ['SIGTERM', 'SIGKILL'],
+      ['SIGTERM', 'SIGKILL'],
+    ]);
+    assert.deepEqual(system.process.exits, [1]);
+    assert.deepEqual(system.process.kills, []);
+  });
+
+  it('kills the workers and exits with code 1 on a signal to stop while it waits for them', async () => {
+    const { system } = await start({ isPrimary: true, workers: { count: 1 } });
+
+    system.process.throwUncaught(failure);
+    system.process.signal('SIGTERM');
+
+    assert.deepEqual(signalsOf(system.cluster.forked), [
+      ['SIGTERM', 'SIGKILL'],
+    ]);
+    assert.deepEqual(system.process.exits, [1]);
+    assert.deepEqual(system.process.kills, []);
+  });
+
+  it('exits at once with code 1 on a second uncaught exception while it waits for the workers', async () => {
+    const { system } = await start({ isPrimary: true, workers: { count: 1 } });
+
+    system.process.throwUncaught(failure);
+    system.process.throwUncaught(failure);
+
+    assert.deepEqual(signalsOf(system.cluster.forked), [['SIGTERM']]);
+    assert.deepEqual(system.process.exits, [1]);
+  });
+
+  it('keeps the shutdown that was going on, and exits with code 1 when it is finished', async () => {
     const { system } = await start({ isPrimary: true, workers: { count: 1 } });
 
     system.process.signal('SIGTERM');
     system.process.throwUncaught(failure);
 
-    assert.deepEqual(system.process.exits, [1]);
     assert.deepEqual(signalsOf(system.cluster.forked), [['SIGTERM']]);
-    assert.deepEqual(system.process.kills, []);
+    assert.deepEqual(system.process.exits, []);
+
+    system.cluster.exitAll();
+    system.timers.passEventLoop();
+
+    assert.deepEqual(system.process.exits, [1]);
+  });
+
+  it('exits at once with code 1 when the shutdown has finished and only the exit is left', async () => {
+    const { system } = await start({ isPrimary: true, workers: { count: 1 } });
+
+    system.process.signal('SIGTERM');
+    system.cluster.exitAll();
+    system.process.throwUncaught(failure);
+
+    assert.deepEqual(system.process.exits, [1]);
+  });
+
+  it('exits with code 1 once the event loop has passed when no worker runs', async () => {
+    const { system } = await startWithoutWorker();
+    system.cluster.forkOutcome = 'cannot start';
+    const [failed] = system.cluster.forked;
+    assert.ok(failed !== undefined);
+    system.cluster.reportFailedStart(failed, new Error('no room'));
+
+    system.process.throwUncaught(failure);
+    system.timers.passEventLoop();
+
+    assert.deepEqual(system.process.exits, [1]);
   });
 
   it('keeps running when exitOnUncaughtException is off', async () => {

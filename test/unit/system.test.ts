@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import v8 from 'node:v8';
 import { describe, it, vi } from 'vitest';
-import { nodeSystem } from '../../src/system';
+import { EventEmitter } from 'node:events';
+import { nodeSystem, watchPrimary } from '../../src/system';
 
 describe('nodeSystem', () => {
   it('calls back after the delay', async () => {
@@ -79,5 +80,57 @@ describe('nodeSystem', () => {
 
     assert.deepEqual(consoleError.mock.calls, [['first line\nsecond line']]);
     consoleError.mockRestore();
+  });
+});
+
+// A cluster worker as Node.js keeps it: the flag starts unset, and Node.js reads it right
+// after the 'disconnect' listeners have run.
+class MockClusterWorker extends EventEmitter {
+  exitedAfterDisconnect = false;
+
+  /** Node.js decides whether to end the process at once, as it does after the event. */
+  disconnect(): boolean {
+    this.emit('disconnect');
+    return !this.exitedAfterDisconnect;
+  }
+}
+
+describe('watchPrimary', () => {
+  it('calls back once the primary process is gone, and keeps Node.js from ending the worker', () => {
+    const worker = new MockClusterWorker();
+    let calls = 0;
+    watchPrimary(worker, () => {
+      calls += 1;
+    });
+
+    const endedAtOnce = worker.disconnect();
+
+    assert.equal(calls, 1);
+    assert.equal(endedAtOnce, false);
+  });
+
+  it('does not call back when the worker asked for the disconnect itself', () => {
+    const worker = new MockClusterWorker();
+    worker.exitedAfterDisconnect = true;
+    let calls = 0;
+    watchPrimary(worker, () => {
+      calls += 1;
+    });
+
+    worker.disconnect();
+
+    assert.equal(calls, 0);
+  });
+
+  it('watches nothing in a process that is not a cluster worker', () => {
+    let calls = 0;
+    watchPrimary(undefined, () => {
+      calls += 1;
+    });
+    nodeSystem.onPrimaryGone(() => {
+      calls += 1;
+    });
+
+    assert.equal(calls, 0);
   });
 });

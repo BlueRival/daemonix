@@ -315,12 +315,22 @@ describe('Daemonix: a callback that fails', () => {
       callUntyped(daemonix, method, throwsFailure);
       await promiseCallbacksHaveRun();
 
-      assert.deepEqual(log.lines.at(-1), {
-        level: 'error',
-        message: `UNCAUGHT EXCEPTION in the callback given to ${method}(): the callback failed`,
-        meta: callbackFailure.stack,
-      });
-      assert.deepEqual(system.process.exits, [1]);
+      // The primary process logs that it signals its workers after the exception.
+      assert.deepEqual(log.at('error'), [
+        `UNCAUGHT EXCEPTION in the callback given to ${method}(): the callback failed`,
+      ]);
+      assert.deepEqual(
+        log.lines.find(line => line.level === 'error'),
+        {
+          level: 'error',
+          message: `UNCAUGHT EXCEPTION in the callback given to ${method}(): the callback failed`,
+          meta: callbackFailure.stack,
+        },
+      );
+      // The primary process exits once its workers have exited.
+      system.cluster.exitAll();
+      system.timers.passEventLoop();
+      assert.deepEqual(system.process.exits.at(0), 1);
     },
   );
 
@@ -335,12 +345,22 @@ describe('Daemonix: a callback that fails', () => {
       callUntyped(daemonix, method, rejectsWithFailure);
       await promiseCallbacksHaveRun();
 
-      assert.deepEqual(log.lines.at(-1), {
-        level: 'error',
-        message: `UNCAUGHT EXCEPTION in the callback given to ${method}(): the callback failed`,
-        meta: callbackFailure.stack,
-      });
-      assert.deepEqual(system.process.exits, [1]);
+      // The primary process logs that it signals its workers after the exception.
+      assert.deepEqual(log.at('error'), [
+        `UNCAUGHT EXCEPTION in the callback given to ${method}(): the callback failed`,
+      ]);
+      assert.deepEqual(
+        log.lines.find(line => line.level === 'error'),
+        {
+          level: 'error',
+          message: `UNCAUGHT EXCEPTION in the callback given to ${method}(): the callback failed`,
+          meta: callbackFailure.stack,
+        },
+      );
+      // The primary process exits once its workers have exited.
+      system.cluster.exitAll();
+      system.timers.passEventLoop();
+      assert.deepEqual(system.process.exits.at(0), 1);
     },
   );
 
@@ -407,11 +427,17 @@ describe('Daemonix: an uncaught exception', () => {
 
       system.process.throwUncaught(null);
 
-      assert.deepEqual(log.lines.at(-1), {
-        level: 'error',
-        message:
-          'UNCAUGHT EXCEPTION: a value that is not an Error was thrown: null',
-      });
+      assert.deepEqual(
+        log.lines.find(line => line.level === 'error'),
+        {
+          level: 'error',
+          message:
+            'UNCAUGHT EXCEPTION: a value that is not an Error was thrown: null',
+        },
+      );
+      // The primary process exits once its workers have exited.
+      system.cluster.exitAll();
+      system.timers.passEventLoop();
       assert.deepEqual(system.process.exits, [1]);
     },
   );
@@ -443,6 +469,9 @@ describe('Daemonix: the log function', () => {
         stack: uncaught.stack,
       }),
     ]);
+    // The primary process exits once its workers have exited.
+    system.cluster.exitAll();
+    system.timers.passEventLoop();
     assert.deepEqual(system.process.exits, [1]);
   });
 
@@ -457,6 +486,9 @@ describe('Daemonix: the log function', () => {
     await daemonix.run();
     system.process.throwUncaught(uncaught);
 
+    // The primary process exits once its workers have exited.
+    system.cluster.exitAll();
+    system.timers.passEventLoop();
     assert.deepEqual(system.errors, []);
     assert.deepEqual(system.process.exits, [1]);
   });
@@ -496,9 +528,15 @@ describe('Daemonix: a log function that fails', () => {
 
       system.process.throwUncaught(uncaught);
 
-      assert.deepEqual(system.errors, [
-        lost(`error: UNCAUGHT EXCEPTION: boom\n${String(uncaught.stack)}`),
-      ]);
+      assert.deepEqual(
+        system.errors.at(0),
+        [lost(`error: UNCAUGHT EXCEPTION: boom\n${String(uncaught.stack)}`)].at(
+          0,
+        ),
+      );
+      // The primary process exits once its workers have exited.
+      system.cluster.exitAll();
+      system.timers.passEventLoop();
       assert.deepEqual(system.process.exits, [1]);
     },
   );

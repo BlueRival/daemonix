@@ -10,6 +10,7 @@ import {
   type MemoryProfile,
 } from './messages';
 import type { Unchecked } from './parse';
+import { EXIT_UNCAUGHT_EXCEPTION, exitFailed } from './fatal';
 import { finishAndExit, type Context, type Role } from './role';
 import type { Cancel, KillSignal, StopSignal, WorkerLike } from './system';
 import { describeThrown, type Thrown } from './thrown';
@@ -68,6 +69,12 @@ export class PrimaryRole implements Role {
 
   #retiring: Retiring | undefined;
 
+  // An uncaught exception was logged: the shutdown ends with the exit code of a failure.
+  #failed = false;
+
+  // Every worker has exited, and only the exit of this process is left.
+  #finished = false;
+
   constructor(context: Context) {
     this.#context = context;
     const limits: MemoryLimits | false = context.config.workers.memory;
@@ -105,6 +112,24 @@ export class PrimaryRole implements Role {
       return;
     }
     this.#stopWorkers();
+  }
+
+  // The workers are stopped gracefully first, so their app.dinit() runs, before this process
+  // exits. Exiting at once would end them with it: Node.js ends a worker whose primary
+  // process is gone, and in a container where this process is the first one, the kernel
+  // kills every other process when it exits.
+  fail(): void {
+    const { lifecycle } = this.#context;
+    // A second failure, or one after the workers are gone: nothing is left to wait for.
+    if (this.#failed || this.#finished) {
+      exitFailed(this.#context);
+      return;
+    }
+    this.#failed = true;
+    // A shutdown already going on ends with the exit code of the failure.
+    if (!lifecycle.isShuttingDown) {
+      this.#stopWorkers();
+    }
   }
 
   #targetWorkerCount(): number {
@@ -401,13 +426,22 @@ export class PrimaryRole implements Role {
     for (const cancel of this.#forceTimers) {
       cancel();
     }
-    finishAndExit(this.#context, EXIT_OK);
+    this.#finished = true;
+    finishAndExit(
+      this.#context,
+      this.#failed ? EXIT_UNCAUGHT_EXCEPTION : EXIT_OK,
+    );
   }
 
-  // The workers did not exit in time, or a second request to stop came in.
+  // The workers did not exit in time, or a second request to stop came in. After a failure
+  // the process exits with its exit code, so whatever started it learns that it failed.
   #force(): void {
     const { process } = this.#context.system;
     this.#signalWorkers('SIGKILL');
+    if (this.#failed) {
+      exitFailed(this.#context);
+      return;
+    }
     process.kill(process.pid, 'SIGKILL');
   }
 }
