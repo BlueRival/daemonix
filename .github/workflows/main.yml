@@ -4,7 +4,8 @@ name: Main
 # request is rebuilt on the new tip. See "Releases" in README.md.
 on:
   push:
-    branches: [main]
+    # Version 3 lives on main_v3. Version 4 lives on main, with its own copy of this file.
+    branches: [main_v3]
 
 permissions:
   contents: read

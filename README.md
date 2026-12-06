@@ -17,7 +17,15 @@ If you want to understand how Daemonix works, see [Deep Dive on Daemonix](#deep-
 
 ## Version 3.x
 
-This is a big re-write to the interface of the Deamonix process management component, and a complete
+Version 3 gets only security fixes and fixes for serious bugs, until it reaches its end of life. Version 4 is the
+current version of Daemonix: see the [README of version 4](https://github.com/BlueRival/daemonix/blob/main/README.md).
+
+- `npm install daemonix@latest-3` installs the latest version 3. `npm install daemonix` installs version 4.
+- Version 3 is on the branch `main_v3`. Version 4 is on the branch `main`.
+- The two versions share no git history after 3.2.5: no branch of one is ever merged into the other. A bug in both
+  is fixed in each, by a pull request of its own.
+
+Version 3 was a big re-write to the interface of the Deamonix process management component, and a complete
 removal of the Deamonix CLI tool for deploying processes. See the CLI section below for reasoning behind removing the
 CLI tool.
 
@@ -46,13 +54,13 @@ CLI tool.
 
 The minimum to have Daemonix manage your process is to define an `App` class with optional `constructor()` and required
 `init()` and `dinit()` methods, then hand that class to `daemonix()` to start running the process. The class is
-only instantiated in worker processes — never in the main/cluster process. `init()` runs at worker start-up; `dinit()`
+only instantiated in worker processes, never in the main/cluster process. `init()` runs at worker start-up; `dinit()`
 runs at graceful shutdown.
 
 `init()` must not return until the app is 100% online and ready to accept requests and work.
 `dinit()` must not return until the app is 100% ready for the process to exit.
 
-`init()` and `dinit()` each accept exactly one of two forms — pick one, don't mix:
+`init()` and `dinit()` each accept exactly one of two forms. Pick one, and do not mix them:
 
 - **Promise form:** no parameters, returns `Promise<void>` (may reject with an `Error`).
 - **Callback form:** accepts a single Node-style callback `done(err?: Error | null) => void` and returns `void`. Call
@@ -348,34 +356,34 @@ There are a lot of ways to keep a Node.js process alive. Daemonix is intentional
 them. This section is an honest comparison with the tools people most commonly reach for, and why we believe
 Daemonix is a better fit for modern, cloud-native, [12-factor](https://12factor.net) Node.js services.
 
-The short version: Daemonix is a **library** that does **one thing well** — it turns your `App` class into a
+The short version: Daemonix is a **library** that does **one thing well**: it turns your `App` class into a
 well-behaved POSIX process tree with clustering, graceful shutdown, and crash recovery. It does not deploy your
 code, monitor your code, watch your files, rotate your logs, manage your env vars, or pretend to be an init
 system. Your container orchestrator, your CI/CD, and your OS already do those things, and they do them better.
 
 **The intended combination is Daemonix _plus_ an execution system** (systemd, Docker, Kubernetes, ECS, Nomad,
-Cloud Run, App Engine, etc.). Daemonix manages the daemon from the process inward — clustering, signal
+Cloud Run, App Engine, etc.). Daemonix manages the daemon from the process inward: clustering, signal
 coherence, graceful `dinit()`, crash recovery. The execution system manages the daemon from the process
-outward — knowing when to start it on boot, restarting the host or container, draining traffic, scaling, and
+outward: knowing when to start it on boot, restarting the host or container, draining traffic, scaling, and
 stopping it on shutdown. Neither layer should try to do the other's job. The feature matrix below has a column
 for that combination, and it is the column you should be aiming for.
 
-A well-architected system puts each concern at the layer that owns it, and only at that layer. Orchestration —
-"is this host alive, should this container be running, drain traffic, scale out" — lives _outside_ the
-process, because that is the only place it can be observed and acted on. In-process concerns — "how do I
+A well-architected system puts each concern at the layer that owns it, and only at that layer. Orchestration
+("is this host alive, should this container be running, drain traffic, scale out") lives _outside_ the
+process, because that is the only place it can be observed and acted on. In-process concerns ("how do I
 cluster this Node.js runtime across CPU cores, how do I funnel POSIX signals into a single coherent shutdown
-event, how do I run my app's `dinit()` before the kernel kills me" — live _inside_ the process, because that
-is the only place they can be observed and acted on. Collapsing all of these concerns into a single layer —
-the way PM2, forever, and naught try to — is the wrong architectural choice: it duplicates work the
+event, how do I run my app's `dinit()` before the kernel kills me") live _inside_ the process, because that
+is the only place they can be observed and acted on. Collapsing all of these concerns into a single layer,
+the way PM2, forever, and naught try to, is the wrong architectural choice: it duplicates work the
 orchestrator already does, hides the real workers from the layer that is supposed to supervise them, and
 couples your deployment story to a tool that has no business being in that conversation.
 
 The pairing that _is_ correct is POSIX signal handling plus Node.js clustering. Those two are genuinely
-intertwined and cannot be cleanly decoupled — the cluster master is the only thing that can fan a single OS
+intertwined and cannot be cleanly decoupled: the cluster master is the only thing that can fan a single OS
 signal out to N workers in a deterministic order, and the worker-side signal trap is the only thing that can
 escalate from "graceful `dinit()`" to "forced exit" on a bounded timeout. Daemonix wraps exactly that pair,
 and nothing else. It is the minimal surface area required to handle either concern correctly, which is why
-handling them together is not scope creep — it is the smallest honest unit of work at this layer.
+handling them together is not scope creep. It is the smallest honest unit of work at this layer.
 
 ### Feature Matrix
 
@@ -463,15 +471,15 @@ supervisor.
 
 ### Why not naught?
 
-`naught` was a clever idea — zero-downtime deploys via cluster worker swapping. In practice:
+`naught` was a clever idea: zero-downtime deploys via cluster worker swapping. In practice:
 
 - It is unmaintained.
 - It is a CLI / daemon, not a library, and so it has the same "supervisor inside a supervisor" problem as PM2.
 - Zero-downtime deploys are now the orchestrator's job (rolling updates in Kubernetes, blue/green in ECS,
   traffic splitting in Cloud Run / App Engine). Solving it inside the Node process is the wrong layer.
 
-Daemonix focuses on the part of the problem that _must_ live inside the Node process — POSIX signal coherence,
-clustering, lifecycle — and leaves deployment strategy to the platform that owns deployment.
+Daemonix focuses on the part of the problem that _must_ live inside the Node process: POSIX signal coherence,
+clustering, lifecycle. It leaves deployment strategy to the platform that owns deployment.
 
 ### Why not nodemon?
 
@@ -486,7 +494,7 @@ and it is not what you want in production. The two tools are complementary:
 
 If you are not going to use Daemonix, the native `node:cluster` module is honestly the next best option, and
 the matrix reflects that. It is built in, has zero supply-chain surface, and stays out of the orchestrator's
-way. Daemonix is, at its core, a careful wrapper around `cluster` plus signal handling — so anything
+way. Daemonix is, at its core, a careful wrapper around `cluster` plus signal handling, so anything
 `cluster` does well, Daemonix inherits.
 
 The reason Daemonix exists at all is that every team that builds directly on `cluster` ends up rewriting the
@@ -503,7 +511,7 @@ shared, tested implementation of exactly that code, and nothing else.
 
 ### Why not just systemd, Docker, or Kubernetes?
 
-This subsection is specifically about the case of using systemd, Docker, or Kubernetes _alone_ — that is,
+This subsection is specifically about the case of using systemd, Docker, or Kubernetes _alone_, that is,
 trying to solve all of the Node.js process-management concerns with the orchestrator and nothing else, no
 Daemonix and no other in-process supervisor. That is the column labeled "systemd / Docker / k8s _alone_" in
 the matrix above.
@@ -536,7 +544,7 @@ These are the rules Daemonix holds itself to. They are why the feature matrix ab
   contract (`constructor`, `init`, `dinit`). No magic, no globals, no plugin system, no config file format to
   learn.
 - **12-factor by default.** Logs go to a callback you control (write to stdout). Config comes from your code
-  and the environment. There are no PID files, no log files, no state directory. Processes are disposable —
+  and the environment. There are no PID files, no log files, no state directory. Processes are disposable:
   fast startup, graceful shutdown.
 - **Cloud-native and container-friendly.** Daemonix expects to be PID 1's child (or PID 1 itself) inside a
   container. It cooperates with the orchestrator's signals instead of fighting them. There is no second
@@ -715,8 +723,8 @@ make sense to try and manipulate a child process directly is for unusual debuggi
 
 ## Contribute
 
-If you want to contribute, feel free to. Fork the repo on GitHub, make a branch from `main`, and open a pull request
-against `main`.
+Version 3 takes only security fixes and fixes for serious bugs. Fork the repo on GitHub, make a branch from
+`main_v3`, and open a pull request against `main_v3`. A change that is not such a fix belongs in version 4, on `main`.
 
 Things to do:
 
@@ -728,11 +736,11 @@ Things to do:
   `vitest.config.js`.
 - Code style and patterns must conform to `eslint.config.js` and to Prettier. A commit formats and lints the files
   it changes.
-- Code must be awesome!
 
 ### Releases
 
-Every change reaches `main` through a pull request, and every merged pull request is a release on npm.
+Every change reaches `main_v3` through a pull request, and every merged pull request is a release on npm, under the
+tag `latest-3`. The tag `latest` belongs to version 4.
 
 1. The pull request description has one line that states the scope of the change:
    - `change_scope: revision` for a fix, or a change users do not notice. 3.1.4 becomes 3.1.5.
@@ -747,9 +755,6 @@ Every change reaches `main` through a pull request, and every merged pull reques
    `node test/real/run.js` does the same run on your own machine. The real run is repeated before the package is
    published.
 4. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
-5. Every other open pull request is rebuilt on the new `main` and gets its next version.
+5. Every other open pull request against `main_v3` is rebuilt on the new `main_v3` and gets its next version.
 
-A pull request from Dependabot needs no scope line. It counts as a revision, and it is merged and released by itself
-once lint and the tests pass on every supported version of Node.js. The one exception is a major update of a
-runtime dependency (an entry under `dependencies` in `package.json`): users of the package install those, so it
-waits for a person to merge it.
+Dependabot opens no pull requests for version 3: it works on the default branch, `main`, which holds version 4.

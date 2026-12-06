@@ -42,9 +42,13 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      - run: npm publish
+      # npm gives a version the tag "latest" unless told otherwise, and "latest" belongs to
+      # version 4. Version 3 is published under "latest-3". npm refuses a tag that reads as
+      # a semver range, so "v3" cannot be used.
+      - run: npm publish --tag latest-3
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        # Not marked Latest on GitHub: the latest release is one of version 4.
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --latest=false
