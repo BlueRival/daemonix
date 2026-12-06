@@ -565,7 +565,7 @@ describe('the primary process: an uncaught exception', () => {
     assert.deepEqual(system.cluster.forked.length, 2);
   });
 
-  it('kills the workers and exits with code 1 when they do not exit within the shutdown timeout', async () => {
+  it('exits with code 1 when the shutdown timeout is up, and leaves the workers to stop their app', async () => {
     const { system } = await start({
       isPrimary: true,
       workers: { count: 2, shutdownTimeout: 500 },
@@ -575,9 +575,24 @@ describe('the primary process: an uncaught exception', () => {
     system.timers.fire(500);
 
     assert.deepEqual(signalsOf(system.cluster.forked), [
-      ['SIGTERM', 'SIGKILL'],
-      ['SIGTERM', 'SIGKILL'],
+      ['SIGTERM'],
+      ['SIGTERM'],
     ]);
+    assert.deepEqual(system.process.exits, [1]);
+    assert.deepEqual(system.process.kills, []);
+  });
+
+  it('leaves the workers also when the exception comes during a shutdown whose timeout is then up', async () => {
+    const { system } = await start({
+      isPrimary: true,
+      workers: { count: 1, shutdownTimeout: 500 },
+    });
+
+    system.process.signal('SIGTERM');
+    system.process.throwUncaught(failure);
+    system.timers.fire(500);
+
+    assert.deepEqual(signalsOf(system.cluster.forked), [['SIGTERM']]);
     assert.deepEqual(system.process.exits, [1]);
     assert.deepEqual(system.process.kills, []);
   });

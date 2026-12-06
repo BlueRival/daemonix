@@ -371,7 +371,7 @@ export class PrimaryRole implements Role {
     this.#initTimers.clear();
     this.#signalWorkers('SIGTERM');
     const cancelForce = system.after(config.workers.shutdownTimeout, () => {
-      this.#force();
+      this.#onShutdownTimeout();
     });
     this.#forceTimers = [...this.#forceTimers, cancelForce];
     this.#finishWhenNoneIsLeft();
@@ -431,6 +431,17 @@ export class PrimaryRole implements Role {
       this.#context,
       this.#failed ? EXIT_UNCAUGHT_EXCEPTION : EXIT_OK,
     );
+  }
+
+  // After a failure this process only ends itself, with the exit code of the failure. The
+  // workers are not killed: each one holds its own app.dinit() to the same timeout, and
+  // keeps stopping its app when this process is gone.
+  #onShutdownTimeout(): void {
+    if (this.#failed) {
+      exitFailed(this.#context);
+      return;
+    }
+    this.#force();
   }
 
   // The workers did not exit in time, or a second request to stop came in. After a failure

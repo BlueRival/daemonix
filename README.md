@@ -484,8 +484,9 @@ whole number from 0 to 2147483647.
 If it is normal for your application to take 30000ms or longer to shutdown, set this number higher. We recommend it to
 be set between 2x and 3x times expected shutdown time.
 
-The same limit holds when the primary process stops the workers after an uncaught exception of its own, and when a
-worker stops its app because its primary process is gone.
+After an uncaught exception of its own, the primary process exits with code 1 when this time is up, and does not kill
+the workers: each worker holds its own `app.dinit()` to the same limit. The limit also holds when a worker stops its
+app because its primary process is gone.
 
 ### config.exitOnUncaughtException: default true
 
@@ -608,10 +609,10 @@ them.
 After an uncaught exception the state of a process is not known. Daemonix logs the exception and ends the process with
 exit code 1. It does not start the process again.
 
-| Where the exception is thrown | What Daemonix does                                                                                                                                                        | What happens next                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| A worker process              | Logs the exception. Exits the worker at once with code 1, without `app.dinit()`.                                                                                          | The primary process starts a new worker after `workers.restartTimeout`. |
-| The primary process           | Logs the exception. Sends SIGTERM to every worker, so each one runs `app.dinit()`, waits for them up to `workers.shutdownTimeout`, kills any left, and exits with code 1. | Whatever started Daemonix gets exit code 1.                             |
+| Where the exception is thrown | What Daemonix does                                                                                                                                                   | What happens next                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| A worker process              | Logs the exception. Exits the worker at once with code 1, without `app.dinit()`.                                                                                     | The primary process starts a new worker after `workers.restartTimeout`. |
+| The primary process           | Logs the exception. Sends SIGTERM to every worker, so each one runs `app.dinit()`. Exits with code 1 once they have exited, or when `workers.shutdownTimeout` is up. | Whatever started Daemonix gets exit code 1.                             |
 
 The line Daemonix logs has the level `error`, the message `UNCAUGHT EXCEPTION: ` followed by the message of the error,
 and the stack trace as `meta`. JavaScript can throw any value. When the value is not an Error, the message shows the
@@ -637,8 +638,10 @@ trusted to clean up. Requests the worker was handling are cut off. The other wor
 
 **The primary process.** The workers did not fail, so they stop the way they do on a shutdown: each one runs
 `app.dinit()` and finishes the requests it was handling. The primary process starts no new workers while it waits.
-A second uncaught exception, or a signal to stop, while it waits ends the wait: the primary process kills the workers
-and exits with code 1 at once.
+It does not kill the workers when `workers.shutdownTimeout` is up: it exits, and each worker holds its own
+`app.dinit()` to the same limit, as it does when its primary process is gone. A second uncaught exception while it
+waits makes it exit with code 1 at once, also without killing the workers. A signal to stop while it waits means stop
+now: it kills the workers and exits with code 1.
 
 Daemonix does not keep the primary process running: that is the job of whatever started Daemonix, such as systemd or
 a container runtime. Set it to start Daemonix again after a failure: `Restart=on-failure` for systemd,
@@ -1013,8 +1016,9 @@ management tool in your OS.
       manner to ensure graceful start-up and shutdown occurs. Daemonix handles coordinating these signals and
       ensures all processes start and stop as expected regardless of the OS or signal used.
     - Once all workers have exited, the primary exits with code 0.
-    - If an uncaught exception is thrown, Daemonix logs it, stops the workers the same way, and then exits the
-      primary process with code 1. See [Uncaught Exceptions](#uncaught-exceptions).
+    - If an uncaught exception is thrown, Daemonix logs it and sends SIGTERM to each worker. The primary process
+      exits with code 1 once the workers have exited, or when `workers.shutdownTimeout` is up, without killing them.
+      See [Uncaught Exceptions](#uncaught-exceptions).
   - Worker process
     - Daemonix calls `app.init()`. If init fails, Daemonix logs the error and exits the worker with code 1. When
       init has finished, Daemonix tells the primary process. If that has not happened within
