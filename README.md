@@ -42,8 +42,22 @@ What changes for your code when you move from version 3:
 
 [Uncaught Exceptions](#uncaught-exceptions) describes the two rows about an uncaught exception in full.
 
+## Versions and Support
+
+| Version | Branch    | npm tag    | What it gets                                                           |
+| ------- | --------- | ---------- | ---------------------------------------------------------------------- |
+| 4       | `main`    | `latest`   | New features and all fixes.                                            |
+| 3       | `main_v3` | `latest-3` | Security fixes and fixes for serious bugs only, until its end of life. |
+
+`npm install daemonix` installs version 4. `npm install daemonix@latest-3` installs the latest version 3.
+
+The two versions share no git history after 3.2.5: no branch of one is ever merged into the other. A bug in both is
+fixed in each, by a pull request of its own. The
+[README of version 3](https://github.com/BlueRival/daemonix/blob/main_v3/README.md) describes version 3.
+
 ## Table of Contents
 
+- [Versions and Support](#versions-and-support)
 - [Basic Usage](#basic-usage)
 - [Advanced Usage](#advanced-usage)
 - [The Contract](#the-contract)
@@ -1013,7 +1027,7 @@ may make sense to try and manipulate a child process directly is for unusual deb
 ## Contribute
 
 If you want to contribute, feel free to. Fork the repo on GitHub, make a branch from `main`, and open a pull request
-against `main`.
+against `main`. A fix for version 3 goes to `main_v3` instead: see [Versions and Support](#versions-and-support).
 
 Things to do:
 
@@ -1040,7 +1054,7 @@ Things to do:
 - `npm run test:real` builds the package and runs it for real on your machine: with `require` and with `import`, with
   real workers, with `stop()` and `waitForShutdown()`, with a worker that cannot be started, with a log function
   that fails, without a log function, with an app that breaks the contract, with an app whose `init()` never
-  reports, and with an uncaught exception in the primary process. What each run must show is in
+  reports, with an app whose `init()` blocks its event loop, and with an uncaught exception in the primary process. What each run must show is in
   `test/real/checks.mts`. Its tests are next to it, and `npm test` runs them.
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two
   user files it checks are in `test/consumer`.
@@ -1063,7 +1077,8 @@ Things to do:
 
 ### Releases
 
-Every change reaches `main` through a pull request, and every merged pull request is a release on npm.
+Every change reaches `main` through a pull request, and every merged pull request is a release on npm, under the tag
+`latest`.
 
 1. The pull request description has one line that states the scope of the change:
    - `change_scope: revision` for a fix, or a change users do not notice. 3.1.4 becomes 3.1.5.
