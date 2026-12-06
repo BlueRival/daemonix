@@ -19,6 +19,7 @@ interface Report {
   readonly source: string;
   readonly memoryMiB: number;
   readonly heapMiB: readonly number[];
+  readonly primaryHeapMiB: number;
 }
 
 // What app.js printed on a machine with 16 CPUs and 128 GiB of memory.
@@ -27,15 +28,19 @@ const REPORT: Report = {
   source: 'availableParallelism',
   memoryMiB: 131072,
   heapMiB: [4192],
+  primaryHeapMiB: 4192,
 };
 
 function ran(output: string, errors = ''): Ran {
   return { exitCode: 0, output, errors };
 }
 
-// A run of app.js that printed REPORT with the given changes.
+// A run of app.js that printed REPORT with the given changes. A test that changes the heap
+// limit of the workers is about that limit, so the primary process has it too, unless the
+// test says otherwise.
 function reported(changes: Partial<Report>): Ran {
-  return ran(JSON.stringify({ ...REPORT, ...changes }));
+  const primaryHeapMiB = changes.heapMiB?.[0] ?? REPORT.primaryHeapMiB;
+  return ran(JSON.stringify({ ...REPORT, primaryHeapMiB, ...changes }));
 }
 
 function line(fields: Readonly<Record<string, number | string>>): string {
@@ -66,6 +71,15 @@ describe('a run of app.js', () => {
         reported({ memoryMiB: 2048, heapMiB: [1040] }),
       ),
       ['expected to see 1024 MiB of memory'],
+    );
+  });
+
+  it('must give every worker the heap limit of the primary process', () => {
+    assert.deepEqual(
+      appFaults({ runnable: 16 })(reported({ primaryHeapMiB: 4096 })),
+      [
+        'expected every worker to have the heap limit of the primary process, 4096 MiB',
+      ],
     );
   });
 

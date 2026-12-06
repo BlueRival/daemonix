@@ -98,6 +98,7 @@ const appReportSchema = z
     source: z.string().min(1).max(MAX_SOURCE_LENGTH),
     memoryMiB: z.int().min(1).max(MAX_MIB),
     heapMiB: z.array(z.int().min(1).max(MAX_MIB)).max(MAX_CPUS).readonly(),
+    primaryHeapMiB: z.int().min(1).max(MAX_MIB),
   })
   .readonly();
 
@@ -164,6 +165,10 @@ function reportChecks(limits: Limits, report: AppReport): readonly Check[] {
     [report.source === source, `expected source ${source}`],
     ...memoryChecks(report, limits.memoryMiB),
     [report.heapMiB.length === 1, 'expected one heap limit for all workers'],
+    [
+      report.heapMiB.every(heap => heap === report.primaryHeapMiB),
+      `expected every worker to have the heap limit of the primary process, ${String(report.primaryHeapMiB)} MiB`,
+    ],
     [
       report.heapMiB.every(heap => heap >= low && heap <= high),
       `expected a heap limit from ${String(low)} to ${String(high)} MiB`,

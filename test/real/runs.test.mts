@@ -13,7 +13,7 @@ const SETUP: Setup = {
 // the faults name what each run wants. Its heap limit fits its memory.
 const WRONG = {
   exitCode: 0,
-  output: '{"workers":1,"source":"none","memoryMiB":2,"heapMiB":[1]}',
+  output: '{"workers":1,"source":"none","memoryMiB":2,"heapMiB":[1],"primaryHeapMiB":1}',
   errors: '',
 };
 
