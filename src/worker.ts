@@ -2,14 +2,20 @@
 
 import { callApp, type Faults } from './app';
 import { onBrokenContract, onUncaughtException } from './fatal';
-import { INIT_FINISHED } from './messages';
+import { INIT_FINISHED, memoryProfile } from './messages';
 import type { Unchecked } from './parse';
 import { finishAndExit, type Context, type Role } from './role';
 import type { StopSignal } from './system';
 import { describeThrown } from './thrown';
+import { sendToPrimary } from './to-primary';
 
 const EXIT_OK = 0;
 const EXIT_INIT_FAILED = 1;
+
+// Often enough for the primary process to see the heap of a worker grow toward its limit
+// in time to replace the worker. Reading and sending one profile costs the worker about
+// 2 microseconds.
+const MEMORY_PROFILE_PERIOD_MS = 2000;
 
 export class WorkerRole implements Role {
   readonly #context: Context;
@@ -30,6 +36,12 @@ export class WorkerRole implements Role {
 
   async start(): Promise<void> {
     const { app, config, system } = this.#context;
+    // Started before app.init(), so the primary process learns the heap limit of a worker
+    // also when its init() never finishes.
+    this.#sendMemoryProfile();
+    system.every(MEMORY_PROFILE_PERIOD_MS, () => {
+      this.#sendMemoryProfile();
+    });
     try {
       config.log('info', 'starting app.init()');
       await callApp('init', app.init.bind(app), this.#faults);
@@ -46,23 +58,30 @@ export class WorkerRole implements Role {
   // when it gets this message. A message that is not sent costs the worker its life when the
   // time limit is up, so the cause is logged here, where it is known.
   #tellPrimaryInitFinished(): void {
-    // send() is called on the process, not taken off it: Node.js reads the channel from
-    // `this` inside send().
-    const { process } = this.#context.system;
-    if (process.send === undefined) {
-      this.#logNotTold('this process has no channel to a primary process');
-      return;
-    }
-    try {
-      process.send(INIT_FINISHED, error => {
-        if (error !== null) {
-          this.#logNotTold(error.message, error.stack);
-        }
-      });
-    } catch (caught) {
-      const { message, stack } = describeThrown(caught);
-      this.#logNotTold(message, stack);
-    }
+    sendToPrimary(
+      this.#context.system.process,
+      INIT_FINISHED,
+      (reason, stack) => {
+        this.#logNotTold(reason, stack);
+      },
+    );
+  }
+
+  // A profile that does not arrive costs nothing but that one reading, and the next one
+  // follows, so it is a warning and the worker keeps running.
+  #sendMemoryProfile(): void {
+    const { config, system } = this.#context;
+    sendToPrimary(
+      system.process,
+      memoryProfile(system.memory()),
+      (reason, stack) => {
+        config.log(
+          'warning',
+          `could not send the memory profile of this worker to the primary process: ${reason}`,
+          stack,
+        );
+      },
+    );
   }
 
   #logNotTold(reason: string, stack?: string): void {

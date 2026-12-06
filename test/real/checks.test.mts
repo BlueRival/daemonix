@@ -7,6 +7,9 @@ import {
   initTimeoutFaults,
   loadedFaults,
   logFailsFaults,
+  MEMORY_REPLACED_PATTERN,
+  MEMORY_RESTART_PATTERN,
+  memoryGrowsFaults,
   ownLogFaults,
   startFailsFaults,
   uncaughtFaults,
@@ -19,6 +22,8 @@ interface Report {
   readonly source: string;
   readonly memoryMiB: number;
   readonly heapMiB: readonly number[];
+  readonly oldSpaceMiB: readonly number[];
+  readonly primaryHeapMiB: number;
 }
 
 // What app.js printed on a machine with 16 CPUs and 128 GiB of memory.
@@ -27,15 +32,23 @@ const REPORT: Report = {
   source: 'availableParallelism',
   memoryMiB: 131072,
   heapMiB: [4192],
+  oldSpaceMiB: [4192],
+  primaryHeapMiB: 4192,
 };
 
 function ran(output: string, errors = ''): Ran {
   return { exitCode: 0, output, errors };
 }
 
-// A run of app.js that printed REPORT with the given changes.
+// A run of app.js that printed REPORT with the given changes. A test that changes the heap
+// limit of the workers is about that limit, so the primary process has it too, and without
+// --max-old-space-size so does the old space, unless the test says otherwise.
 function reported(changes: Partial<Report>): Ran {
-  return ran(JSON.stringify({ ...REPORT, ...changes }));
+  const primaryHeapMiB = changes.heapMiB?.[0] ?? REPORT.primaryHeapMiB;
+  const oldSpaceMiB = [primaryHeapMiB];
+  return ran(
+    JSON.stringify({ ...REPORT, primaryHeapMiB, oldSpaceMiB, ...changes }),
+  );
 }
 
 function line(fields: Readonly<Record<string, number | string>>): string {
@@ -66,6 +79,15 @@ describe('a run of app.js', () => {
         reported({ memoryMiB: 2048, heapMiB: [1040] }),
       ),
       ['expected to see 1024 MiB of memory'],
+    );
+  });
+
+  it('must give every worker the heap limit of the primary process', () => {
+    assert.deepEqual(
+      appFaults({ runnable: 16 })(reported({ primaryHeapMiB: 4096 })),
+      [
+        'expected every worker to have the heap limit of the primary process, 4096 MiB',
+      ],
     );
   });
 
@@ -103,16 +125,38 @@ describe('a run of app.js', () => {
   it('must have the heap limit that --max-old-space-size sets', () => {
     assert.deepEqual(
       appFaults({ runnable: 16, heapOption: 768 })(
-        reported({ memoryMiB: 2048, heapMiB: [1040] }),
+        reported({ memoryMiB: 2048, heapMiB: [1040], oldSpaceMiB: [768] }),
       ),
       ['expected a heap limit from 768 to 883 MiB'],
+    );
+  });
+
+  it('must have the old space limit that --max-old-space-size sets', () => {
+    const faults = appFaults({ runnable: 16, heapOption: 768 });
+
+    assert.deepEqual(
+      faults(reported({ memoryMiB: 2048, heapMiB: [816], oldSpaceMiB: [768] })),
+      [],
+    );
+    assert.deepEqual(faults(reported({ memoryMiB: 2048, heapMiB: [816] })), [
+      'expected every worker to have an old space limit of 768 MiB',
+    ]);
+  });
+
+  it('must have the heap limit as the old space limit without --max-old-space-size', () => {
+    assert.deepEqual(
+      appFaults({ runnable: 16 })(reported({ oldSpaceMiB: [4096] })),
+      ['expected every worker to have an old space limit of 4192 MiB'],
     );
   });
 
   it('must have one heap limit for all workers', () => {
     assert.deepEqual(
       appFaults({ runnable: 16 })(reported({ heapMiB: [4192, 4200] })),
-      ['expected one heap limit for all workers'],
+      [
+        'expected one heap limit for all workers',
+        'expected every worker to have the heap limit of the primary process, 4192 MiB',
+      ],
     );
   });
 
@@ -407,6 +451,56 @@ describe('the run of an app whose init() never finishes', () => {
         ran('{"workerExitCode":1,"workerSignal":null}', errors),
       ),
       [`expected the output ${KILLED}`],
+    );
+  });
+});
+
+const MEMORY_RESTART =
+  'worker 200 old space is projected to reach 58% of its limit (37 of 64 MiB) in 10 seconds, starting a worker to replace it';
+const MEMORY_REPLACED = 'worker 200 shutdown, replaced for its memory';
+const REPLACED = '{"workersStarted":2,"workerExitCode":0,"workerSignal":null}';
+
+// The error stream of a run of memory-grows.js with the given levels of its two lines.
+function memoryLog(restartLevel: string, replacedLevel: string): string {
+  return [
+    line({ level: restartLevel, pid: 100, message: MEMORY_RESTART }),
+    line({ level: replacedLevel, pid: 100, message: MEMORY_REPLACED }),
+  ].join('\n');
+}
+
+describe('the run of an app whose old space grows', () => {
+  it('has no fault when the worker was replaced and then shut down', () => {
+    assert.deepEqual(
+      memoryGrowsFaults(ran(REPLACED, memoryLog('warning', 'info'))),
+      [],
+    );
+  });
+
+  it('must have the line of the restart at level warning', () => {
+    assert.deepEqual(
+      memoryGrowsFaults(ran(REPLACED, memoryLog('error', 'info'))),
+      [
+        `expected a line at level warning with the message: ${String(MEMORY_RESTART_PATTERN)}`,
+      ],
+    );
+  });
+
+  it('must have the line that the worker shut down, at level info', () => {
+    assert.deepEqual(
+      memoryGrowsFaults(ran(REPLACED, memoryLog('warning', 'warning'))),
+      [
+        `expected a line at level info with the message: ${String(MEMORY_REPLACED_PATTERN)}`,
+      ],
+    );
+  });
+
+  it('must have the worker exit with code 0 after a replacement started', () => {
+    const killed =
+      '{"workersStarted":1,"workerExitCode":null,"workerSignal":"SIGKILL"}';
+
+    assert.deepEqual(
+      memoryGrowsFaults(ran(killed, memoryLog('warning', 'info'))),
+      [`expected the output ${REPLACED}`],
     );
   });
 });

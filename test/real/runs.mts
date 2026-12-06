@@ -8,6 +8,7 @@ import {
   initTimeoutFaults,
   loadedFaults,
   logFailsFaults,
+  memoryGrowsFaults,
   ownLogFaults,
   startFailsFaults,
   uncaughtFaults,
@@ -136,6 +137,12 @@ const APPS: readonly App[] = [
     label:
       'the primary process kills a worker whose init() blocks its event loop when workers.initTimeout is up',
     faults: initTimeoutFaults,
+  },
+  {
+    file: 'memory-grows.js',
+    label:
+      'the primary process replaces a worker whose old space grows toward its limit, before it runs out',
+    faults: memoryGrowsFaults,
   },
 ];
 

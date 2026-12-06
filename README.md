@@ -37,6 +37,7 @@ What changes for your code when you move from version 3:
 | Every falsy value passed to `done` reports success, such as `done(false)`.            | `done` takes no argument or `null` for success, and an `Error` for failure. Any other value, such as `done(false)` or `done('0')`, breaks the contract.                                                  |
 | What a method returns, and how often it calls `done`, is not checked.                 | A method reports its outcome once, and one way. A method that breaks [the contract](#the-contract) ends its worker with exit code 1.                                                                     |
 | `init()` has no time limit. A worker whose `init()` never reports stays as it is.     | `workers.initTimeout`, default 30000 ms. The primary process kills a worker whose `init()` has not finished by then, also one whose `init()` blocks its event loop, and starts a new one.                |
+| Nothing watches the memory of a worker.                                               | `workers.memory`, on from 4.1.0. The primary process replaces a worker whose memory is projected to reach 90% of its limit, and kills one projected to reach 95%. `workers.memory: false` turns it off.  |
 | Without a `log` function, Daemonix logs nothing.                                      | Without a `log` function, Daemonix logs to stderr, one JSON object per line. To log nothing, pass `log: () => {}`.                                                                                       |
 | Runs on Node.js 16 and newer.                                                         | Runs on Node.js 22.18.0 and newer.                                                                                                                                                                       |
 
@@ -191,6 +192,7 @@ const log: Types.LogCallback = (level, message, meta) => {
 const workers: Types.WorkersConfig = {
   count: 'auto', // 'auto', or a whole number from 1 to 4096. default: 'auto'
   initTimeout: 30000, // milliseconds a worker gets to finish app.init() before it is killed and replaced. default: 30000
+  memory: { restartAtPercent: 90, killAtPercent: 95 }, // or false to turn it off. default: { restartAtPercent: 90, killAtPercent: 95 }
   restartTimeout: 1000, // milliseconds to wait before a worker that died is replaced. default: 1000
   shutdownTimeout: 30000, // milliseconds a worker gets to finish app.dinit() before it is killed. default: 30000
 };
@@ -238,6 +240,7 @@ const daemonix = new Daemonix(new MyApp(), {
   workers: {
     count: 'auto', // 'auto', or a whole number from 1 to 4096. default: 'auto'
     initTimeout: 30000, // milliseconds a worker gets to finish app.init() before it is killed and replaced. default: 30000
+    memory: { restartAtPercent: 90, killAtPercent: 95 }, // or false to turn it off. default: { restartAtPercent: 90, killAtPercent: 95 }
     restartTimeout: 1000, // milliseconds to wait before a worker that died is replaced. default: 1000
     shutdownTimeout: 30000, // milliseconds a worker gets to finish app.dinit() before it is killed. default: 30000
   },
@@ -280,6 +283,8 @@ A callback gets it as its second argument.
   after `workers.restartTimeout`.
 - A worker in which `app.init()` has not finished after `workers.initTimeout` is killed by the primary process,
   which logs an error and starts a new worker after `workers.restartTimeout`.
+- A worker whose memory grows toward its limit is replaced: the primary process starts a new worker, and stops the
+  old one with SIGTERM once the new one has finished `app.init()`. See [workers.memory](#workersmemory-on-by-default).
 - A worker in which `app.init()` or `app.dinit()` breaks [the contract](#the-contract) logs how and exits at once
   with code 1.
 - A worker that cannot be started does not end the primary process, and `run()` does not report it. This happens,
@@ -388,8 +393,78 @@ cluster.on('message', (worker, message) => {
 There is no value that means no limit, and 0 is not valid. If it is normal for your application to take 30000ms or
 longer to start, set this number higher. We recommend it to be set between 2x and 3x times expected start time.
 
-The limit is a timer inside the worker, so it cannot end an `init()` that blocks the event loop: a loop that never
-ends, or a synchronous call that never returns. Such a worker stays as it is.
+#### workers.memory: on by default
+
+The primary process replaces a worker before the worker runs out of memory, so that its `app.dinit()` runs and no
+request is cut off by a crash. The default is `{ restartAtPercent: 90, killAtPercent: 95 }`. `false` turns it off.
+
+```javascript
+workers: {
+  memory: { restartAtPercent: 90, killAtPercent: 95 }, // the default
+}
+```
+
+Each is a whole number from 1 to 100 percent, and `restartAtPercent` must be lower than `killAtPercent`. Set one, and
+the other keeps its default.
+
+**What is measured.** A Node.js process runs out of memory when the old space of its heap is full: the part where
+objects that live on are kept. So Daemonix measures how much of the old space is used, against the old space limit of
+that worker.
+
+**Where the limit comes from.** The limit is what
+[`--max-old-space-size`](https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib) or
+[`--max-old-space-size-percentage`](https://nodejs.org/api/cli.html#--max-old-space-size-percentagepercentage) sets,
+in `NODE_OPTIONS` or on the command line of the worker. When both are set, the percentage wins, as it does in
+Node.js. Without either, it is the heap limit V8 reports, which is the limit Node.js picked plus a small part for new
+objects. Other ways of setting the heap size, such as `--max-heap-size` or `v8.setFlagsFromString()`, are not read:
+then too the heap limit V8 reports is used. [Sizing CPU and Memory](#sizing-cpu-and-memory) says how to choose the
+limit.
+
+**How the primary process decides.** Each worker sends the primary process a memory profile when it starts, and
+every 2 seconds after. Once a worker has finished `app.init()`, the primary process draws a line through the readings
+of the last 30 seconds and projects where it will be 10 seconds later. It needs 5 readings first, so the first
+projection comes about 8 seconds after `app.init()` has finished. The line is the median of the slopes between each
+pair of readings, so that one high reading just before a garbage collection does not move it.
+
+| Projection                                                                | What the primary process does                                                                                                                                                      | Level     |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| At or above `restartAtPercent`, twice in a row                            | Starts a new worker. When any worker then finishes `app.init()`, it stops the old one with SIGTERM, so `app.dinit()` runs. The app keeps its number of workers while this happens. | `warning` |
+| At or above `killAtPercent`, once                                         | Kills the worker with SIGKILL, without `app.dinit()`, and starts a new worker after `workers.restartTimeout`, as for a worker that died.                                           | `error`   |
+| At or above `restartAtPercent` in the first projection after `app.init()` | Does not restart the worker for its memory: a new worker would start the same way. The kill above still applies.                                                                   | `error`   |
+
+```
+worker 4242 old space is projected to reach 91% of its limit (1398 of 1536 MiB) in 10 seconds, starting a worker to replace it
+worker 4250 finished app.init(), stopping worker 4242, which it replaces
+worker 4242 shutdown, replaced for its memory
+worker 4242 old space is projected to reach 96% of its limit (1475 of 1536 MiB) in 10 seconds, killing it
+worker 4242 old space is projected to reach 92% of its limit (1414 of 1536 MiB) in 10 seconds, right after app.init(). A new worker would start the same way, so it is not restarted for its memory. Raise its limit, with --max-old-space-size.
+```
+
+Only one worker is replaced at a time. When every worker grows alike, replacing them all at once would leave the app
+with only new workers, all starting together.
+
+**What it does not catch.** The line follows steady growth. Memory that jumps all at once, such as one very large
+allocation, can run out before the line has turned. And memory outside the heap does not count: Buffers, and the
+memory of the process as the operating system sees it, are in the profile, but no limit applies to them.
+
+**The cost.** On one Mac with Node.js 26, reading the profile takes 2 to 3 microseconds and sending it about 1 more,
+every 2 seconds in each worker. The primary process spends about 2 microseconds on each profile it receives.
+
+**The message.** The profile goes over the channel that the cluster of Node.js opens between the worker and the
+primary process, like the message of `app.init()` above, so a `cluster.on('message')` listener of your app sees it
+too. All numbers are bytes:
+
+```json
+{
+  "daemonix": "worker memory",
+  "heapUsedBytes": 21504000,
+  "heapLimitBytes": 1711276032,
+  "oldSpaceUsedBytes": 18350080,
+  "oldSpaceLimitBytes": 1610612736,
+  "externalBytes": 1622016,
+  "residentBytes": 61865984
+}
+```
 
 #### workers.restartTimeout: default 1000
 
@@ -650,7 +725,8 @@ quarters of the memory of each process. Node.js recommends the same share: 1536 
 The option limits the main part of the heap. Node.js adds a small part for new objects on top of it, 24 to 96 MB in
 the release tests, which is why less is left than the plain difference.
 
-Set it in `NODE_OPTIONS`, so that the primary process and every worker get the same limit:
+Daemonix reads this option to know the limit of each worker; see [workers.memory](#workersmemory-on-by-default). Set
+it in `NODE_OPTIONS`, so that the primary process and every worker get the same limit:
 
 ```bash
 NODE_OPTIONS=--max-old-space-size=1536 node server.js
@@ -698,34 +774,36 @@ handling them together is not scope creep. It is the smallest honest unit of wor
 
 Yes: supported, first-class. Partial: partial, awkward or opinionated. No: not supported. Not a goal: out of scope on purpose.
 
-| Concern                                                   | **Daemonix**           | **Orchestrator (systemd / Docker / k8s)** | **Daemonix + Orchestrator**         | PM2                | forever | naught  | nodemon | native `cluster` |
-| --------------------------------------------------------- | ---------------------- | ----------------------------------------- | ----------------------------------- | ------------------ | ------- | ------- | ------- | ---------------- |
-| Pure library (no global install, no daemon binary)        | Yes                    | No                                        | Yes                                 | No                 | No      | No      | No      | Yes              |
-| Single, narrow responsibility (SRP)                       | Yes                    | Yes                                       | Yes                                 | No                 | Partial | Partial | Partial | Yes              |
-| Multi-CPU clustering with auto worker count               | Yes                    | No                                        | Yes                                 | Yes                | No      | Yes     | No      | Partial (manual) |
-| Coherent POSIX signal handling (SIGINT/SIGTERM funneled)  | Yes                    | Partial                                   | Yes                                 | Partial            | No      | Partial | No      | No               |
-| Graceful shutdown lifecycle (`init` / `dinit`)            | Yes                    | No                                        | Yes                                 | Partial (events)   | No      | Partial | No      | No               |
-| Bounded shutdown timeout with forced kill                 | Yes                    | Yes                                       | Yes                                 | Yes                | No      | Partial | No      | No               |
-| Restart on uncaught exception (controlled)                | Partial (workers only) | Partial (whole container)                 | Yes                                 | Yes                | Yes     | Yes     | Partial | No               |
-| Keeps Node.js processes from running out of memory        | No                     | Partial (kills the whole container)       | Partial (kills the whole container) | Partial (restarts) | No      | No      | No      | No               |
-| Auto start/stop with the server, container, or cluster    | No                     | Yes                                       | Yes                                 | Partial            | No      | No      | No      | No               |
-| 12-factor logs to stdout/stderr (no log files)            | Yes                    | Yes                                       | Yes                                 | No (own)           | No      | Partial | Partial | Yes              |
-| 12-factor config from the environment                     | Yes                    | Yes                                       | Yes                                 | Partial (JSON)     | Partial | Partial | Partial | Yes              |
-| No PID files, no state on disk                            | Yes                    | Yes                                       | Yes                                 | No                 | No      | No      | No      | Yes              |
-| Container-native (PID 1 friendly, no double supervisor)   | Yes                    | Yes                                       | Yes                                 | No                 | No      | Partial | No      | Yes              |
-| Works under any orchestrator (k8s, ECS, Nomad, Cloud Run) | Yes                    | n/a                                       | Yes                                 | Partial            | Partial | Partial | No      | Yes              |
-| Tiny dependency footprint                                 | Yes (1 dep)            | n/a                                       | Yes (1 dep)                         | No (large)         | Partial | Partial | Partial | Yes              |
-| TypeScript types shipped                                  | Yes                    | n/a                                       | Yes                                 | Partial            | No      | No      | Partial | Yes (via @types) |
-| Bundles a deploy / monitoring / log-rotation product      | Not a goal             | Not a goal                                | Not a goal                          | Yes (PM2+)         | No      | No      | No      | Not a goal       |
-| File-watching / dev reload                                | Not a goal             | No                                        | Not a goal                          | Yes                | Yes     | No      | Yes     | No               |
-| Windows support                                           | Not a goal             | Partial                                   | Not a goal                          | Yes                | Yes     | No      | Yes     | Yes              |
+| Concern                                                   | **Daemonix**           | **Orchestrator (systemd / Docker / k8s)** | **Daemonix + Orchestrator** | PM2                | forever | naught  | nodemon | native `cluster` |
+| --------------------------------------------------------- | ---------------------- | ----------------------------------------- | --------------------------- | ------------------ | ------- | ------- | ------- | ---------------- |
+| Pure library (no global install, no daemon binary)        | Yes                    | No                                        | Yes                         | No                 | No      | No      | No      | Yes              |
+| Single, narrow responsibility (SRP)                       | Yes                    | Yes                                       | Yes                         | No                 | Partial | Partial | Partial | Yes              |
+| Multi-CPU clustering with auto worker count               | Yes                    | No                                        | Yes                         | Yes                | No      | Yes     | No      | Partial (manual) |
+| Coherent POSIX signal handling (SIGINT/SIGTERM funneled)  | Yes                    | Partial                                   | Yes                         | Partial            | No      | Partial | No      | No               |
+| Graceful shutdown lifecycle (`init` / `dinit`)            | Yes                    | No                                        | Yes                         | Partial (events)   | No      | Partial | No      | No               |
+| Bounded shutdown timeout with forced kill                 | Yes                    | Yes                                       | Yes                         | Yes                | No      | Partial | No      | No               |
+| Restart on uncaught exception (controlled)                | Partial (workers only) | Partial (whole container)                 | Yes                         | Yes                | Yes     | Yes     | Partial | No               |
+| Keeps Node.js processes from running out of memory        | Partial (workers only) | Partial (kills the whole container)       | Partial (workers only)      | Partial (restarts) | No      | No      | No      | No               |
+| Auto start/stop with the server, container, or cluster    | No                     | Yes                                       | Yes                         | Partial            | No      | No      | No      | No               |
+| 12-factor logs to stdout/stderr (no log files)            | Yes                    | Yes                                       | Yes                         | No (own)           | No      | Partial | Partial | Yes              |
+| 12-factor config from the environment                     | Yes                    | Yes                                       | Yes                         | Partial (JSON)     | Partial | Partial | Partial | Yes              |
+| No PID files, no state on disk                            | Yes                    | Yes                                       | Yes                         | No                 | No      | No      | No      | Yes              |
+| Container-native (PID 1 friendly, no double supervisor)   | Yes                    | Yes                                       | Yes                         | No                 | No      | Partial | No      | Yes              |
+| Works under any orchestrator (k8s, ECS, Nomad, Cloud Run) | Yes                    | n/a                                       | Yes                         | Partial            | Partial | Partial | No      | Yes              |
+| Tiny dependency footprint                                 | Yes (1 dep)            | n/a                                       | Yes (1 dep)                 | No (large)         | Partial | Partial | Partial | Yes              |
+| TypeScript types shipped                                  | Yes                    | n/a                                       | Yes                         | Partial            | No      | No      | Partial | Yes (via @types) |
+| Bundles a deploy / monitoring / log-rotation product      | Not a goal             | Not a goal                                | Not a goal                  | Yes (PM2+)         | No      | No      | No      | Not a goal       |
+| File-watching / dev reload                                | Not a goal             | No                                        | Not a goal                  | Yes                | Yes     | No      | Yes     | No               |
+| Windows support                                           | Not a goal             | Partial                                   | Not a goal                  | Yes                | Yes     | No      | Yes     | Yes              |
 
 Daemonix leaves out the rows marked Not a goal on purpose: each is a job for another tool.
 
-No tool in the table keeps a Node.js process from exhausting its heap, or all of them together from exhausting the
-memory of the system. None of them controls how much memory your code uses. An orchestrator can only kill the
-container once it is over its memory limit, and PM2 can only restart a process once it is over a size you set. Both
-act after the memory is gone. Preventing it is sizing: see [Sizing CPU and Memory](#sizing-cpu-and-memory).
+Daemonix replaces a worker whose heap grows toward its limit before the heap is full, so `app.dinit()` runs; see
+[workers.memory](#workersmemory-on-by-default). That is the Partial in its row: it does not catch memory that jumps
+all at once, and it does not keep all the workers together from exhausting the memory of the system. No tool in the
+table does that. An orchestrator can only kill the container once it is over its memory limit, and PM2 can only
+restart a process once it is over a size you set. Both act after the memory is gone. Preventing it is sizing: see
+[Sizing CPU and Memory](#sizing-cpu-and-memory).
 
 A few notes on how to read the matrix:
 
@@ -906,6 +984,8 @@ management tool in your OS.
       per CPU the process may use, with a minimum of 2; see [workers.count](#workerscount-default-auto). A number is
       used as given, regardless of CPU count.
     - Daemonix starts that number of workers in a [Node.js cluster](https://nodejs.org/api/cluster.html).
+    - Daemonix replaces a worker whose memory grows toward its limit; see
+      [workers.memory](#workersmemory-on-by-default).
     - Daemonix keeps the correct number of workers running. If a worker exits unexpectedly, Daemonix waits
       `workers.restartTimeout`, and then starts a new worker to replace it. If a worker cannot be started, Daemonix
       logs the error, waits `workers.restartTimeout`, and tries again. The primary process keeps running either way.
@@ -925,8 +1005,8 @@ management tool in your OS.
       init has finished, Daemonix tells the primary process. If that has not happened within
       `workers.initTimeout`, the primary process logs it and kills the worker. In both cases the primary process
       starts a new worker after `workers.restartTimeout`.
-    - All code in app runs on its own. The only thing Daemonix is doing is looking for signals from the primary
-      process and uncaught exceptions.
+    - All code in app runs on its own. Daemonix only looks for signals from the primary process and uncaught
+      exceptions, and sends the primary process a memory profile every 2 seconds.
     - If SIGTERM is received, Daemonix calls `app.dinit()` to shut down the worker process, and exits with code 0
       when it has finished. If dinit takes more than `workers.shutdownTimeout`, Daemonix exits the worker without
       waiting longer.
@@ -1091,6 +1171,7 @@ Every change reaches `main` through a pull request, and every merged pull reques
    does a real run: the package is built and packed once, on the latest LTS version, as it is published. That one
    package is then installed and started on each supported version, on a virtual machine and in containers with
    different CPU and memory limits. The number of workers that `'auto'` starts is checked, and so is the heap limit each worker gets.
+   So is the replacement of a worker whose memory grows, before it runs out.
    `npm run test:real` does the runs that need no container on your own machine. The real run is repeated before
    the package is published.
 4. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.

@@ -2,12 +2,17 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import {
   APP_STYLES,
+  asyncApp,
+  FIRST_MEMORY,
   PRIMARY_PID,
   promiseCallbacksHaveRun,
   untypedApp,
 } from './mocks';
 import { create, start } from './setup';
-import { INIT_FINISHED } from '../../src/messages';
+import { INIT_FINISHED, memoryProfile } from '../../src/messages';
+
+const PROFILE_PERIOD = 2000;
+const FIRST_PROFILE = memoryProfile(FIRST_MEMORY);
 
 const SHUTDOWN_TIMEOUT = 30_000;
 
@@ -50,15 +55,15 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
   it('tells the primary process that app.init() has finished', async () => {
     const { system } = await start({ isPrimary: false, app: makeApp() });
 
-    assert.deepEqual(system.process.sent, [INIT_FINISHED]);
+    assert.deepEqual(system.process.sent, [FIRST_PROFILE, INIT_FINISHED]);
   });
 
-  it('tells the primary process nothing when the app fails to start', async () => {
+  it('does not tell the primary process that app.init() finished when the app fails to start', async () => {
     const app = makeApp({ init: new Error('no database') });
 
     const { system } = await start({ isPrimary: false, app });
 
-    assert.deepEqual(system.process.sent, []);
+    assert.deepEqual(system.process.sent, [FIRST_PROFILE]);
   });
 
   it('sets no time limit of its own on app.init(): the primary process holds it', async () => {
@@ -412,5 +417,84 @@ describe('a worker process that cannot tell the primary process that app.init() 
       level: 'error',
       message: `${NOT_TOLD}this process has no channel to a primary process`,
     });
+  });
+});
+
+describe('the memory profile a worker process sends to the primary process', () => {
+  it('is sent once the worker starts, before app.init() runs', async () => {
+    const { daemonix, system, app } = create({
+      isPrimary: false,
+      app: asyncApp({ init: 'never' }),
+    });
+
+    void daemonix.run();
+    await promiseCallbacksHaveRun();
+
+    assert.deepEqual(system.process.sent, [
+      {
+        daemonix: 'worker memory',
+        heapUsedBytes: 20_000_000,
+        heapLimitBytes: 2_100_000_000,
+        oldSpaceUsedBytes: 15_000_000,
+        oldSpaceLimitBytes: 2_000_000_000,
+        externalBytes: 5_000_000,
+        residentBytes: 60_000_000,
+      },
+    ]);
+    assert.deepEqual(app.calls, ['init']);
+  });
+
+  it('is sent again every 2 seconds, with the memory of that moment', async () => {
+    const { system } = await start({ isPrimary: false });
+    assert.deepEqual(system.timers.periods, [PROFILE_PERIOD]);
+    const later = {
+      heapUsedBytes: 35_000_000,
+      heapLimitBytes: 2_100_000_000,
+      oldSpaceUsedBytes: 28_000_000,
+      oldSpaceLimitBytes: 2_000_000_000,
+      externalBytes: 7_000_000,
+      residentBytes: 90_000_000,
+    };
+
+    system.memorySample = later;
+    system.timers.firePeriod(PROFILE_PERIOD);
+    system.timers.firePeriod(PROFILE_PERIOD);
+
+    assert.deepEqual(system.process.sent, [
+      FIRST_PROFILE,
+      INIT_FINISHED,
+      memoryProfile(later),
+      memoryProfile(later),
+    ]);
+  });
+
+  it('keeps being sent while the app stops', async () => {
+    const { system } = await start({
+      isPrimary: false,
+      app: asyncApp({ dinit: 'never' }),
+    });
+
+    system.process.signal('SIGTERM');
+    system.timers.firePeriod(PROFILE_PERIOD);
+
+    assert.equal(system.process.sent.length, 3);
+  });
+
+  it('is logged as a warning when it cannot be sent, and the worker keeps running', async () => {
+    const failure = new Error('Channel closed');
+    const { daemonix, system, log } = create({ isPrimary: false });
+    await daemonix.run();
+    system.process.sendOutcome = { reports: failure };
+
+    system.timers.firePeriod(PROFILE_PERIOD);
+
+    assert.deepEqual(log.lines.at(-1), {
+      level: 'warning',
+      message:
+        'could not send the memory profile of this worker to the primary process: Channel closed',
+      meta: failure.stack,
+    });
+    assert.deepEqual(system.process.exits, []);
+    assert.deepEqual(system.timers.periods, [PROFILE_PERIOD]);
   });
 });

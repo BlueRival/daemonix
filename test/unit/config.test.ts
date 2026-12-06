@@ -13,8 +13,24 @@ describe('parseConfig', () => {
         initTimeout: 30000,
         restartTimeout: 1000,
         shutdownTimeout: 30000,
+        memory: { restartAtPercent: 90, killAtPercent: 95 },
       },
     });
+  });
+
+  it('takes memory limits as given, and fills in the one that is not', () => {
+    assert.deepEqual(
+      parseConfig({ workers: { memory: { restartAtPercent: 80 } } }).workers
+        .memory,
+      { restartAtPercent: 80, killAtPercent: 95 },
+    );
+  });
+
+  it('turns memory restarts off with memory: false', () => {
+    assert.equal(
+      parseConfig({ workers: { memory: false } }).workers.memory,
+      false,
+    );
   });
 
   it('keeps the values that are given and fills in the rest', () => {
@@ -27,6 +43,7 @@ describe('parseConfig', () => {
       initTimeout: 30000,
       restartTimeout: 1000,
       shutdownTimeout: 30000,
+      memory: { restartAtPercent: 90, killAtPercent: 95 },
     });
   });
 
@@ -98,6 +115,31 @@ describe('parseConfig', () => {
       'the name the setting had in version 3 next to another unknown setting, and names both',
       { workers: { cuont: 2, restartOnException: false } },
       '  workers: Unrecognized: "cuont", "restartOnException". "restartOnException" is now',
+    ],
+    [
+      'a restart percent at the kill percent: the worker would be killed before it is replaced',
+      { workers: { memory: { restartAtPercent: 95 } } },
+      'workers.memory: restartAtPercent must be lower than killAtPercent',
+    ],
+    [
+      'a kill percent above 100',
+      { workers: { memory: { killAtPercent: 101 } } },
+      'workers.memory.killAtPercent',
+    ],
+    [
+      'a restart percent of 0',
+      { workers: { memory: { restartAtPercent: 0 } } },
+      'workers.memory.restartAtPercent',
+    ],
+    [
+      'a percent that is not whole',
+      { workers: { memory: { restartAtPercent: 90.5 } } },
+      'workers.memory: expected false, or an object with restartAtPercent and killAtPercent, each a whole number from 1 to 100',
+    ],
+    [
+      'memory: true, which would say nothing about the limits',
+      { workers: { memory: true } },
+      'workers.memory',
     ],
     ['a log that is not a function', { log: 'console' }, 'log'],
     ['a setting it does not know', { workers: { cuont: 2 } }, 'cuont'],

@@ -5,6 +5,9 @@
 import cluster from 'node:cluster';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
+import { performance } from 'node:perf_hooks';
+import { oldSpaceLimitMiB } from './old-space-limit';
+import v8 from 'node:v8';
 import type { Unchecked } from './parse';
 
 /** A signal Daemonix sends to a process. */
@@ -68,6 +71,29 @@ export interface OsLike {
   cpus(): { readonly length: number };
 }
 
+/** The memory of this process at one moment, in bytes. */
+export interface MemorySample {
+  /** The part of the V8 heap that JavaScript objects use now. */
+  readonly heapUsedBytes: number;
+  /** The most the V8 heap of this process may grow to. Fixed when the process starts. */
+  readonly heapLimitBytes: number;
+  /**
+   * The part of the heap outside the young spaces that JavaScript objects use now. Objects
+   * that live on end up here, and the process runs out of memory when it is full.
+   */
+  readonly oldSpaceUsedBytes: number;
+  /**
+   * The most the old space may grow to: from --max-old-space-size or
+   * --max-old-space-size-percentage when the process was started with one, otherwise
+   * heapLimitBytes, which V8 reports with room for the young spaces added.
+   */
+  readonly oldSpaceLimitBytes: number;
+  /** Memory outside the heap that JavaScript objects hold: Buffers and ArrayBuffers. */
+  readonly externalBytes: number;
+  /** All the memory the process holds: the heap, Buffers, code and native memory. */
+  readonly residentBytes: number;
+}
+
 /** Reads a whole text file, and throws when it cannot. */
 export type ReadFile = (file: string, encoding: 'utf8') => string;
 
@@ -78,6 +104,12 @@ export interface System {
   readonly readFile: ReadFile;
   /** Calls back once, after the given number of milliseconds. */
   readonly after: (milliseconds: number, callback: () => void) => Cancel;
+  /** Calls back every given number of milliseconds, until it is stopped. */
+  readonly every: (milliseconds: number, callback: () => void) => Cancel;
+  /** Reads the memory of this process. */
+  readonly memory: () => MemorySample;
+  /** Milliseconds on a clock that never goes back, unlike the time of day. */
+  readonly now: () => number;
   /** Writes one text, and a line end, to the error stream of the process. */
   readonly writeError: (text: string) => void;
 }
@@ -86,6 +118,59 @@ function after(milliseconds: number, callback: () => void): Cancel {
   const timer = setTimeout(callback, milliseconds);
   return () => {
     clearTimeout(timer);
+  };
+}
+
+// unref(): this timer alone does not keep the process running. A worker runs for as long as
+// its app and its channel to the primary process do, not for as long as it reports.
+function every(milliseconds: number, callback: () => void): Cancel {
+  const timer = setInterval(callback, milliseconds).unref();
+  return () => {
+    clearInterval(timer);
+  };
+}
+
+const MIB = 1024 * 1024;
+
+// Node.js and V8 fix the limit when the process starts, so it is read once. Read again later,
+// a changed container limit would give a number the process does not have.
+let startLimitBytes: number | undefined;
+
+function oldSpaceLimitBytes(heapLimitBytes: number): number {
+  startLimitBytes ??=
+    (oldSpaceLimitMiB({
+      nodeOptions: process.env['NODE_OPTIONS'],
+      execArgv: process.execArgv,
+      constrainedBytes: process.constrainedMemory(),
+      totalBytes: os.totalmem(),
+    }) ?? heapLimitBytes / MIB) * MIB;
+  return startLimitBytes;
+}
+
+// The young spaces: where V8 puts new objects. Their names start with new_.
+function youngUsedBytes(): number {
+  let used = 0;
+  for (const space of v8.getHeapSpaceStatistics()) {
+    if (space.space_name.startsWith('new_')) {
+      used += space.space_used_size;
+    }
+  }
+  return used;
+}
+
+// The cheapest reads Node.js has for these numbers, so that a worker can report them often:
+// about 3 microseconds together. process.memoryUsage() is not used: its docs say it
+// "iterates over each page" of the process, while process.memoryUsage.rss() reads the one
+// number directly.
+function memory(): MemorySample {
+  const heap = v8.getHeapStatistics();
+  return {
+    heapUsedBytes: heap.used_heap_size,
+    heapLimitBytes: heap.heap_size_limit,
+    oldSpaceUsedBytes: heap.used_heap_size - youngUsedBytes(),
+    oldSpaceLimitBytes: oldSpaceLimitBytes(heap.heap_size_limit),
+    externalBytes: heap.external_memory,
+    residentBytes: process.memoryUsage.rss(),
   };
 }
 
@@ -103,5 +188,8 @@ export const nodeSystem: System = {
   os,
   readFile: readFileSync,
   after,
+  every,
+  memory,
+  now: () => performance.now(),
   writeError,
 };

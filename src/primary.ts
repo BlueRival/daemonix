@@ -2,7 +2,13 @@
 // A worker that dies, or that cannot be started, does not end this process.
 
 import { availableCpus } from './cpu-count';
-import { isInitFinished } from './messages';
+import type { MemoryLimits } from './config';
+import { MemoryWatch, type MemoryJudgment } from './memory-watch';
+import {
+  asMemoryProfile,
+  isInitFinished,
+  type MemoryProfile,
+} from './messages';
 import type { Unchecked } from './parse';
 import { finishAndExit, type Context, type Role } from './role';
 import type { Cancel, KillSignal, StopSignal, WorkerLike } from './system';
@@ -15,6 +21,29 @@ const EXIT_OK = 0;
 
 function pidOf(worker: WorkerLike): string {
   return String(worker.process.pid);
+}
+
+const MIB = 1024 * 1024;
+const PERCENT = 100;
+
+function mib(bytes: number): string {
+  return String(Math.round(bytes / MIB));
+}
+
+// For example: worker 100 old space is projected to reach 91% of its limit (910 of 1000 MiB)
+// in 10 seconds. The percent is rounded down, so a heap shown at 90% has reached 90%.
+function projection(worker: WorkerLike, judgment: MemoryJudgment): string {
+  const { projectedBytes, limitBytes } = judgment;
+  const percent = Math.floor((projectedBytes * PERCENT) / limitBytes);
+  return `worker ${pidOf(worker)} old space is projected to reach ${String(percent)}% of its limit (${mib(projectedBytes)} of ${mib(limitBytes)} MiB) in 10 seconds`;
+}
+
+// The worker that is replaced for its memory, and whether it has been told to stop. Only
+// one worker is replaced at a time: when every worker grows alike, replacing them all at
+// once would leave the app with no worker that has finished app.init().
+interface Retiring {
+  readonly worker: WorkerLike;
+  readonly stopped: boolean;
 }
 
 export class PrimaryRole implements Role {
@@ -34,8 +63,15 @@ export class PrimaryRole implements Role {
   // Stops the timer that forces the shutdown. Empty until a shutdown has begun.
   #forceTimers: readonly Cancel[] = [];
 
+  // Undefined when workers.memory is false.
+  readonly #memory: MemoryWatch<WorkerLike> | undefined;
+
+  #retiring: Retiring | undefined;
+
   constructor(context: Context) {
     this.#context = context;
+    const limits: MemoryLimits | false = context.config.workers.memory;
+    this.#memory = limits === false ? undefined : new MemoryWatch(limits);
   }
 
   start(): void {
@@ -50,9 +86,7 @@ export class PrimaryRole implements Role {
       }
     });
     system.cluster.on('message', (worker, message) => {
-      if (isInitFinished(message)) {
-        this.#stopInitTimer(worker);
-      }
+      this.#onMessage(worker, message);
     });
     system.cluster.on('exit', worker => {
       this.#onWorkerExit(worker);
@@ -116,6 +150,88 @@ export class PrimaryRole implements Role {
     this.#initTimers.set(worker, cancel);
   }
 
+  #onMessage(worker: WorkerLike, message: Unchecked): void {
+    if (isInitFinished(message)) {
+      this.#onInitFinished(worker);
+      return;
+    }
+    const profile = asMemoryProfile(message);
+    if (profile !== undefined) {
+      this.#onMemoryProfile(worker, profile);
+    }
+  }
+
+  // The heap of a worker is watched from here: during app.init() it grows for reasons that
+  // end with init(), and the init timeout already limits that time.
+  #onInitFinished(worker: WorkerLike): void {
+    this.#stopInitTimer(worker);
+    this.#memory?.watch(worker);
+    const retiring = this.#retiring;
+    // Any worker that finishes app.init() now takes the place of the one being replaced:
+    // the replacement may itself have been replaced, after it failed to start.
+    if (
+      retiring === undefined ||
+      retiring.stopped ||
+      retiring.worker === worker
+    ) {
+      return;
+    }
+    this.#retiring = { ...retiring, stopped: true };
+    this.#context.config.log(
+      'info',
+      `worker ${pidOf(worker)} finished app.init(), stopping worker ${pidOf(retiring.worker)}, which it replaces`,
+    );
+    this.#signal(retiring.worker, 'SIGTERM');
+  }
+
+  #onMemoryProfile(worker: WorkerLike, profile: MemoryProfile): void {
+    const judgment = this.#memory?.judge(
+      worker,
+      profile,
+      this.#context.system.now(),
+    );
+    if (judgment === undefined || judgment.verdict === 'none') {
+      return;
+    }
+    if (judgment.verdict === 'restart') {
+      this.#replaceForMemory(worker, judgment);
+      return;
+    }
+    if (judgment.verdict === 'kill') {
+      this.#killForMemory(worker, judgment);
+      return;
+    }
+    this.#context.config.log(
+      'error',
+      `${projection(worker, judgment)}, right after app.init(). A new worker would start the same way, so it is not restarted for its memory. Raise its limit, with --max-old-space-size.`,
+    );
+  }
+
+  // The replacement starts first, so the app never runs with fewer workers.
+  #replaceForMemory(worker: WorkerLike, judgment: MemoryJudgment): void {
+    const { config, lifecycle } = this.#context;
+    if (this.#retiring !== undefined || lifecycle.isShuttingDown) {
+      return;
+    }
+    config.log(
+      'warning',
+      `${projection(worker, judgment)}, starting a worker to replace it`,
+    );
+    // Set before the fork: the replacement can report app.init() finished at once.
+    this.#retiring = { worker, stopped: false };
+    this.#fork();
+  }
+
+  // SIGKILL and not SIGTERM: a heap this close to its limit can run out during app.dinit().
+  #killForMemory(worker: WorkerLike, judgment: MemoryJudgment): void {
+    this.#context.config.log(
+      'error',
+      `${projection(worker, judgment)}, killing it`,
+    );
+    this.#memory?.forget(worker);
+    this.#signal(worker, 'SIGKILL');
+  }
+
   #stopInitTimer(worker: WorkerLike): void {
     this.#initTimers.get(worker)?.();
     this.#initTimers.delete(worker);
@@ -135,6 +251,7 @@ export class PrimaryRole implements Role {
   #onWorkerExit(worker: WorkerLike): void {
     const { config, lifecycle } = this.#context;
     this.#stopInitTimer(worker);
+    this.#memory?.forget(worker);
     // A worker that could not be started left the set when its error was reported.
     if (!this.#workers.delete(worker)) {
       return;
@@ -144,12 +261,33 @@ export class PrimaryRole implements Role {
       this.#finishWhenNoneIsLeft();
       return;
     }
+    if (this.#retiring?.worker === worker) {
+      this.#onRetiredExit(this.#retiring);
+      return;
+    }
     const { restartTimeout } = config.workers;
     config.log(
       'warning',
       `worker ${pidOf(worker)} exited unexpectedly, restarting in ${String(restartTimeout)}ms`,
     );
     this.#forkLater();
+  }
+
+  // Its replacement was started already, so none is started for this exit.
+  #onRetiredExit(retiring: Retiring): void {
+    this.#retiring = undefined;
+    const pid = pidOf(retiring.worker);
+    if (retiring.stopped) {
+      this.#context.config.log(
+        'info',
+        `worker ${pid} shutdown, replaced for its memory`,
+      );
+      return;
+    }
+    this.#context.config.log(
+      'warning',
+      `worker ${pid} exited unexpectedly, the worker that replaces it is already starting`,
+    );
   }
 
   // A worker that could not be started has no process id. Every other error is about a

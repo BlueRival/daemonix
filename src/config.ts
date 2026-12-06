@@ -41,6 +41,28 @@ const timeoutSchema = z.int().min(0).max(MAX_TIMEOUT_MS);
 // and here it would end every worker before it has started.
 const initTimeoutSchema = z.int().min(1).max(MAX_TIMEOUT_MS);
 
+const DEFAULT_RESTART_AT_PERCENT = 90;
+const DEFAULT_KILL_AT_PERCENT = 95;
+
+const percentSchema = z.int().min(1).max(100);
+
+// When the primary process replaces a worker for its memory. Each is a percent of the heap
+// limit of the worker, compared with where its heap is projected to be 10 seconds ahead.
+const memorySchema = z
+  .strictObject({
+    // In two readings in a row: a new worker starts, and once its app.init() has finished,
+    // this one gets SIGTERM and runs app.dinit().
+    restartAtPercent: percentSchema.default(DEFAULT_RESTART_AT_PERCENT),
+    // In one reading: the worker gets SIGKILL, before it runs out of memory on its own.
+    killAtPercent: percentSchema.default(DEFAULT_KILL_AT_PERCENT),
+  })
+  .refine(memory => memory.restartAtPercent < memory.killAtPercent, {
+    message: 'restartAtPercent must be lower than killAtPercent',
+  });
+
+/** The memory limits of a worker, checked. */
+export type MemoryLimits = z.output<typeof memorySchema>;
+
 // The name exitOnUncaughtException had in version 3, where it was one of the worker settings.
 const NAME_IN_VERSION_3 = 'restartOnException';
 
@@ -55,6 +77,13 @@ const workersSchema = z.strictObject(
     initTimeout: initTimeoutSchema.default(DEFAULT_INIT_TIMEOUT_MS),
     restartTimeout: timeoutSchema.default(DEFAULT_RESTART_TIMEOUT_MS),
     shutdownTimeout: timeoutSchema.default(DEFAULT_SHUTDOWN_TIMEOUT_MS),
+    // false turns memory restarts off.
+    memory: z
+      .union(
+        [z.literal(false), memorySchema],
+        'expected false, or an object with restartAtPercent and killAtPercent, each a whole number from 1 to 100',
+      )
+      .prefault({}),
   },
   {
     // A config written for version 3 is told where its setting went. Every other problem

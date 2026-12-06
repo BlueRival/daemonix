@@ -4,11 +4,13 @@
 //
 //   node test/real/app.js <folder of the built daemonix package>
 //
-// Once every worker has started and has sent the limit of its heap, it prints one line of
-// JSON,
+// Once every worker has started and Daemonix has sent the primary the first memory profile
+// of each, it prints one line of JSON,
 //
 //   {"workers": <number started>, "source": "<what decided it>",
-//    "memoryMiB": <memory this process can see>, "heapMiB": [<each different heap limit>]}
+//    "memoryMiB": <memory this process can see>, "heapMiB": [<each different heap limit>],
+//    "oldSpaceMiB": [<each different old space limit>],
+//    "primaryHeapMiB": <the heap limit of this, the primary process>}
 //
 // and shuts down the way a service manager would, with SIGTERM.
 
@@ -23,9 +25,6 @@ const MIB = 1024 * 1024;
 
 class App {
   init(done) {
-    process.send({
-      heapMiB: Math.round(v8.getHeapStatistics().heap_size_limit / MIB),
-    });
     done();
   }
 
@@ -42,7 +41,13 @@ function memoryMiB() {
   );
 }
 
-const seen = { target: null, source: null, started: 0, heaps: [] };
+const seen = {
+  target: null,
+  source: null,
+  started: 0,
+  heaps: [],
+  oldSpaces: [],
+};
 
 function reportWhenComplete() {
   if (seen.started === seen.target && seen.heaps.length === seen.target) {
@@ -52,6 +57,10 @@ function reportWhenComplete() {
         source: seen.source,
         memoryMiB: memoryMiB(),
         heapMiB: [...new Set(seen.heaps)],
+        oldSpaceMiB: [...new Set(seen.oldSpaces)],
+        primaryHeapMiB: Math.round(
+          v8.getHeapStatistics().heap_size_limit / MIB,
+        ),
       }),
     );
     process.kill(process.pid, 'SIGTERM');
@@ -74,12 +83,16 @@ function log(level, message, meta) {
 }
 
 if (cluster.isPrimary) {
+  // Each worker sends a memory profile when it starts, and every 2 seconds after. Only the
+  // first one of each worker is counted.
+  const profiled = new Set();
   cluster.on('message', (worker, message) => {
-    // Daemonix sends its own message over this channel too. An app acts only on its own.
-    if (typeof message?.heapMiB !== 'number') {
+    if (message?.daemonix !== 'worker memory' || profiled.has(worker.id)) {
       return;
     }
-    seen.heaps.push(message.heapMiB);
+    profiled.add(worker.id);
+    seen.heaps.push(Math.round(message.heapLimitBytes / MIB));
+    seen.oldSpaces.push(Math.round(message.oldSpaceLimitBytes / MIB));
     reportWhenComplete();
   });
 }

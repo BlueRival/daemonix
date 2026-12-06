@@ -13,7 +13,8 @@ const SETUP: Setup = {
 // the faults name what each run wants. Its heap limit fits its memory.
 const WRONG = {
   exitCode: 0,
-  output: '{"workers":1,"source":"none","memoryMiB":2,"heapMiB":[1]}',
+  output:
+    '{"workers":1,"source":"none","memoryMiB":2,"heapMiB":[1],"oldSpaceMiB":[1],"primaryHeapMiB":1}',
   errors: '',
 };
 
@@ -82,6 +83,7 @@ describe('the runs in containers', () => {
           byCpus,
           'expected to see 2048 MiB of memory',
           'expected a heap limit from 768 to 883 MiB',
+          'expected every worker to have an old space limit of 768 MiB',
         ],
       ],
     );
@@ -105,6 +107,7 @@ describe('the runs on this machine', () => {
         'an app that breaks the contract ends its worker with exit code 1',
         'the primary process kills a worker whose init() never reports when workers.initTimeout is up',
         'the primary process kills a worker whose init() blocks its event loop when workers.initTimeout is up',
+        'the primary process replaces a worker whose old space grows toward its limit, before it runs out',
         'an uncaught exception in the primary process ends it with exit code 1',
       ],
     );
@@ -139,6 +142,7 @@ describe('the runs on this machine', () => {
         ['contract-broken.js'],
         ['init-hangs.js', 'waits'],
         ['init-hangs.js', 'blocks'],
+        ['memory-grows.js'],
         ['uncaught.js', '/scratch/notes'],
       ].map(([app, ...more]) => [
         '/bin/node',

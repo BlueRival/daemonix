@@ -10,6 +10,7 @@ import type {
   Cancel,
   ClusterLike,
   KillSignal,
+  MemorySample,
   OsLike,
   ProcessLike,
   ReadFile,
@@ -229,6 +230,33 @@ interface Timer {
 
 export class MockTimers {
   #waiting: readonly Timer[] = [];
+  #repeating: readonly Timer[] = [];
+
+  readonly every = (milliseconds: number, callback: () => void): Cancel => {
+    const timer = { milliseconds, callback };
+    this.#repeating = [...this.#repeating, timer];
+    return () => {
+      this.#repeating = this.#repeating.filter(waiting => waiting !== timer);
+    };
+  };
+
+  /** The periods of the repeating timers that were not stopped. */
+  get periods(): readonly number[] {
+    return this.#repeating.map(timer => timer.milliseconds);
+  }
+
+  /** One period of every repeating timer with this period is up. */
+  firePeriod(milliseconds: number): void {
+    const due = this.#repeating.filter(
+      timer => timer.milliseconds === milliseconds,
+    );
+    if (due.length === 0) {
+      throw new Error(`no timer repeats every ${String(milliseconds)} ms`);
+    }
+    for (const timer of due) {
+      timer.callback();
+    }
+  }
 
   readonly after = (milliseconds: number, callback: () => void): Cancel => {
     const timer = { milliseconds, callback };
@@ -275,6 +303,29 @@ export interface MockOptions {
 
 const DEFAULT_CORES = 4;
 
+/** What the mock reports about the memory of this process until a test changes it. */
+export const FIRST_MEMORY: MemorySample = {
+  heapUsedBytes: 20_000_000,
+  heapLimitBytes: 2_100_000_000,
+  oldSpaceUsedBytes: 15_000_000,
+  oldSpaceLimitBytes: 2_000_000_000,
+  externalBytes: 5_000_000,
+  residentBytes: 60_000_000,
+};
+
+/** A clock that moves only when a test moves it. */
+export class MockClock {
+  #ms = 0;
+
+  now(): number {
+    return this.#ms;
+  }
+
+  advance(milliseconds: number): void {
+    this.#ms += milliseconds;
+  }
+}
+
 export class MockSystem implements System {
   readonly cluster: MockCluster;
   readonly process = new MockProcess();
@@ -282,6 +333,16 @@ export class MockSystem implements System {
   readonly os: OsLike;
   readonly readFile: ReadFile;
   readonly after = this.timers.after;
+  readonly every = this.timers.every;
+
+  /** The memory of this process, as the next read reports it. */
+  memorySample: MemorySample = FIRST_MEMORY;
+
+  readonly memory = (): MemorySample => this.memorySample;
+
+  readonly clock = new MockClock();
+
+  readonly now = (): number => this.clock.now();
 
   /** What was written to the error stream of the process, in order. */
   readonly errors: string[] = [];
