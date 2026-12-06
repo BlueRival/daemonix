@@ -98,6 +98,7 @@ const appReportSchema = z
     source: z.string().min(1).max(MAX_SOURCE_LENGTH),
     memoryMiB: z.int().min(1).max(MAX_MIB),
     heapMiB: z.array(z.int().min(1).max(MAX_MIB)).max(MAX_CPUS).readonly(),
+    oldSpaceMiB: z.array(z.int().min(1).max(MAX_MIB)).max(MAX_CPUS).readonly(),
     primaryHeapMiB: z.int().min(1).max(MAX_MIB),
   })
   .readonly();
@@ -156,6 +157,16 @@ function memoryChecks(report: AppReport, wanted?: number): readonly Check[] {
   ];
 }
 
+// Each worker must report the old space limit that --max-old-space-size sets. Without the
+// option it reports its own heap limit, the one number V8 gives.
+function oldSpaceChecks(report: AppReport, heapOption?: number): Check {
+  const wanted = heapOption ?? report.heapMiB[0];
+  return [
+    report.oldSpaceMiB.length === 1 && report.oldSpaceMiB[0] === wanted,
+    `expected every worker to have an old space limit of ${String(wanted)} MiB`,
+  ];
+}
+
 function reportChecks(limits: Limits, report: AppReport): readonly Check[] {
   const workers = wantedWorkers(limits);
   const source = wantedSource(limits);
@@ -173,6 +184,7 @@ function reportChecks(limits: Limits, report: AppReport): readonly Check[] {
       report.heapMiB.every(heap => heap >= low && heap <= high),
       `expected a heap limit from ${String(low)} to ${String(high)} MiB`,
     ],
+    oldSpaceChecks(report, limits.heapOption),
   ];
 }
 
@@ -451,4 +463,55 @@ export const initTimeoutFaults = exactWithErrors(
     exitCode: SUCCESS,
   },
   initTimeoutChecks,
+);
+
+/**
+ * What the primary process logs in a run of memory-grows.js when the old space of the worker
+ * is projected to reach workers.memory.restartAtPercent, which is 50 there. The id of the
+ * worker and the numbers differ from run to run.
+ */
+export const MEMORY_RESTART_PATTERN =
+  /^worker \d+ old space is projected to reach \d+% of its limit \(\d+ of 64 MiB\) in 10 seconds, starting a worker to replace it$/u;
+
+/** What the primary process logs when that worker has shut down. */
+export const MEMORY_REPLACED_PATTERN =
+  /^worker \d+ shutdown, replaced for its memory$/u;
+
+// The error stream of a run of memory-grows.js must hold the line of the restart at level
+// warning, and the line that the worker shut down at level info.
+function memoryRestartChecks(errors: string): readonly Check[] {
+  const lines = logLines(errors);
+  return [
+    [
+      lines.some(
+        line =>
+          line.level === 'warning' && MEMORY_RESTART_PATTERN.test(line.message),
+      ),
+      `expected a line at level warning with the message: ${String(MEMORY_RESTART_PATTERN)}`,
+    ],
+    [
+      lines.some(
+        line =>
+          line.level === 'info' && MEMORY_REPLACED_PATTERN.test(line.message),
+      ),
+      `expected a line at level info with the message: ${String(MEMORY_REPLACED_PATTERN)}`,
+    ],
+  ];
+}
+
+/**
+ * A worker whose old space grows toward its limit must be replaced before it runs out: the
+ * primary process starts a second worker, and once that one has finished app.init(), stops
+ * the first with SIGTERM, so it exits with code 0.
+ */
+export const memoryGrowsFaults = exactWithErrors(
+  {
+    output: JSON.stringify({
+      workersStarted: 2,
+      workerExitCode: 0,
+      workerSignal: null,
+    }),
+    exitCode: SUCCESS,
+  },
+  memoryRestartChecks,
 );

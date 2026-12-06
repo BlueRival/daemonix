@@ -9,6 +9,7 @@
 //
 //   {"workers": <number started>, "source": "<what decided it>",
 //    "memoryMiB": <memory this process can see>, "heapMiB": [<each different heap limit>],
+//    "oldSpaceMiB": [<each different old space limit>],
 //    "primaryHeapMiB": <the heap limit of this, the primary process>}
 //
 // and shuts down the way a service manager would, with SIGTERM.
@@ -40,7 +41,13 @@ function memoryMiB() {
   );
 }
 
-const seen = { target: null, source: null, started: 0, heaps: [] };
+const seen = {
+  target: null,
+  source: null,
+  started: 0,
+  heaps: [],
+  oldSpaces: [],
+};
 
 function reportWhenComplete() {
   if (seen.started === seen.target && seen.heaps.length === seen.target) {
@@ -50,6 +57,7 @@ function reportWhenComplete() {
         source: seen.source,
         memoryMiB: memoryMiB(),
         heapMiB: [...new Set(seen.heaps)],
+        oldSpaceMiB: [...new Set(seen.oldSpaces)],
         primaryHeapMiB: Math.round(
           v8.getHeapStatistics().heap_size_limit / MIB,
         ),
@@ -75,7 +83,7 @@ function log(level, message, meta) {
 }
 
 if (cluster.isPrimary) {
-  // Each worker sends a memory profile when it starts, and every 30 seconds after. Only the
+  // Each worker sends a memory profile when it starts, and every 2 seconds after. Only the
   // first one of each worker is counted.
   const profiled = new Set();
   cluster.on('message', (worker, message) => {
@@ -84,6 +92,7 @@ if (cluster.isPrimary) {
     }
     profiled.add(worker.id);
     seen.heaps.push(Math.round(message.heapLimitBytes / MIB));
+    seen.oldSpaces.push(Math.round(message.oldSpaceLimitBytes / MIB));
     reportWhenComplete();
   });
 }
