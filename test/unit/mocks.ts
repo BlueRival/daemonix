@@ -351,6 +351,19 @@ export class MockSystem implements System {
     this.errors.push(text);
   };
 
+  #whenPrimaryGone: readonly (() => void)[] = [];
+
+  readonly onPrimaryGone = (listener: () => void): void => {
+    this.#whenPrimaryGone = [...this.#whenPrimaryGone, listener];
+  };
+
+  /** The primary process is gone without stopping this worker: killed, or crashed. */
+  primaryGone(): void {
+    for (const listener of this.#whenPrimaryGone) {
+      listener();
+    }
+  }
+
   constructor({ isPrimary, cores = DEFAULT_CORES, files = {} }: MockOptions) {
     this.cluster = new MockCluster(isPrimary);
     this.os = {

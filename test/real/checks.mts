@@ -255,15 +255,48 @@ export const startFailsFaults = exact({
   exitCode: SUCCESS,
 });
 
+// Two workers ran the app, and each one stopped it with app.dinit().
+const BOTH_STOPPED = [
+  { workers: 2 },
+  { stopped: 'worker' },
+  { stopped: 'worker' },
+]
+  .map(line => JSON.stringify(line))
+  .join('\n');
+
 /**
- * An uncaught exception must end the primary process with exit code 1. Anything printed
- * after the one line means that the app of a worker was stopped, or that a second primary
- * process was started.
+ * An uncaught exception must stop the workers, so each one stops its app, and then end the
+ * primary process with exit code 1. A line more means that a second primary process was
+ * started.
  */
 export const uncaughtFaults = exact({
-  output: JSON.stringify({ workers: 2 }),
+  output: BOTH_STOPPED,
   exitCode: FAILURE,
 });
+
+/**
+ * After an uncaught exception, a worker whose app.dinit() does not finish in time must be
+ * killed by the primary process, which then exits with code 1. A second line means that
+ * the worker finished app.dinit(), so it was not killed.
+ */
+export const stuckWorkerFaults = exact({
+  output: JSON.stringify({ workers: 1 }),
+  exitCode: FAILURE,
+});
+
+/**
+ * A worker whose primary process is killed must stop its app all the same. The primary
+ * process ends by SIGKILL, which leaves no exit code.
+ */
+export function primaryKilledFaults(ran: Ran): readonly string[] {
+  return failed([
+    [
+      ran.exitCode === undefined,
+      `exit code ${String(ran.exitCode)}, expected the primary process to end by SIGKILL, without an exit code`,
+    ],
+    [ran.output === BOTH_STOPPED, `expected the output ${BOTH_STOPPED}`],
+  ]);
+}
 
 // What Daemonix writes to its error stream when the log function fails: once for the primary
 // process, where the function throws, and once for the worker, where it returns a promise
@@ -325,56 +358,28 @@ function logLines(errors: string): readonly LogLine[] {
   );
 }
 
-// What Daemonix logs in the run of own-log.js, as the level and the message of each line: by
-// the primary process up to the uncaught exception, and by the worker.
-const OWN_LOG_OF_PRIMARY = JSON.stringify([
-  ['info', 'primary started'],
-  ['info', 'worker <pid> started'],
+// What Daemonix writes in the run of own-log.js, as the level and the message of each line:
+// only the line of the uncaught exception. Every other line it logs there is of level info.
+const OWN_LOG = JSON.stringify([
   ['error', 'UNCAUGHT EXCEPTION: thrown by the test'],
 ]);
-const OWN_LOG_OF_WORKER = JSON.stringify([
-  ['info', 'worker started'],
-  ['info', 'starting app.init()'],
-  ['info', 'finished app.init()'],
-]);
-
-const WORKER_STARTED = /^worker \d+ started$/u;
-
-// The level and the message of each given line, as text. The process id in a message is
-// different in every run, so it is replaced.
-function levelsAndMessages(lines: readonly LogLine[]): string {
-  return JSON.stringify(
-    lines.map(line => [
-      line.level,
-      line.message.replace(WORKER_STARTED, 'worker <pid> started'),
-    ]),
-  );
-}
 
 // The error stream of a run of own-log.js must be what Daemonix's own log function writes:
-// one JSON object per line, each with the id of the process that logged it, and the stack
-// trace inside the line of the uncaught exception.
+// one JSON object per line, only the lines of level error, and the stack trace inside the
+// line of the uncaught exception.
 function ownLogChecks(errors: string): readonly Check[] {
   const lines = logLines(errors);
-  const primaryPid = lines.find(
-    line => line.message === 'primary started',
-  )?.pid;
-  const primary = lines.filter(line => line.pid === primaryPid);
-  const worker = lines.filter(line => line.pid !== primaryPid);
-  const stack = primary.at(-1)?.stack ?? '';
+  const written = JSON.stringify(lines.map(line => [line.level, line.message]));
+  const uncaught = lines.find(line =>
+    line.message.startsWith('UNCAUGHT EXCEPTION'),
+  );
+  const stack = uncaught?.stack ?? '';
   return [
     [
       readLines(errors).length === lines.length,
       'expected every line on the error stream to be one JSON object from Daemonix',
     ],
-    [
-      levelsAndMessages(primary) === OWN_LOG_OF_PRIMARY,
-      `expected the primary process to log ${OWN_LOG_OF_PRIMARY}`,
-    ],
-    [
-      levelsAndMessages(worker) === OWN_LOG_OF_WORKER,
-      `expected the worker to log ${OWN_LOG_OF_WORKER}`,
-    ],
+    [written === OWN_LOG, `expected only the lines ${OWN_LOG}`],
     [
       stack.startsWith('Error: thrown by the test\n    at '),
       'expected the stack trace inside the line of the uncaught exception',
@@ -383,8 +388,9 @@ function ownLogChecks(errors: string): readonly Check[] {
 }
 
 /**
- * Without a log function Daemonix must log through its own, and the line of the uncaught
- * exception must be written before the primary process exits with code 1.
+ * Without a log function Daemonix must log through its own, which writes only the lines of
+ * level error. The line of the uncaught exception must be written before the primary process
+ * exits with code 1.
  */
 export const ownLogFaults = exactWithErrors(
   { output: JSON.stringify({ workers: 1 }), exitCode: FAILURE },

@@ -1,8 +1,8 @@
 'use strict';
 
-// A real run of an uncaught exception in the primary process: Daemonix logs it, and the
-// primary process exits at once with code 1. It starts no new primary process, and the
-// workers end with it without their app being stopped.
+// A real run of an uncaught exception in the primary process: Daemonix logs it, stops the
+// workers with SIGTERM, so each one stops its app, and then ends the primary process with
+// exit code 1. It starts no new primary process.
 //
 //   node test/real/uncaught.js <folder of the built daemonix package> <notes file>
 //
@@ -11,14 +11,13 @@
 //
 //   {"workers": <number that run the app>}
 //
-// and throws. Nothing more may be printed after that line:
-//
-// - a worker whose app is stopped prints {"stopped": "worker"};
-// - a primary process that finds the notes file was started after the first one, and
-//   prints {"started": "a second primary process"}.
+// and throws. After that line, each worker prints {"stopped": "worker"} when its app is
+// stopped. Nothing more may be printed: a primary process that finds the notes file was
+// started after the first one, and prints {"started": "a second primary process"}.
 //
 // The workers write to the output of the primary process, so the one who reads that output
-// reaches its end only when the primary process and every worker have exited.
+// reaches its end only when the primary process and every worker have exited. Each line is
+// written at once, so none is lost when its process exits.
 
 const cluster = require('cluster');
 const fs = require('fs');
@@ -37,7 +36,7 @@ class App {
   }
 
   dinit(done) {
-    console.log(JSON.stringify({ stopped: 'worker' }));
+    fs.writeSync(1, `${JSON.stringify({ stopped: 'worker' })}\n`);
     done();
   }
 }
@@ -60,7 +59,7 @@ function throwOnceWorkersRun() {
       return;
     }
     fs.writeFileSync(notesFile, 'the first primary process threw\n');
-    console.log(JSON.stringify({ workers: ready }));
+    fs.writeSync(1, `${JSON.stringify({ workers: ready })}\n`);
     setImmediate(() => {
       throw new Error('thrown by the test');
     });

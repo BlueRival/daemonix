@@ -27,14 +27,18 @@ function show([level, message, meta]: Line): string {
 }
 
 /**
- * Daemonix's own log function, for a config that gives none. It writes each line to the
- * error stream of the process as one JSON object: that the line is from Daemonix, the level,
- * the id of the process that logs, the message, and the stack trace when the line carries
- * one. A stack trace has many lines; inside the object it stays on one, so whatever collects
- * the stream reads each line as one event.
+ * Daemonix's own log function, for a config that gives none. It writes only the lines of
+ * level error, and nothing else: an app that wants the other levels passes a log function.
+ * Each line goes to the error stream of the process as one JSON object: that the line is
+ * from Daemonix, the level, the id of the process that logs, the message, and the stack
+ * trace when the line carries one. A stack trace has many lines; inside the object it stays
+ * on one, so whatever collects the stream reads each line as one event.
  */
 export function ownLog(writeError: WriteError, pid: number): LogCallback {
   return (level, message, meta) => {
+    if (level !== 'error') {
+      return;
+    }
     const carried = typeof meta === 'string' ? { stack: meta } : meta;
     writeError(
       JSON.stringify({ source: 'daemonix', level, pid, message, ...carried }),

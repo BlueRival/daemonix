@@ -12,6 +12,8 @@ import {
   memoryGrowsFaults,
   ownLogFaults,
   startFailsFaults,
+  primaryKilledFaults,
+  stuckWorkerFaults,
   uncaughtFaults,
   waitFaults,
   type Ran,
@@ -35,6 +37,13 @@ const REPORT: Report = {
   oldSpaceMiB: [4192],
   primaryHeapMiB: 4192,
 };
+
+// Two workers ran the app, and each one stopped it.
+const BOTH_STOPPED = [
+  '{"workers":2}',
+  '{"stopped":"worker"}',
+  '{"stopped":"worker"}',
+].join('\n');
 
 function ran(output: string, errors = ''): Ran {
   return { exitCode: 0, output, errors };
@@ -211,10 +220,7 @@ describe('a run that must print one fixed line', () => {
       startFailsFaults(ran('{"failedStarts":2,"workers":1}')),
       [],
     );
-    assert.deepEqual(
-      uncaughtFaults({ ...ran('{"workers":2}'), exitCode: 1 }),
-      [],
-    );
+    assert.deepEqual(uncaughtFaults({ ...ran(BOTH_STOPPED), exitCode: 1 }), []);
   });
 
   it('must print exactly that line', () => {
@@ -223,14 +229,35 @@ describe('a run that must print one fixed line', () => {
         ...ran('{"workers":2}\n{"stopped":"worker"}'),
         exitCode: 1,
       }),
-      ['expected the output {"workers":2}'],
+      [`expected the output ${BOTH_STOPPED}`],
     );
     assert.deepEqual(loadedFaults(ran('')), [`expected the output ${LOADED}`]);
   });
 
   it('must exit with the wanted code', () => {
-    assert.deepEqual(uncaughtFaults(ran('{"workers":2}')), [
+    assert.deepEqual(uncaughtFaults(ran(BOTH_STOPPED)), [
       'exit code 0, expected exit code 1',
+    ]);
+  });
+});
+
+describe('the run whose primary process is killed', () => {
+  const killed = { output: BOTH_STOPPED, errors: '' };
+
+  it('has no fault when both workers stopped their app and the signal ended the primary process', () => {
+    assert.deepEqual(primaryKilledFaults(killed), []);
+  });
+
+  it('must show that both workers stopped their app', () => {
+    assert.deepEqual(
+      primaryKilledFaults({ ...killed, output: '{"workers":2}' }),
+      [`expected the output ${BOTH_STOPPED}`],
+    );
+  });
+
+  it('must end the primary process by the signal, without an exit code', () => {
+    assert.deepEqual(primaryKilledFaults({ ...killed, exitCode: 0 }), [
+      'exit code 0, expected the primary process to end by SIGKILL, without an exit code',
     ]);
   });
 });
@@ -259,103 +286,70 @@ describe('the run with a log function that fails', () => {
   });
 });
 
-// What Daemonix wrote in a run of own-log.js. The primary process had the id 100, the worker
-// the id 200.
-const OWN_LOG = [
-  line({ level: 'info', pid: 100, message: 'primary started' }),
-  line({ level: 'info', pid: 100, message: 'worker 200 started' }),
-  line({ level: 'info', pid: 200, message: 'worker started' }),
-  line({ level: 'info', pid: 200, message: 'starting app.init()' }),
-  line({ level: 'info', pid: 200, message: 'finished app.init()' }),
-  line({
-    level: 'error',
-    pid: 100,
-    message: 'UNCAUGHT EXCEPTION: thrown by the test',
-    stack:
-      'Error: thrown by the test\n    at Immediate.<anonymous> (own-log.js:37:13)',
-  }),
-];
+// What Daemonix wrote in a run of own-log.js: the line of the uncaught exception in the
+// primary process, which has the id 100. The lines of level info are not written.
+const UNCAUGHT_LINE = line({
+  level: 'error',
+  pid: 100,
+  message: 'UNCAUGHT EXCEPTION: thrown by the test',
+  stack:
+    'Error: thrown by the test\n    at Immediate.<anonymous> (own-log.js:37:13)',
+});
 
-const WANTED_OF_PRIMARY =
-  'expected the primary process to log [["info","primary started"],' +
-  '["info","worker <pid> started"],["error","UNCAUGHT EXCEPTION: thrown by the test"]]';
-const WANTED_OF_WORKER =
-  'expected the worker to log [["info","worker started"],' +
-  '["info","starting app.init()"],["info","finished app.init()"]]';
+const WANTED_LINES =
+  'expected only the lines [["error","UNCAUGHT EXCEPTION: thrown by the test"]]';
+const WANTED_STACK =
+  'expected the stack trace inside the line of the uncaught exception';
 
 function ownLogRun(lines: readonly string[]): Ran {
   return { exitCode: 1, output: '{"workers":1}', errors: lines.join('\n') };
 }
 
 describe('the run without a log function', () => {
-  it('has no fault when both processes logged what is wanted, as JSON lines', () => {
-    assert.deepEqual(ownLogFaults(ownLogRun([...OWN_LOG, ''])), []);
+  it('has no fault when only the line of the uncaught exception is written, as a JSON line', () => {
+    assert.deepEqual(ownLogFaults(ownLogRun([UNCAUGHT_LINE, ''])), []);
   });
 
   it('must exit with code 1 after it printed its line', () => {
-    assert.deepEqual(ownLogFaults({ ...ownLogRun(OWN_LOG), exitCode: 0 }), [
-      'exit code 0, expected exit code 1',
-    ]);
+    assert.deepEqual(
+      ownLogFaults({ ...ownLogRun([UNCAUGHT_LINE]), exitCode: 0 }),
+      ['exit code 0, expected exit code 1'],
+    );
   });
 
   it('must have nothing but JSON lines of Daemonix on the error stream', () => {
     const wanted = [
       'expected every line on the error stream to be one JSON object from Daemonix',
     ];
+    const other = JSON.stringify({
+      source: 'other',
+      level: 'error',
+      pid: 300,
+      message: '',
+    });
 
-    assert.deepEqual(ownLogFaults(ownLogRun([...OWN_LOG, 'a text'])), wanted);
     assert.deepEqual(
-      ownLogFaults(
-        ownLogRun([
-          ...OWN_LOG,
-          JSON.stringify({
-            source: 'other',
-            level: 'info',
-            pid: 300,
-            message: '',
-          }),
-        ]),
-      ),
+      ownLogFaults(ownLogRun([UNCAUGHT_LINE, 'a text'])),
       wanted,
     );
-    assert.deepEqual(
-      ownLogFaults(
-        ownLogRun([
-          ...OWN_LOG.slice(0, 5),
-          line({
-            level: 'error',
-            pid: 100,
-            message: 'UNCAUGHT EXCEPTION: thrown by the test',
-            stack: 'Error: thrown by the test\n    at own-log.js:37:13',
-            other: 1,
-          }),
-        ]),
-      ),
-      [
-        ...wanted,
-        'expected the primary process to log [["info","primary started"],' +
-          '["info","worker <pid> started"],["error","UNCAUGHT EXCEPTION: thrown by the test"]]',
-        'expected the stack trace inside the line of the uncaught exception',
-      ],
-    );
+    assert.deepEqual(ownLogFaults(ownLogRun([UNCAUGHT_LINE, other])), wanted);
   });
 
-  it('must have every line of the worker', () => {
-    assert.deepEqual(
-      ownLogFaults(ownLogRun(OWN_LOG.filter((_, index) => index !== 4))),
-      [WANTED_OF_WORKER],
-    );
+  it('must write no line of level info or warning', () => {
+    for (const level of ['info', 'warning']) {
+      const started = line({ level, pid: 100, message: 'primary started' });
+
+      assert.deepEqual(ownLogFaults(ownLogRun([started, UNCAUGHT_LINE])), [
+        WANTED_LINES,
+      ]);
+    }
   });
 
   it('must have the line of the uncaught exception, with its stack trace', () => {
-    assert.deepEqual(ownLogFaults(ownLogRun(OWN_LOG.slice(0, 5))), [
-      WANTED_OF_PRIMARY,
-      'expected the stack trace inside the line of the uncaught exception',
-    ]);
+    assert.deepEqual(ownLogFaults(ownLogRun([])), [WANTED_LINES, WANTED_STACK]);
     assert.deepEqual(
       ownLogFaults(
         ownLogRun([
-          ...OWN_LOG.slice(0, 5),
           line({
             level: 'error',
             pid: 100,
@@ -363,17 +357,8 @@ describe('the run without a log function', () => {
           }),
         ]),
       ),
-      ['expected the stack trace inside the line of the uncaught exception'],
+      [WANTED_STACK],
     );
-  });
-
-  it('must have the line that the primary process started', () => {
-    assert.deepEqual(ownLogFaults(ownLogRun(OWN_LOG.slice(1))), [
-      WANTED_OF_PRIMARY,
-      'expected the worker to log [["info","worker started"],' +
-        '["info","starting app.init()"],["info","finished app.init()"]]',
-      'expected the stack trace inside the line of the uncaught exception',
-    ]);
   });
 });
 
@@ -502,5 +487,30 @@ describe('the run of an app whose old space grows', () => {
       memoryGrowsFaults(ran(killed, memoryLog('warning', 'info'))),
       [`expected the output ${REPLACED}`],
     );
+  });
+});
+
+describe('the run whose worker does not finish app.dinit() after an uncaught exception', () => {
+  it('has no fault when the worker was killed before it could finish, and the primary process exited with code 1', () => {
+    assert.deepEqual(
+      stuckWorkerFaults({ ...ran('{"workers":1}'), exitCode: 1 }),
+      [],
+    );
+  });
+
+  it('must kill the worker before it finishes app.dinit()', () => {
+    assert.deepEqual(
+      stuckWorkerFaults({
+        ...ran('{"workers":1}\n{"stopped":"worker"}'),
+        exitCode: 1,
+      }),
+      ['expected the output {"workers":1}'],
+    );
+  });
+
+  it('must exit with code 1', () => {
+    assert.deepEqual(stuckWorkerFaults(ran('{"workers":1}')), [
+      'exit code 0, expected exit code 1',
+    ]);
   });
 });
