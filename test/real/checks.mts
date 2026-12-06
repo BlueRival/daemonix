@@ -255,15 +255,38 @@ export const startFailsFaults = exact({
   exitCode: SUCCESS,
 });
 
+// Two workers ran the app, and each one stopped it with app.dinit().
+const BOTH_STOPPED = [
+  { workers: 2 },
+  { stopped: 'worker' },
+  { stopped: 'worker' },
+]
+  .map(line => JSON.stringify(line))
+  .join('\n');
+
 /**
- * An uncaught exception must end the primary process with exit code 1. Anything printed
- * after the one line means that the app of a worker was stopped, or that a second primary
- * process was started.
+ * An uncaught exception must stop the workers, so each one stops its app, and then end the
+ * primary process with exit code 1. A line more means that a second primary process was
+ * started.
  */
 export const uncaughtFaults = exact({
-  output: JSON.stringify({ workers: 2 }),
+  output: BOTH_STOPPED,
   exitCode: FAILURE,
 });
+
+/**
+ * A worker whose primary process is killed must stop its app all the same. The primary
+ * process ends by SIGKILL, which leaves no exit code.
+ */
+export function primaryKilledFaults(ran: Ran): readonly string[] {
+  return failed([
+    [
+      ran.exitCode === undefined,
+      `exit code ${String(ran.exitCode)}, expected the primary process to end by SIGKILL, without an exit code`,
+    ],
+    [ran.output === BOTH_STOPPED, `expected the output ${BOTH_STOPPED}`],
+  ]);
+}
 
 // What Daemonix writes to its error stream when the log function fails: once for the primary
 // process, where the function throws, and once for the worker, where it returns a promise

@@ -11,6 +11,7 @@ import {
   memoryGrowsFaults,
   ownLogFaults,
   startFailsFaults,
+  primaryKilledFaults,
   uncaughtFaults,
   waitFaults,
   type Faults,
@@ -144,6 +145,12 @@ const APPS: readonly App[] = [
       'the primary process replaces a worker whose old space grows toward its limit, before it runs out',
     faults: memoryGrowsFaults,
   },
+  {
+    file: 'primary-killed.js',
+    label:
+      'a worker whose primary process is killed stops its app with app.dinit()',
+    faults: primaryKilledFaults,
+  },
 ];
 
 // One app of test/real on this machine, run from the folder of this repository. `more` is
@@ -181,7 +188,7 @@ export function hostRuns(setup: Setup, notesFile: string): readonly Run[] {
     {
       ...onThisMachine(setup, 'uncaught.js', [notesFile]),
       label:
-        'an uncaught exception in the primary process ends it with exit code 1',
+        'an uncaught exception in the primary process stops its workers with app.dinit(), then ends it with exit code 1',
       faults: uncaughtFaults,
     },
   ];

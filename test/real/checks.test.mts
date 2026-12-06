@@ -12,6 +12,7 @@ import {
   memoryGrowsFaults,
   ownLogFaults,
   startFailsFaults,
+  primaryKilledFaults,
   uncaughtFaults,
   waitFaults,
   type Ran,
@@ -35,6 +36,13 @@ const REPORT: Report = {
   oldSpaceMiB: [4192],
   primaryHeapMiB: 4192,
 };
+
+// Two workers ran the app, and each one stopped it.
+const BOTH_STOPPED = [
+  '{"workers":2}',
+  '{"stopped":"worker"}',
+  '{"stopped":"worker"}',
+].join('\n');
 
 function ran(output: string, errors = ''): Ran {
   return { exitCode: 0, output, errors };
@@ -211,10 +219,7 @@ describe('a run that must print one fixed line', () => {
       startFailsFaults(ran('{"failedStarts":2,"workers":1}')),
       [],
     );
-    assert.deepEqual(
-      uncaughtFaults({ ...ran('{"workers":2}'), exitCode: 1 }),
-      [],
-    );
+    assert.deepEqual(uncaughtFaults({ ...ran(BOTH_STOPPED), exitCode: 1 }), []);
   });
 
   it('must print exactly that line', () => {
@@ -223,14 +228,35 @@ describe('a run that must print one fixed line', () => {
         ...ran('{"workers":2}\n{"stopped":"worker"}'),
         exitCode: 1,
       }),
-      ['expected the output {"workers":2}'],
+      [`expected the output ${BOTH_STOPPED}`],
     );
     assert.deepEqual(loadedFaults(ran('')), [`expected the output ${LOADED}`]);
   });
 
   it('must exit with the wanted code', () => {
-    assert.deepEqual(uncaughtFaults(ran('{"workers":2}')), [
+    assert.deepEqual(uncaughtFaults(ran(BOTH_STOPPED)), [
       'exit code 0, expected exit code 1',
+    ]);
+  });
+});
+
+describe('the run whose primary process is killed', () => {
+  const killed = { output: BOTH_STOPPED, errors: '' };
+
+  it('has no fault when both workers stopped their app and the signal ended the primary process', () => {
+    assert.deepEqual(primaryKilledFaults(killed), []);
+  });
+
+  it('must show that both workers stopped their app', () => {
+    assert.deepEqual(
+      primaryKilledFaults({ ...killed, output: '{"workers":2}' }),
+      [`expected the output ${BOTH_STOPPED}`],
+    );
+  });
+
+  it('must end the primary process by the signal, without an exit code', () => {
+    assert.deepEqual(primaryKilledFaults({ ...killed, exitCode: 0 }), [
+      'exit code 0, expected the primary process to end by SIGKILL, without an exit code',
     ]);
   });
 });
