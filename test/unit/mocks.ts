@@ -311,6 +311,19 @@ export const FIRST_MEMORY: MemorySample = {
   residentBytes: 60_000_000,
 };
 
+/** A clock that moves only when a test moves it. */
+export class MockClock {
+  #ms = 0;
+
+  now(): number {
+    return this.#ms;
+  }
+
+  advance(milliseconds: number): void {
+    this.#ms += milliseconds;
+  }
+}
+
 export class MockSystem implements System {
   readonly cluster: MockCluster;
   readonly process = new MockProcess();
@@ -324,6 +337,10 @@ export class MockSystem implements System {
   memorySample: MemorySample = FIRST_MEMORY;
 
   readonly memory = (): MemorySample => this.memorySample;
+
+  readonly clock = new MockClock();
+
+  readonly now = (): number => this.clock.now();
 
   /** What was written to the error stream of the process, in order. */
   readonly errors: string[] = [];

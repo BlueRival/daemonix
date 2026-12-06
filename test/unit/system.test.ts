@@ -57,6 +57,13 @@ describe('nodeSystem', () => {
     assert.ok(sample.externalBytes >= 0);
   });
 
+  it('reads a clock that never goes back', () => {
+    const first = nodeSystem.now();
+    const second = nodeSystem.now();
+
+    assert.ok(first > 0 && second >= first);
+  });
+
   it('writes to the error stream through the console of Node.js, as one text', () => {
     const consoleError = vi
       .spyOn(console, 'error')

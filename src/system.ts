@@ -5,6 +5,7 @@
 import cluster from 'node:cluster';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
+import { performance } from 'node:perf_hooks';
 import v8 from 'node:v8';
 import type { Unchecked } from './parse';
 
@@ -95,6 +96,8 @@ export interface System {
   readonly every: (milliseconds: number, callback: () => void) => Cancel;
   /** Reads the memory of this process. */
   readonly memory: () => MemorySample;
+  /** Milliseconds on a clock that never goes back, unlike the time of day. */
+  readonly now: () => number;
   /** Writes one text, and a line end, to the error stream of the process. */
   readonly writeError: (text: string) => void;
 }
@@ -144,5 +147,6 @@ export const nodeSystem: System = {
   after,
   every,
   memory,
+  now: () => performance.now(),
   writeError,
 };

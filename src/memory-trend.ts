@@ -27,13 +27,14 @@ export function addReading(
   );
 }
 
+// The middle value, or the mean of the two middle values. Callers pass at least one value.
 function median(values: readonly number[]): number {
   const sorted = values.toSorted((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  // Callers pass at least one value.
-  const upper = sorted[middle] ?? 0;
-  const lower = sorted.length % 2 === 0 ? (sorted[middle - 1] ?? 0) : upper;
-  return (lower + upper) / 2;
+  const middle = sorted.slice(
+    Math.floor((sorted.length - 1) / 2),
+    Math.floor(sorted.length / 2) + 1,
+  );
+  return middle.reduce((sum, value) => sum + value, 0) / middle.length;
 }
 
 // The median of the slopes between every pair of readings (the Theil-Sen line). A least-
