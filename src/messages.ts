@@ -29,7 +29,8 @@ const bytesSchema = z.int().min(0);
 const memoryProfileSchema = z.strictObject({
   daemonix: z.literal('worker memory'),
   heapUsedBytes: bytesSchema,
-  heapLimitBytes: bytesSchema,
+  // At least 1: the percent of the limit divides by it.
+  heapLimitBytes: z.int().min(1),
   externalBytes: bytesSchema,
   residentBytes: bytesSchema,
 });
