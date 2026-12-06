@@ -11,7 +11,7 @@ import {
 import { create, start } from './setup';
 import { INIT_FINISHED, memoryProfile } from '../../src/messages';
 
-const PROFILE_PERIOD = 30_000;
+const PROFILE_PERIOD = 2000;
 const FIRST_PROFILE = memoryProfile(FIRST_MEMORY);
 
 const SHUTDOWN_TIMEOUT = 30_000;
@@ -435,18 +435,20 @@ describe('the memory profile a worker process sends to the primary process', () 
         daemonix: 'worker memory',
         heapUsedBytes: 20_000_000,
         heapLimitBytes: 2_000_000_000,
+        externalBytes: 5_000_000,
         residentBytes: 60_000_000,
       },
     ]);
     assert.deepEqual(app.calls, ['init']);
   });
 
-  it('is sent again every 30 seconds, with the memory of that moment', async () => {
+  it('is sent again every 2 seconds, with the memory of that moment', async () => {
     const { system } = await start({ isPrimary: false });
     assert.deepEqual(system.timers.periods, [PROFILE_PERIOD]);
     const later = {
       heapUsedBytes: 35_000_000,
       heapLimitBytes: 2_000_000_000,
+      externalBytes: 7_000_000,
       residentBytes: 90_000_000,
     };
 

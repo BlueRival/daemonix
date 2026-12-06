@@ -12,9 +12,10 @@ import { sendToPrimary } from './to-primary';
 const EXIT_OK = 0;
 const EXIT_INIT_FAILED = 1;
 
-// Often enough to follow how the memory of a worker grows; each profile costs the worker
-// under a microsecond to read and one small message to send.
-const MEMORY_PROFILE_PERIOD_MS = 30_000;
+// Often enough for the primary process to see the heap of a worker grow toward its limit
+// in time to replace the worker. Reading and sending one profile costs the worker about
+// 2 microseconds.
+const MEMORY_PROFILE_PERIOD_MS = 2000;
 
 export class WorkerRole implements Role {
   readonly #context: Context;

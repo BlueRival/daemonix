@@ -307,6 +307,7 @@ const DEFAULT_CORES = 4;
 export const FIRST_MEMORY: MemorySample = {
   heapUsedBytes: 20_000_000,
   heapLimitBytes: 2_000_000_000,
+  externalBytes: 5_000_000,
   residentBytes: 60_000_000,
 };
 

@@ -23,20 +23,29 @@ export function isInitFinished(message: Unchecked): boolean {
   return initFinishedSchema.safeParse(message).success;
 }
 
+// Bytes: whole, and never below 0.
+const bytesSchema = z.int().min(0);
+
 const memoryProfileSchema = z.strictObject({
   daemonix: z.literal('worker memory'),
-  heapUsedBytes: z.number(),
-  heapLimitBytes: z.number(),
-  residentBytes: z.number(),
+  heapUsedBytes: bytesSchema,
+  heapLimitBytes: bytesSchema,
+  externalBytes: bytesSchema,
+  residentBytes: bytesSchema,
 });
 
 /**
  * The memory of a worker, which only the worker can read: the V8 heap is inside the process,
  * where the operating system cannot see it. A worker sends one when it starts, and again
- * every 30 seconds. Daemonix does not act on it in the primary process: it is for the app.
+ * every 2 seconds. The primary process replaces a worker whose heap grows toward its limit.
  */
 export type MemoryProfile = z.output<typeof memoryProfileSchema>;
 
 export function memoryProfile(sample: MemorySample): MemoryProfile {
   return { daemonix: 'worker memory', ...sample };
+}
+
+/** The message as a memory profile, or undefined when it is some other message. */
+export function asMemoryProfile(message: Unchecked): MemoryProfile | undefined {
+  return memoryProfileSchema.safeParse(message).data;
 }

@@ -75,6 +75,8 @@ export interface MemorySample {
   readonly heapUsedBytes: number;
   /** The most the V8 heap of this process may grow to. Fixed when the process starts. */
   readonly heapLimitBytes: number;
+  /** Memory outside the heap that JavaScript objects hold: Buffers and ArrayBuffers. */
+  readonly externalBytes: number;
   /** All the memory the process holds: the heap, Buffers, code and native memory. */
   readonly residentBytes: number;
 }
@@ -121,6 +123,7 @@ function memory(): MemorySample {
   return {
     heapUsedBytes: heap.used_heap_size,
     heapLimitBytes: heap.heap_size_limit,
+    externalBytes: heap.external_memory,
     residentBytes: process.memoryUsage.rss(),
   };
 }

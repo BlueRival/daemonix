@@ -54,6 +54,7 @@ describe('nodeSystem', () => {
     assert.ok(sample.heapUsedBytes > 0);
     assert.ok(sample.heapUsedBytes < sample.heapLimitBytes);
     assert.ok(sample.residentBytes > sample.heapUsedBytes);
+    assert.ok(sample.externalBytes >= 0);
   });
 
   it('writes to the error stream through the console of Node.js, as one text', () => {
