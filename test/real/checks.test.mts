@@ -126,7 +126,10 @@ describe('a run of app.js', () => {
   it('must have one heap limit for all workers', () => {
     assert.deepEqual(
       appFaults({ runnable: 16 })(reported({ heapMiB: [4192, 4200] })),
-      ['expected one heap limit for all workers'],
+      [
+        'expected one heap limit for all workers',
+        'expected every worker to have the heap limit of the primary process, 4192 MiB',
+      ],
     );
   });
 
