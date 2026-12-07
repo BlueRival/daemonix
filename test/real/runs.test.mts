@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { containerRuns, hostRuns, pidOneRuns, type Setup } from './runs.mts';
+import {
+  containerRuns,
+  hostRuns,
+  kubernetesRuns,
+  pidOneRuns,
+  type Setup,
+} from './runs.mts';
 
 const SETUP: Setup = {
   root: '/repository',
@@ -160,6 +166,113 @@ describe('the runs in containers where the primary process is PID 1', () => {
           'expected the primary process to log that it signaled the worker with SIGKILL',
         ],
       ],
+    );
+  });
+});
+
+describe('the runs in pods of Kubernetes', () => {
+  const runs = kubernetesRuns(SETUP, 'node:22-slim');
+
+  it('are one pod for each limit, then one for each app whose primary process fails', () => {
+    assert.deepEqual(
+      runs.map(run => [run.command, run.cwd, run.label]),
+      [
+        ['kubectl', '/repository', 'Kubernetes, node:22-slim, no limit'],
+        ['kubectl', '/repository', 'Kubernetes, node:22-slim, cpu 500m'],
+        ['kubectl', '/repository', 'Kubernetes, node:22-slim, cpu 1500m'],
+        ['kubectl', '/repository', 'Kubernetes, node:22-slim, memory 1Gi'],
+        [
+          'kubectl',
+          '/repository',
+          'Kubernetes, node:22-slim, memory 2Gi, NODE_OPTIONS=--max-old-space-size=768',
+        ],
+        [
+          'kubectl',
+          '/repository',
+          'Kubernetes, node:22-slim, primary process as PID 1: an uncaught exception in the primary process stops its workers with app.dinit(), then ends it with exit code 1',
+        ],
+        [
+          'kubectl',
+          '/repository',
+          'Kubernetes, node:22-slim, primary process as PID 1: after an uncaught exception the primary process kills a worker whose app.dinit() does not finish within workers.shutdownTimeout, then exits with code 1',
+        ],
+      ],
+    );
+  });
+
+  it('start each app as PID 1 of its pod once kubectl has attached, with the repository mounted read-only', () => {
+    const overrides = {
+      apiVersion: 'v1',
+      spec: {
+        containers: [
+          {
+            name: 'daemonix-real-4',
+            image: 'node:22-slim',
+            stdin: true,
+            stdinOnce: true,
+            command: [
+              'sh',
+              '-c',
+              'read -r go; exec node "$@"',
+              'sh',
+              'test/real/app.js',
+              '.real/node_modules/daemonix',
+            ],
+            workingDir: '/app',
+            volumeMounts: [
+              { name: 'repository', mountPath: '/app', readOnly: true },
+            ],
+            env: [{ name: 'NODE_OPTIONS', value: '--max-old-space-size=768' }],
+            resources: { limits: { memory: '2Gi' } },
+          },
+        ],
+        volumes: [{ name: 'repository', hostPath: { path: '/repository' } }],
+      },
+    };
+    assert.deepEqual(runs[4]?.args, [
+      'run',
+      'daemonix-real-4',
+      '--rm',
+      '--stdin',
+      '--restart=Never',
+      '--quiet',
+      '--image=node:22-slim',
+      `--overrides=${JSON.stringify(overrides)}`,
+    ]);
+  });
+
+  it('give each failing app its arguments, and the notes file in the pod', () => {
+    const commands = runs.slice(5).map(run => {
+      const overrides = run.args.at(-1) ?? '';
+      return overrides.slice(
+        overrides.indexOf('"sh","test/real/'),
+        overrides.indexOf('],"workingDir"'),
+      );
+    });
+    assert.deepEqual(commands, [
+      '"sh","test/real/uncaught.js",".real/node_modules/daemonix","/tmp/notes"',
+      '"sh","test/real/dinit-hangs.js",".real/node_modules/daemonix","throws"',
+    ]);
+  });
+
+  it('want what the runs in containers want', () => {
+    const containers = [
+      ...containerRuns(SETUP, 'node:22-slim'),
+      ...pidOneRuns(SETUP, 'node:22-slim'),
+    ];
+    const wanted = (run: (typeof runs)[number]): readonly string[] =>
+      run.faults(WRONG);
+    assert.deepEqual(
+      runs.map(wanted),
+      [
+        containers[0], // no limit
+        containers[1], // --cpus=0.5
+        containers[3], // --cpus=1.5
+        containers[8], // --memory=1g
+        containers[10], // --memory=2g with the heap option
+        containers[11],
+        containers[12],
+      ].map(run => (run === undefined ? [] : wanted(run))),
     );
   });
 });

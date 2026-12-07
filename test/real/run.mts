@@ -2,6 +2,8 @@
 //
 //   node test/real/run.mts <package folder>                 on this machine
 //   node test/real/run.mts <package folder> node:22-slim    in containers of that image, with CPU and memory limits
+//   node test/real/run.mts <package folder> node:22-slim kubernetes
+//                                                            in pods of that image, in the cluster kubectl reaches
 //
 // <package folder> is the folder of a built daemonix package inside this repository: `.`
 // after `npm run build`, or the folder that a packed daemonix was installed into.
@@ -20,7 +22,9 @@
 //
 // In containers it checks the number of workers and the heap limit under each CPU and
 // memory limit, and that a primary process that is PID 1 stops its workers after an
-// uncaught exception before it exits.
+// uncaught exception before it exits. In pods it checks the same in Kubernetes, which sets
+// the limits through the resources of the pod. The node of the cluster must have this
+// repository at /repository, and the image.
 //
 // Exits with 1 when any run differs from what is expected. checks.mts holds what is
 // expected of each run, runs.mts the command of each run, and spawn.mts runs a command.
@@ -33,6 +37,7 @@ import { scratchIn } from '../../.github/scripts/scratch.mts';
 import {
   containerRuns,
   hostRuns,
+  kubernetesRuns,
   pidOneRuns,
   type Run,
   type Setup,
@@ -49,10 +54,28 @@ const MAX_ARGUMENT_LENGTH = 1000;
 
 const argumentSchema = z.string().min(1).max(MAX_ARGUMENT_LENGTH);
 
-// The package folder, and the image when the runs are in containers.
+// The package folder, the image when the runs are in containers, and 'kubernetes' when the
+// containers are pods.
 const commandLineSchema = z
-  .union([z.tuple([argumentSchema]), z.tuple([argumentSchema, argumentSchema])])
+  .union([
+    z.tuple([argumentSchema]),
+    z.tuple([argumentSchema, argumentSchema]),
+    z.tuple([argumentSchema, argumentSchema, z.literal('kubernetes')]),
+  ])
   .readonly();
+
+// The runs in containers of the image: of Docker, or pods of Kubernetes.
+function containerChecks(
+  setup: Setup,
+  image: string,
+  inPods: boolean,
+): boolean {
+  return checkAll(
+    inPods
+      ? kubernetesRuns(setup, image)
+      : [...containerRuns(setup, image), ...pidOneRuns(setup, image)],
+  );
+}
 
 // Runs one case and reports it. Returns true when it did what is wanted.
 function check(run: Run): boolean {
@@ -87,17 +110,19 @@ function checkOnThisMachine(setup: Setup): boolean {
 function main(argv: readonly string[]): number {
   const commandLine = commandLineSchema.safeParse(argv);
   if (!commandLine.success) {
-    console.error('usage: node test/real/run.mts <package folder> [image]');
+    console.error(
+      'usage: node test/real/run.mts <package folder> [image [kubernetes]]',
+    );
     return 1;
   }
-  const [packageFolder, image] = commandLine.data;
+  const [packageFolder, image, inPods] = commandLine.data;
   const cores = availableParallelism();
   const setup = { root, cores, node: process.execPath, packageFolder };
   console.log(`${String(cores)} CPUs on this machine`);
   const pass =
     image === undefined
       ? checkOnThisMachine(setup)
-      : checkAll([...containerRuns(setup, image), ...pidOneRuns(setup, image)]);
+      : containerChecks(setup, image, inPods !== undefined);
   return pass ? 0 : 1;
 }
 
