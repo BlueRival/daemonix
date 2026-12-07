@@ -1,5 +1,11 @@
 # Daemonix
 
+[![Release](https://github.com/BlueRival/daemonix/actions/workflows/release.yml/badge.svg)](https://github.com/BlueRival/daemonix/actions/workflows/release.yml)
+[![Security](https://github.com/BlueRival/daemonix/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/BlueRival/daemonix/actions/workflows/security.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/BlueRival/daemonix/badge)](https://scorecard.dev/viewer/?uri=github.com/BlueRival/daemonix)
+[![npm](https://img.shields.io/npm/v/daemonix)](https://www.npmjs.com/package/daemonix)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Daemonix runs a Node.js app as a cluster of worker processes on Linux and other Unix systems, and keeps the workers
 running. It is a library: the entry point of your app creates it, and the process manager of your system, such as
 systemd, Docker or Kubernetes, starts and stops that process.
