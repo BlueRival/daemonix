@@ -3,7 +3,7 @@ name: CI
 # On every pull request. Daemonix is worked on with the latest LTS version of Node.js, which
 # .nvmrc names: lint, the type check and the build run on that version only. The tests run
 # on that version, on each older version that Node.js still supports, and on the oldest
-# version of each line that package.json allows.
+# version of each line that package.json allows, on Linux and on macOS (Apple silicon and Intel).
 #
 # From the day a newer LTS version exists than the one .nvmrc names, the Pack job of the
 # real runs fails, and every real run with it. To move to the new version:
@@ -21,11 +21,16 @@ permissions:
 
 jobs:
   test:
-    name: Test (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    # The jobs on Linux keep their names without the system: the rule set of the main branch
+    # requires them by those names.
+    name: Test (${{ matrix.system }}Node ${{ matrix.node }})
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
+        # macOS on Apple silicon (macos-latest) and on Intel (macos-15-intel), as GitHub
+        # hosts both for public repositories.
+        runner: [ubuntu-latest, macos-latest, macos-15-intel]
         # 22.18.0: the oldest version package.json allows, so that claim is tested. The
         # real runs test the library on 24.0.0. The tests here also run the development
         # scripts, and Node.js before 24.3.0 prints a warning when it runs a TypeScript
@@ -33,7 +38,14 @@ jobs:
         # here from 24.3.0.
         node: ['22.18.0', 22, '24.3.0', 24, 26]
         include:
-          - node: 26
+          - runner: ubuntu-latest
+            system: ''
+          - runner: macos-latest
+            system: 'macOS arm64, '
+          - runner: macos-15-intel
+            system: 'macOS Intel, '
+          - runner: ubuntu-latest
+            node: 26
             latest_lts: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

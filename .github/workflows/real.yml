@@ -2,11 +2,12 @@ name: Real runs
 
 # Packs Daemonix as it is published, installs that package, and runs it for real. The
 # package is built once, on the latest LTS version of Node.js, which .nvmrc names. It is then
-# run on each Node.js version that Node.js still supports. On the virtual machine of the
-# runner: require and import of the package, the number of workers that 'auto' starts,
+# run on each Node.js version that Node.js still supports, on Linux and on macOS (Apple silicon
+# and Intel). On the virtual machine of the runner: require and import of the package, the number of workers that 'auto' starts,
 # stop() and waitForShutdown(), a worker that cannot be started, a log function that fails,
 # what Daemonix logs without a log function, an app that breaks the contract, an app whose
-# init() never reports, and an uncaught exception in the primary process. In containers:
+# init() never reports, and an uncaught exception in the primary process. In containers, on
+# Linux only:
 # the number of workers and the heap limit, with and without CPU and memory limits. Other
 # workflows call this one.
 on:
@@ -44,17 +45,27 @@ jobs:
           retention-days: 1
 
   real:
-    name: Node ${{ matrix.node }}
+    # The jobs on Linux keep their names without the system: the rule set of the main branch
+    # requires them by those names.
+    name: ${{ matrix.system }}Node ${{ matrix.node }}
     needs: pack
     # Also when packing failed: this job then fails where it fetches the package. A job that
     # is skipped would count as passed.
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
+        runner: [ubuntu-latest, macos-latest, macos-15-intel]
         # 22.18.0 and 24.0.0: the oldest versions package.json allows, so the claim is tested.
         node: ['22.18.0', 22, '24.0.0', 24, 26]
+        include:
+          - runner: ubuntu-latest
+            system: ''
+          - runner: macos-latest
+            system: 'macOS arm64, '
+          - runner: macos-15-intel
+            system: 'macOS Intel, '
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,7 +95,9 @@ jobs:
           mv node_modules test/real/node_modules
       - name: On the virtual machine
         run: node test/real/run.mts .real/node_modules/daemonix
+      # GitHub documents no Docker on its macOS runners.
       - name: In containers, with and without CPU and memory limits
+        if: runner.os == 'Linux'
         env:
           IMAGE: node:${{ matrix.node }}-slim
         run: node test/real/run.mts .real/node_modules/daemonix "$IMAGE"
