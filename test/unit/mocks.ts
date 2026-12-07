@@ -326,6 +326,11 @@ export class MockClock {
   }
 }
 
+export interface Watchdog {
+  readonly milliseconds: number;
+  readonly line: string;
+}
+
 export class MockSystem implements System {
   readonly cluster: MockCluster;
   readonly process = new MockProcess();
@@ -349,6 +354,17 @@ export class MockSystem implements System {
 
   readonly writeError = (text: string): void => {
     this.errors.push(text);
+  };
+
+  /** The kills armed on another thread, which a blocked event loop cannot stop. */
+  watchdogs: readonly Watchdog[] = [];
+
+  readonly killAfter = (milliseconds: number, line: string): Cancel => {
+    const watchdog = { milliseconds, line };
+    this.watchdogs = [...this.watchdogs, watchdog];
+    return () => {
+      this.watchdogs = this.watchdogs.filter(armed => armed !== watchdog);
+    };
   };
 
   #whenPrimaryGone: readonly (() => void)[] = [];
