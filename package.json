@@ -1,7 +1,7 @@
 {
   "name": "daemonix",
   "description": "Runs a Node.js app as a cluster of worker processes on Linux and Unix, keeps the workers running, and shuts them down in order on SIGINT and SIGTERM.",
-  "version": "4.1.5",
+  "version": "4.1.6",
   "author": "Anthony Hildoer <anthony@bluerival.com>",
   "repository": {
     "type": "git",
