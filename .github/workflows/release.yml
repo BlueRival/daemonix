@@ -20,7 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # creates the GitHub release
-      id-token: write # proves to npm which workflow is publishing
+      id-token: write # proves to npm and to Sigstore which workflow is publishing
+      attestations: write # stores the build provenance of the package
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,10 +45,34 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      # Builds the package first: see "prepack" in package.json.
-      - run: npm publish
-      - name: GitHub release
+      # The one package the real runs installed and ran, packed from this commit.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+      # Signs, with Sigstore, a statement of which workflow built the package from which
+      # commit (SLSA build provenance), and stores it with GitHub. Anyone can check it with
+      #   gh attestation verify daemonix-<version>.tgz --repo BlueRival/daemonix
+      - name: Build provenance
+        id: provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: daemonix-*.tgz
+      # The release gets the Sigstore bundle as it is, and the signed in-toto statement of
+      # the provenance on its own (the DSSE envelope of the bundle), as an .intoto.jsonl file.
+      - name: Provenance files for the release
+        env:
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          package="$(ls daemonix-*.tgz)"
+          cp "$BUNDLE" "$package.sigstore.json"
+          jq -ec 'select(.dsseEnvelope.payloadType == "application/vnd.in-toto+json") | .dsseEnvelope' \
+            "$BUNDLE" > "$package.intoto.jsonl"
+      - name: Publish that package
+        run: npm publish ./daemonix-*.tgz
+      - name: GitHub release, with the package and its provenance
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            daemonix-*.tgz daemonix-*.tgz.sigstore.json daemonix-*.tgz.intoto.jsonl
