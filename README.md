@@ -1209,6 +1209,10 @@ Things to do:
 Every change reaches `main` through a pull request, and every merged pull request is a release on npm, under the tag
 `latest`.
 
+Each GitHub release has the package exactly as npm has it, with its build provenance signed through Sigstore: which
+workflow built it, from which commit. To check that a package was built by the release workflow of this repository:
+`gh attestation verify daemonix-<version>.tgz --repo BlueRival/daemonix`.
+
 1. The pull request description has one line that states the scope of the change:
    - `change_scope: revision` for a fix, or a change users do not notice. 3.1.4 becomes 3.1.5.
    - `change_scope: minor` for a new feature that keeps existing code working. 3.1.4 becomes 3.2.0.
