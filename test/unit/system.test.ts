@@ -188,31 +188,34 @@ const SHELLS = [
 interface Ended {
   readonly code: number | null;
   readonly errors: string;
-  readonly milliseconds: number;
 }
 
 // Runs the killer script, then closes its pipe at once, as a worker that stops does.
 async function stopKiller(shell: string): Promise<Ended> {
-  // 999999 is no process; the kill never comes in this test.
+  // The timer waits 999999 seconds, longer than any test runs, so the killer can only end
+  // because its pipe closed. 999999 is no process either.
   const killer = spawn(
     shell,
-    ['-c', KILLER_SCRIPT, 'daemonix-killer', '60', '999999', 'never written'],
+    [
+      '-c',
+      KILLER_SCRIPT,
+      'daemonix-killer',
+      '999999',
+      '999999',
+      'never written',
+    ],
     { stdio: ['pipe', 'ignore', 'pipe'] },
   );
   const chunks: string[] = [];
   killer.stderr.on('data', (chunk: Readonly<Buffer>) => {
     chunks.push(chunk.toString());
   });
-  const started = performance.now();
   killer.stdin.end();
+  // 'close' comes once the killer has ended and every process has closed its error stream.
   const code = await new Promise<number | null>(resolve => {
     killer.on('close', resolve);
   });
-  return {
-    code,
-    errors: chunks.join(''),
-    milliseconds: performance.now() - started,
-  };
+  return { code, errors: chunks.join('') };
 }
 
 describe.each(SHELLS)('the script of the killer process, run by %s', shell => {
@@ -221,6 +224,5 @@ describe.each(SHELLS)('the script of the killer process, run by %s', shell => {
 
     assert.equal(ended.code, 0);
     assert.equal(ended.errors, '');
-    assert.ok(ended.milliseconds < 1000);
   });
 });
