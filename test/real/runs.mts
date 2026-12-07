@@ -168,6 +168,31 @@ function onThisMachine(
   };
 }
 
+// The apps whose primary process has an uncaught exception. They run on this machine, and in
+// containers, where the primary process is PID 1: the kernel kills every other process of a
+// container when PID 1 exits, so there it must have stopped its workers first. `notes`: the
+// app takes a notes file that does not exist.
+interface FailingPrimary extends App {
+  readonly notes: boolean;
+}
+
+const FAILING_PRIMARY: readonly FailingPrimary[] = [
+  {
+    file: 'uncaught.js',
+    notes: true,
+    label:
+      'an uncaught exception in the primary process stops its workers with app.dinit(), then ends it with exit code 1',
+    faults: uncaughtFaults,
+  },
+  {
+    file: 'dinit-hangs.js',
+    notes: false,
+    label:
+      'after an uncaught exception the primary process kills a worker whose app.dinit() does not finish within workers.shutdownTimeout, then exits with code 1',
+    faults: stuckWorkerFaults,
+  },
+];
+
 /**
  * The runs on this machine. `notesFile` is a file that does not exist, in a folder that
  * does: the app of the last run keeps its notes there.
@@ -186,18 +211,11 @@ export function hostRuns(setup: Setup, notesFile: string): readonly Run[] {
       label: app.label,
       faults: app.faults,
     })),
-    {
-      ...onThisMachine(setup, 'uncaught.js', [notesFile]),
-      label:
-        'an uncaught exception in the primary process stops its workers with app.dinit(), then ends it with exit code 1',
-      faults: uncaughtFaults,
-    },
-    {
-      ...onThisMachine(setup, 'dinit-hangs.js'),
-      label:
-        'after an uncaught exception the primary process kills a worker whose app.dinit() does not finish within workers.shutdownTimeout, then exits with code 1',
-      faults: stuckWorkerFaults,
-    },
+    ...FAILING_PRIMARY.map(app => ({
+      ...onThisMachine(setup, app.file, app.notes ? [notesFile] : []),
+      label: app.label,
+      faults: app.faults,
+    })),
   ];
 }
 
@@ -258,5 +276,32 @@ export function containerRuns(setup: Setup, image: string): readonly Run[] {
     args: ['run', '--rm', ...options, ...mount, ...app],
     cwd: setup.root,
     faults: appFaults(limits),
+  }));
+}
+
+// A fresh container has no files in /tmp, and the repository is mounted read-only.
+const CONTAINER_NOTES_FILE = '/tmp/notes';
+
+/**
+ * The apps whose primary process has an uncaught exception, each in a container of the given
+ * image, where the primary process is the first process: PID 1.
+ */
+export function pidOneRuns(setup: Setup, image: string): readonly Run[] {
+  const mount = ['--volume', `${setup.root}:/app:ro`, '--workdir', '/app'];
+  return FAILING_PRIMARY.map(app => ({
+    label: `${image}, primary process as PID 1: ${app.label}`,
+    command: 'docker',
+    args: [
+      'run',
+      '--rm',
+      ...mount,
+      image,
+      'node',
+      `test/real/${app.file}`,
+      setup.packageFolder,
+      ...(app.notes ? [CONTAINER_NOTES_FILE] : []),
+    ],
+    cwd: setup.root,
+    faults: app.faults,
   }));
 }

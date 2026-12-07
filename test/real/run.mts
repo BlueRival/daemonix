@@ -19,7 +19,8 @@
 // - that an uncaught exception in the primary process ends it with exit code 1.
 //
 // In containers it checks the number of workers and the heap limit under each CPU and
-// memory limit.
+// memory limit, and that a primary process that is PID 1 stops its workers after an
+// uncaught exception before it exits.
 //
 // Exits with 1 when any run differs from what is expected. checks.mts holds what is
 // expected of each run, runs.mts the command of each run, and spawn.mts runs a command.
@@ -29,7 +30,13 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { scratchIn } from '../../.github/scripts/scratch.mts';
-import { containerRuns, hostRuns, type Run, type Setup } from './runs.mts';
+import {
+  containerRuns,
+  hostRuns,
+  pidOneRuns,
+  type Run,
+  type Setup,
+} from './runs.mts';
 import { runToEnd } from './spawn.mts';
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -90,7 +97,7 @@ function main(argv: readonly string[]): number {
   const pass =
     image === undefined
       ? checkOnThisMachine(setup)
-      : checkAll(containerRuns(setup, image));
+      : checkAll([...containerRuns(setup, image), ...pidOneRuns(setup, image)]);
   return pass ? 0 : 1;
 }
 

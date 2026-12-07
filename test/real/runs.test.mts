@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { containerRuns, hostRuns, type Setup } from './runs.mts';
+import { containerRuns, hostRuns, pidOneRuns, type Setup } from './runs.mts';
 
 const SETUP: Setup = {
   root: '/repository',
@@ -84,6 +84,78 @@ describe('the runs in containers', () => {
           'expected to see 2048 MiB of memory',
           'expected a heap limit from 768 to 883 MiB',
           'expected every worker to have an old space limit of 768 MiB',
+        ],
+      ],
+    );
+  });
+});
+
+describe('the runs in containers where the primary process is PID 1', () => {
+  const runs = pidOneRuns(SETUP, 'node:22-slim');
+
+  it('are named by the image and what they show', () => {
+    assert.deepEqual(
+      runs.map(run => [run.command, run.cwd, run.label]),
+      [
+        [
+          'docker',
+          '/repository',
+          'node:22-slim, primary process as PID 1: an uncaught exception in the primary process stops its workers with app.dinit(), then ends it with exit code 1',
+        ],
+        [
+          'docker',
+          '/repository',
+          'node:22-slim, primary process as PID 1: after an uncaught exception the primary process kills a worker whose app.dinit() does not finish within workers.shutdownTimeout, then exits with code 1',
+        ],
+      ],
+    );
+  });
+
+  it('run the app as the first process of the container, with the repository mounted read-only', () => {
+    assert.deepEqual(
+      runs.map(run => run.args),
+      [
+        [
+          'run',
+          '--rm',
+          '--volume',
+          '/repository:/app:ro',
+          '--workdir',
+          '/app',
+          'node:22-slim',
+          'node',
+          'test/real/uncaught.js',
+          '.real/node_modules/daemonix',
+          '/tmp/notes',
+        ],
+        [
+          'run',
+          '--rm',
+          '--volume',
+          '/repository:/app:ro',
+          '--workdir',
+          '/app',
+          'node:22-slim',
+          'node',
+          'test/real/dinit-hangs.js',
+          '.real/node_modules/daemonix',
+        ],
+      ],
+    );
+  });
+
+  it('are judged as the same runs on this machine', () => {
+    const wrong = { exitCode: 0, output: '', errors: '' };
+    assert.deepEqual(
+      runs.map(run => run.faults(wrong)),
+      [
+        [
+          'exit code 0, expected exit code 1',
+          'expected the output {"workers":2}\n{"stopped":"worker"}\n{"stopped":"worker"}',
+        ],
+        [
+          'exit code 0, expected exit code 1',
+          'expected the output {"workers":1}',
         ],
       ],
     );
