@@ -18,6 +18,11 @@ jobs:
     name: Publish to npm
     needs: real
     runs-on: ubuntu-latest
+    # One release publishes at a time, and the others wait in line, so npm's latest tag
+    # moves through the versions in order. The tests of each release still run at once.
+    concurrency:
+      group: publish
+      queue: max
     permissions:
       contents: write # creates the GitHub release
       id-token: write # proves to npm and to Sigstore which workflow is publishing
@@ -41,6 +46,16 @@ jobs:
             echo "::error::Tag $TAG does not match the package version $version."
             exit 1
           fi
+      # The line can still run out of order (GitHub keeps no order it guarantees), so this
+      # checks it: the version below this one must be on npm already.
+      - name: The version below is published
+        # One command a line, so that a failing one fails the step.
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          TAGS="$(git ls-remote --tags --refs origin 'v*')"
+          PUBLISHED="$(npm view daemonix versions --json)"
+          export VERSION PUBLISHED
+          TAGS="$(printf '%s\n' "$TAGS" | sed 's|.*refs/tags/||')" node .github/scripts/release-order.mts
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
@@ -67,27 +82,12 @@ jobs:
           cp "$BUNDLE" "$package.sigstore.json"
           jq -ec 'select(.dsseEnvelope.payloadType == "application/vnd.in-toto+json") | .dsseEnvelope' \
             "$BUNDLE" > "$package.intoto.jsonl"
-      # Releases can finish out of order, and npm moves latest to whatever it publishes. A
-      # version below the one latest points at is published under the tag older, so latest
-      # stays on the highest version, and so does the "Latest" mark of the GitHub release.
-      - name: npm tag
-        id: tag
-        # Each step on its own line, so that a failing one fails the step.
-        run: |
-          version="$(node -p "require('./package.json').version")"
-          latest="$(npm view daemonix@latest version)"
-          tag="$(VERSION="$version" LATEST="$latest" node .github/scripts/publish-tag.mts)"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Publish that package
-        env:
-          NPM_TAG: ${{ steps.tag.outputs.tag }}
-        run: npm publish --tag "$NPM_TAG" ./daemonix-*.tgz
+        run: npm publish ./daemonix-*.tgz
       - name: GitHub release, with the package and its provenance
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-          LATEST: ${{ steps.tag.outputs.tag == 'latest' }}
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            --latest="$LATEST" \
             daemonix-*.tgz daemonix-*.tgz.sigstore.json daemonix-*.tgz.intoto.jsonl

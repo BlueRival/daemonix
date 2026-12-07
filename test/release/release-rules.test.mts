@@ -6,8 +6,8 @@ import {
   nextVersion,
   parseManifest,
   parseScope,
-  publishTag,
   readChangeScope,
+  unpublishedPredecessor,
   type Manifest,
 } from '../../.github/scripts/release-rules.mts';
 
@@ -214,25 +214,46 @@ describe('majorRuntimeUpdates', () => {
   });
 });
 
-describe('publishTag', () => {
-  it('is latest for a version above the latest on npm', () => {
-    assert.equal(publishTag('4.1.13', '4.1.12'), 'latest');
-    assert.equal(publishTag('4.2.0', '4.1.12'), 'latest');
-    assert.equal(publishTag('5.0.0', '4.10.3'), 'latest');
+describe('unpublishedPredecessor', () => {
+  it('is undefined when the version below this one is on npm', () => {
+    assert.equal(
+      unpublishedPredecessor(
+        '4.1.13',
+        ['4.1.11', '4.1.12', '4.1.13', '4.1.14'],
+        ['4.1.11', '4.1.12'],
+      ),
+      undefined,
+    );
   });
 
-  it('is older for a version below the latest on npm, so latest stays where it is', () => {
-    assert.equal(publishTag('4.1.12', '4.1.13'), 'older');
-    assert.equal(publishTag('4.9.0', '4.10.0'), 'older');
-    assert.equal(publishTag('3.2.7', '4.1.11'), 'older');
+  it('is the version below this one when it has a tag but is not on npm yet', () => {
+    assert.equal(
+      unpublishedPredecessor(
+        '4.1.13',
+        ['4.1.11', '4.1.12', '4.1.13'],
+        ['4.1.11'],
+      ),
+      '4.1.12',
+    );
+    assert.equal(
+      unpublishedPredecessor(
+        '5.0.0',
+        ['4.1.12', '4.10.0', '5.0.0'],
+        ['4.1.12'],
+      ),
+      '4.10.0',
+    );
   });
 
-  it('throws for a version that is not X.Y.Z, or the same as the latest', () => {
-    assert.throws(() => publishTag('4.1', '4.1.11'), /"4.1" is not X.Y.Z/u);
-    assert.throws(() => publishTag('4.1.12', 'latest'), /"latest" is not X.Y.Z/u);
-    assert.throws(
-      () => publishTag('4.1.11', '4.1.11'),
-      /4.1.11 is already on npm/u,
+  it('is undefined for the first version, and skips tags that are not X.Y.Z', () => {
+    assert.equal(unpublishedPredecessor('1.0.0', ['1.0.0'], []), undefined);
+    assert.equal(
+      unpublishedPredecessor(
+        '4.1.13',
+        ['4.1.12', '4.1.13-rc.1', '4.1.13'],
+        ['4.1.12'],
+      ),
+      undefined,
     );
   });
 });

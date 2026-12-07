@@ -50,33 +50,66 @@ function packageWith(
 const ANYWHERE = SCRIPTS;
 
 describe('a release script that reads no repository, run as a command', () => {
-  it('publish-tag prints latest for a version above the latest on npm', () => {
-    const ran = run('publish-tag.mts', [], {
+  it('release-order passes when the version below is on npm', () => {
+    const ran = run('release-order.mts', [], {
       cwd: ANYWHERE,
-      environment: { VERSION: '4.1.13', LATEST: '4.1.12' },
+      environment: {
+        VERSION: '4.1.13',
+        TAGS: 'v4.1.11\nv4.1.12\nv4.1.13\n',
+        PUBLISHED: '["4.1.11","4.1.12"]',
+      },
     });
 
-    assert.deepEqual(ran, { status: 0, stdout: 'latest\n', stderr: '' });
+    assert.deepEqual(ran, { status: 0, stdout: '', stderr: '' });
   });
 
-  it('publish-tag prints older for a version below the latest on npm', () => {
-    const ran = run('publish-tag.mts', [], {
+  it('release-order fails, and names the release to publish first, when it is not', () => {
+    const ran = run('release-order.mts', [], {
       cwd: ANYWHERE,
-      environment: { VERSION: '4.1.12', LATEST: '4.1.13' },
+      environment: {
+        VERSION: '4.1.13',
+        TAGS: 'v4.1.11\nv4.1.12\nv4.1.13\n',
+        PUBLISHED: '["4.1.11"]',
+      },
     });
 
-    assert.deepEqual(ran, { status: 0, stdout: 'older\n', stderr: '' });
+    assert.deepEqual(ran, {
+      status: 1,
+      stdout: '',
+      stderr:
+        '4.1.12 is not on npm yet. Releases are published in order: run the release of ' +
+        'v4.1.12 first, then run this one again.\n',
+    });
   });
 
-  it('publish-tag fails, and says why, without LATEST', () => {
-    const ran = run('publish-tag.mts', [], {
+  it('release-order fails when PUBLISHED is not JSON', () => {
+    const ran = run('release-order.mts', [], {
       cwd: ANYWHERE,
-      environment: { VERSION: '4.1.12' },
+      environment: {
+        VERSION: '4.1.13',
+        TAGS: 'v4.1.12',
+        PUBLISHED: 'npm error',
+      },
     });
 
     assert.equal(ran.status, 1);
     assert.equal(ran.stdout, '');
-    assert.match(ran.stderr, /^VERSION or LATEST is not valid:\n {2}LATEST: /u);
+    assert.match(ran.stderr, /JSON/u);
+  });
+
+  it('release-order fails, and says why, when PUBLISHED is not a list of versions', () => {
+    const ran = run('release-order.mts', [], {
+      cwd: ANYWHERE,
+      environment: {
+        VERSION: '4.1.13',
+        TAGS: 'v4.1.12',
+        PUBLISHED: '"4.1.12"',
+      },
+    });
+
+    assert.equal(ran.status, 1);
+    assert.equal(ran.stdout, '');
+    assert.match(ran.stderr, /^PUBLISHED is not a list of versions:\n /u);
   });
 
   it('change-scope prints the scope that BODY declares', () => {
