@@ -10,8 +10,7 @@ import { readChangeScope } from './release-rules.mts';
 const MAX_BODY_LENGTH = 100_000;
 const MAX_SCOPE_LENGTH = 100;
 
-// What the workflow passes in. A pull request without a description has an empty BODY. The
-// environment holds much more, which passes.
+// What the workflow passes in. A pull request without a description has an empty BODY.
 const environmentSchema = z.object({
   BODY: z.string().max(MAX_BODY_LENGTH).default(''),
   DEFAULT_SCOPE: z.string().max(MAX_SCOPE_LENGTH).optional(),
@@ -20,7 +19,12 @@ const environmentSchema = z.object({
 try {
   const input = parseWith(
     environmentSchema,
-    process.env,
+    // Only the two variables, read by name: the rest of the environment may hold secrets,
+    // and nothing of it should reach what this script prints.
+    {
+      BODY: process.env['BODY'],
+      DEFAULT_SCOPE: process.env['DEFAULT_SCOPE'],
+    },
     'BODY or DEFAULT_SCOPE is not valid',
   );
   console.log(readChangeScope(input.BODY, input.DEFAULT_SCOPE));
