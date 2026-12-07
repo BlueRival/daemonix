@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import v8 from 'node:v8';
 import { describe, it, vi } from 'vitest';
@@ -170,29 +171,56 @@ describe('killAfterWith a shell that cannot be started', () => {
   });
 });
 
-describe('the script of the killer process', () => {
-  it('ends, and leaves the error stream closed, as soon as its pipe is closed', async () => {
-    // Process id 0 would be the group of the killer; the kill never comes in this test.
-    const killer = spawn(
-      '/bin/sh',
-      ['-c', KILLER_SCRIPT, 'daemonix-killer', '60', '999999', 'never written'],
-      { stdio: ['pipe', 'ignore', 'pipe'] },
-    );
-    const errors: string[] = [];
-    killer.stderr.on('data', (chunk: Readonly<Buffer>) => {
-      errors.push(chunk.toString());
-    });
-    const closed = new Promise<number | null>(resolve => {
-      killer.on('close', code => {
-        resolve(code);
-      });
-    });
-    const started = performance.now();
+// Every shell of this machine that can be /bin/sh somewhere. Some shells write a notice to
+// the error stream when a background job they reap was ended by a signal.
+const SHELLS = [
+  '/bin/sh',
+  '/bin/bash',
+  '/bin/dash',
+  '/bin/ksh',
+  '/bin/zsh',
+  '/usr/bin/bash',
+  '/usr/bin/dash',
+  '/usr/bin/ksh',
+  '/usr/bin/zsh',
+].filter(shell => existsSync(shell));
 
-    killer.stdin.end();
+interface Ended {
+  readonly code: number | null;
+  readonly errors: string;
+  readonly milliseconds: number;
+}
 
-    assert.equal(await closed, 0);
-    assert.ok(performance.now() - started < 1000);
-    assert.deepEqual(errors, []);
+// Runs the killer script, then closes its pipe at once, as a worker that stops does.
+async function stopKiller(shell: string): Promise<Ended> {
+  // 999999 is no process; the kill never comes in this test.
+  const killer = spawn(
+    shell,
+    ['-c', KILLER_SCRIPT, 'daemonix-killer', '60', '999999', 'never written'],
+    { stdio: ['pipe', 'ignore', 'pipe'] },
+  );
+  const chunks: string[] = [];
+  killer.stderr.on('data', (chunk: Readonly<Buffer>) => {
+    chunks.push(chunk.toString());
+  });
+  const started = performance.now();
+  killer.stdin.end();
+  const code = await new Promise<number | null>(resolve => {
+    killer.on('close', resolve);
+  });
+  return {
+    code,
+    errors: chunks.join(''),
+    milliseconds: performance.now() - started,
+  };
+}
+
+describe.each(SHELLS)('the script of the killer process, run by %s', shell => {
+  it('ends, writes nothing, and leaves the error stream closed, as soon as its pipe is closed', async () => {
+    const ended = await stopKiller(shell);
+
+    assert.equal(ended.code, 0);
+    assert.equal(ended.errors, '');
+    assert.ok(ended.milliseconds < 1000);
   });
 });

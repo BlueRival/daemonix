@@ -134,10 +134,15 @@ export interface System {
 // SIGKILL. The killer then ends the timer, so it never signals a process id used again.
 // Ending the subshell leaves its sleep running to the end, so sleep gets none of the streams:
 // a sleep that held the error stream would keep it open after this process has ended.
+// Once the timer runs, the shell itself writes only to /dev/null: some shells write a notice
+// when they reap a job that a signal ended. It waits for the timer, so it reaps it every time,
+// and not only when the timer ends before the shell does.
 export const KILLER_SCRIPT = [
   '(sleep "$1" </dev/null >/dev/null 2>&1; printf \'%s\\n\' "$3" >&2; kill -s KILL "$2") & timer=$!',
+  'exec 2>/dev/null',
   'cat >/dev/null',
-  'kill "$timer" 2>/dev/null',
+  'kill "$timer"',
+  'wait "$timer"',
   'exit 0',
 ].join('\n');
 
