@@ -11,6 +11,7 @@ import {
   memoryGrowsFaults,
   ownLogFaults,
   startFailsFaults,
+  blockedWorkerFaults,
   primaryKilledFaults,
   stuckWorkerFaults,
   uncaughtFaults,
@@ -186,6 +187,7 @@ const FAILING_PRIMARY: readonly FailingPrimary[] = [
   },
   {
     file: 'dinit-hangs.js',
+    args: ['throws'],
     notes: false,
     label:
       'after an uncaught exception the primary process kills a worker whose app.dinit() does not finish within workers.shutdownTimeout, then exits with code 1',
@@ -212,10 +214,19 @@ export function hostRuns(setup: Setup, notesFile: string): readonly Run[] {
       faults: app.faults,
     })),
     ...FAILING_PRIMARY.map(app => ({
-      ...onThisMachine(setup, app.file, app.notes ? [notesFile] : []),
+      ...onThisMachine(setup, app.file, [
+        ...(app.args ?? []),
+        ...(app.notes ? [notesFile] : []),
+      ]),
       label: app.label,
       faults: app.faults,
     })),
+    {
+      ...onThisMachine(setup, 'dinit-hangs.js', ['killed']),
+      label:
+        'a worker whose app.dinit() blocks its event loop after its primary process is killed kills itself from another thread',
+      faults: blockedWorkerFaults,
+    },
   ];
 }
 
@@ -299,6 +310,7 @@ export function pidOneRuns(setup: Setup, image: string): readonly Run[] {
       'node',
       `test/real/${app.file}`,
       setup.packageFolder,
+      ...(app.args ?? []),
       ...(app.notes ? [CONTAINER_NOTES_FILE] : []),
     ],
     cwd: setup.root,

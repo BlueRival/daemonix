@@ -8,6 +8,7 @@ import os from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { oldSpaceLimitMiB } from './old-space-limit';
 import v8 from 'node:v8';
+import { Worker } from 'node:worker_threads';
 import type { Unchecked } from './parse';
 
 /** A signal Daemonix sends to a process. */
@@ -117,6 +118,36 @@ export interface System {
    * for example because it was killed. The worker then keeps running until it exits itself.
    */
   readonly onPrimaryGone: (listener: () => void) => void;
+  /**
+   * After the given number of milliseconds, writes the line to the error stream and kills
+   * this process with SIGKILL. It runs on another thread, so it fires also while code on the
+   * event loop of this process blocks it, which stops every timer of `after`.
+   */
+  readonly killAfter: (milliseconds: number, line: string) => Cancel;
+}
+
+// The code of the thread of killAfter. A thread has its own event loop, and process.kill
+// there signals the whole process (only process.exit and process.abort differ in a thread).
+const KILLER_SOURCE = `
+const { workerData } = require('node:worker_threads');
+const { writeSync } = require('node:fs');
+setTimeout(() => {
+  writeSync(2, workerData.line + '\\n');
+  process.kill(workerData.pid, 'SIGKILL');
+}, workerData.milliseconds);
+`;
+
+function killAfter(milliseconds: number, line: string): Cancel {
+  const killer = new Worker(KILLER_SOURCE, {
+    eval: true,
+    workerData: { milliseconds, line, pid: process.pid },
+  });
+  // The thread alone does not keep the process running: a process that ends by itself
+  // takes the thread with it.
+  killer.unref();
+  return () => {
+    void killer.terminate();
+  };
 }
 
 /** The cluster worker of this process, as much of it as onPrimaryGone needs. */
@@ -230,4 +261,5 @@ export const nodeSystem: System = {
   onPrimaryGone: listener => {
     watchPrimary(cluster.worker, listener);
   },
+  killAfter,
 };

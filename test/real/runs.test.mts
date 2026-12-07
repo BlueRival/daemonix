@@ -139,6 +139,7 @@ describe('the runs in containers where the primary process is PID 1', () => {
           'node',
           'test/real/dinit-hangs.js',
           '.real/node_modules/daemonix',
+          'throws',
         ],
       ],
     );
@@ -156,6 +157,7 @@ describe('the runs in containers where the primary process is PID 1', () => {
         [
           'exit code 0, expected exit code 1',
           'expected the output {"workers":1}',
+          'expected the primary process to log that it signaled the worker with SIGKILL',
         ],
       ],
     );
@@ -183,6 +185,7 @@ describe('the runs on this machine', () => {
         'a worker whose primary process is killed stops its app with app.dinit()',
         'an uncaught exception in the primary process stops its workers with app.dinit(), then ends it with exit code 1',
         'after an uncaught exception the primary process kills a worker whose app.dinit() does not finish within workers.shutdownTimeout, then exits with code 1',
+        'a worker whose app.dinit() blocks its event loop after its primary process is killed kills itself from another thread',
       ],
     );
   });
@@ -219,7 +222,8 @@ describe('the runs on this machine', () => {
         ['memory-grows.js'],
         ['primary-killed.js'],
         ['uncaught.js', '/scratch/notes'],
-        ['dinit-hangs.js'],
+        ['dinit-hangs.js', 'throws'],
+        ['dinit-hangs.js', 'killed'],
       ].map(([app, ...more]) => [
         '/bin/node',
         '/repository',

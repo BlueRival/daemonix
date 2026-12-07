@@ -12,6 +12,10 @@ import { sendToPrimary } from './to-primary';
 const EXIT_OK = 0;
 const EXIT_INIT_FAILED = 1;
 
+// The kill on another thread fires this long after the shutdown timeout, so a worker whose
+// event loop runs ends itself at the timeout, and logs it, first. Either way the worker ends.
+const BLOCKED_GRACE_MS = 1000;
+
 // Often enough for the primary process to see the heap of a worker grow toward its limit
 // in time to replace the worker. Reading and sending one profile costs the worker about
 // 2 microseconds.
@@ -138,8 +142,16 @@ export class WorkerRole implements Role {
 
   async #shutDown(): Promise<void> {
     const { app, config, system } = this.#context;
-    const cancelTimeout = system.after(config.workers.shutdownTimeout, () => {
+    const { shutdownTimeout } = config.workers;
+    // An app.dinit() that blocks the event loop stops the timer below too. Without the
+    // kill on another thread, such a worker would never end when its primary process is gone.
+    const cancelKill = system.killAfter(
+      shutdownTimeout + BLOCKED_GRACE_MS,
+      `daemonix: app.dinit() blocked the event loop of worker ${String(system.process.pid)} past workers.shutdownTimeout (${String(shutdownTimeout)}ms), killing it`,
+    );
+    const cancelTimeout = system.after(shutdownTimeout, () => {
       config.log('warning', 'app.dinit() timed out, forcing shutdown');
+      cancelKill();
       this.#exit();
     });
     try {
@@ -150,6 +162,7 @@ export class WorkerRole implements Role {
       this.#logFailure('app dinit err', caught);
     }
     cancelTimeout();
+    cancelKill();
     this.#exit();
   }
 

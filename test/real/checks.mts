@@ -274,15 +274,50 @@ export const uncaughtFaults = exact({
   exitCode: FAILURE,
 });
 
+// What the primary process logs when it kills a worker.
+const PRIMARY_KILLED_WORKER = /signaled worker \d+ with SIGKILL/u;
+
+// What the thread of a worker writes before it kills the worker.
+const WORKER_KILLED_ITSELF =
+  /^daemonix: app\.dinit\(\) blocked the event loop of worker \d+ past workers\.shutdownTimeout \(1000ms\), killing it$/mu;
+
 /**
  * After an uncaught exception, a worker whose app.dinit() does not finish in time must be
  * killed by the primary process, which then exits with code 1. A second line means that
- * the worker finished app.dinit(), so it was not killed.
+ * the worker finished app.dinit(), so it was not killed. The worker would also kill itself
+ * a little later, so the primary process must log that it was the one.
  */
-export const stuckWorkerFaults = exact({
-  output: JSON.stringify({ workers: 1 }),
-  exitCode: FAILURE,
-});
+export const stuckWorkerFaults = exactWithErrors(
+  { output: JSON.stringify({ workers: 1 }), exitCode: FAILURE },
+  errors => [
+    [
+      PRIMARY_KILLED_WORKER.test(errors),
+      'expected the primary process to log that it signaled the worker with SIGKILL',
+    ],
+  ],
+);
+
+/**
+ * A worker whose app.dinit() blocks its event loop after its primary process is killed has
+ * no primary process to kill it, and no timer of its own that can fire. It must kill itself
+ * from another thread. A second line means that it finished app.dinit() instead.
+ */
+export function blockedWorkerFaults(ran: Ran): readonly string[] {
+  return failed([
+    [
+      ran.exitCode === undefined,
+      `exit code ${String(ran.exitCode)}, expected the primary process to end by SIGKILL, without an exit code`,
+    ],
+    [
+      ran.output === JSON.stringify({ workers: 1 }),
+      `expected the output ${JSON.stringify({ workers: 1 })}`,
+    ],
+    [
+      WORKER_KILLED_ITSELF.test(ran.errors),
+      'expected the worker to write that app.dinit() blocked its event loop, before it killed itself',
+    ],
+  ]);
+}
 
 /**
  * A worker whose primary process is killed must stop its app all the same. The primary

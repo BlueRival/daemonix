@@ -34,7 +34,7 @@ What changes for your code when you move from version 3:
 | On an uncaught exception a worker runs `dinit()` and exits.                              | On an uncaught exception a worker exits at once with code 1, without `dinit()`.                                                                                                                           |
 | `workers.restartOnException`                                                             | `exitOnUncaughtException`, at the top level of the config: it holds for the primary process as much as for the workers. The old name throws when `new Daemonix()` runs, and the error names the new one.  |
 | On an uncaught exception the primary process stops the workers and exits with code 0.    | On an uncaught exception the primary process stops the workers, so each one runs `dinit()`, and then exits with code 1. Before 4.1.1 it exited at once, and its workers ended with it, without `dinit()`. |
-| When the primary process is killed, Node.js ends each worker at once, without `dinit()`. | From 4.1.1, a worker whose primary process is killed runs `dinit()` and exits.                                                                                                                            |
+| When the primary process is killed, Node.js ends each worker at once, without `dinit()`. | From 4.1.1, a worker whose primary process is killed runs `dinit()` and exits. From 4.1.3, it is killed even when its `dinit()` blocks its event loop.                                                    |
 | Every falsy value passed to `done` reports success, such as `done(false)`.               | `done` takes no argument or `null` for success, and an `Error` for failure. Any other value, such as `done(false)` or `done('0')`, breaks the contract.                                                   |
 | What a method returns, and how often it calls `done`, is not checked.                    | A method reports its outcome once, and one way. A method that breaks [the contract](#the-contract) ends its worker with exit code 1.                                                                      |
 | `init()` has no time limit. A worker whose `init()` never reports stays as it is.        | `workers.initTimeout`, default 30000 ms. The primary process kills a worker whose `init()` has not finished by then, also one whose `init()` blocks its event loop, and starts a new one.                 |
@@ -486,7 +486,7 @@ be set between 2x and 3x times expected shutdown time.
 
 The same limit holds after an uncaught exception in the primary process: it kills the workers still running when the
 time is up, and exits with code 1. The limit also holds when a worker stops its app because its primary process is
-gone.
+gone: a separate thread of the worker kills it 1 second after the limit, even when `dinit()` blocks its event loop.
 
 ### config.exitOnUncaughtException: default true
 
@@ -649,7 +649,9 @@ a container runtime. Set it to start Daemonix again after a failure: `Restart=on
 
 **A primary process that is killed.** A primary process killed with SIGKILL, for example by the kernel when the
 system runs out of memory, can do nothing more. Each worker sees its channel to the primary process close, logs it at
-level `error`, runs `app.dinit()` within `workers.shutdownTimeout`, and exits. One case is out of reach: in a container
+level `error`, runs `app.dinit()` within `workers.shutdownTimeout`, and exits. A worker whose `app.dinit()` blocks its
+event loop cannot run a timer, so a separate thread of the worker writes why to stderr and kills it with SIGKILL 1
+second after `workers.shutdownTimeout`. One case is out of reach: in a container
 where the primary process is the first process, PID 1, the kernel kills every other process in the container when it
 exits, so the workers end without `app.dinit()`.
 
@@ -1153,11 +1155,21 @@ Things to do:
 - Add tests with your change. `npm test` fails when coverage drops below its limits, which are set in
   `vitest.config.mts`. The tests in `test/unit` run Daemonix on mocks of the Node.js cluster, process and timers,
   so no test waits for time to pass.
-- `npm run test:real` builds the package and runs it for real on your machine: with `require` and with `import`, with
-  real workers, with `stop()` and `waitForShutdown()`, with a worker that cannot be started, with a log function
-  that fails, without a log function, with an app that breaks the contract, with an app whose `init()` never
-  reports, with an app whose `init()` blocks its event loop, and with an uncaught exception in the primary process. What each run must show is in
-  `test/real/checks.mts`. Its tests are next to it, and `npm test` runs them.
+- `npm run test:real` builds the package and runs it for real on your machine:
+  - with `require` and with `import`, and with real workers;
+  - with `stop()` and `waitForShutdown()`;
+  - with a worker that cannot be started, a log function that fails, and no log function;
+  - with an app that breaks the contract, and with an app whose `init()` never reports or blocks its event loop;
+  - with a worker whose memory grows toward its limit;
+  - with a primary process that is killed;
+  - with an uncaught exception in the primary process, also while the `dinit()` of a worker blocks its event loop;
+  - with a worker whose `dinit()` blocks its event loop after its primary process is killed.
+
+  With the name of a Node.js image, `node test/real/run.mts <package folder> node:26-slim`, it runs the package in
+  containers of that image instead: under CPU and memory limits, and with an uncaught exception in a primary process
+  that is PID 1. What each run must show is in `test/real/checks.mts`. Its tests are next to it, and `npm test` runs
+  them.
+
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two
   user files it checks are in `test/consumer`.
 - Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.

@@ -134,3 +134,12 @@ describe('watchPrimary', () => {
     assert.equal(calls, 0);
   });
 });
+
+describe('nodeSystem.killAfter', () => {
+  it('starts the thread that would kill this process, and stops it', () => {
+    const cancel = nodeSystem.killAfter(60_000, 'never written');
+
+    // Stopped long before its time is up. The real runs prove the kill itself.
+    cancel();
+  });
+});

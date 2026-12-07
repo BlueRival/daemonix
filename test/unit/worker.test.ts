@@ -574,3 +574,61 @@ describe('a worker process whose primary process is gone', () => {
     assert.deepEqual(system.process.exits, [0]);
   });
 });
+
+// The line the kill on another thread writes before it kills the worker.
+function blocked(milliseconds: number): string {
+  return `daemonix: app.dinit() blocked the event loop of worker ${String(PRIMARY_PID)} past workers.shutdownTimeout (${String(milliseconds)}ms), killing it`;
+}
+
+describe('the kill a worker process arms on another thread when it stops its app', () => {
+  it('is armed on SIGTERM for 1 second after the shutdown timeout', async () => {
+    const { system } = await start({
+      isPrimary: false,
+      app: asyncApp({ dinit: 'never' }),
+    });
+
+    system.process.signal('SIGTERM');
+
+    assert.deepEqual(system.watchdogs, [
+      {
+        milliseconds: SHUTDOWN_TIMEOUT + 1000,
+        line: blocked(SHUTDOWN_TIMEOUT),
+      },
+    ]);
+  });
+
+  it('is armed when the primary process is gone, with the shutdown timeout of the config', async () => {
+    const { system } = await start({
+      isPrimary: false,
+      app: asyncApp({ dinit: 'never' }),
+      workers: { shutdownTimeout: 500 },
+    });
+
+    system.primaryGone();
+
+    assert.deepEqual(system.watchdogs, [
+      { milliseconds: 1500, line: blocked(500) },
+    ]);
+  });
+
+  it('is stopped once the app has stopped', async () => {
+    const { daemonix, system } = await start({ isPrimary: false });
+
+    system.process.signal('SIGTERM');
+    await daemonix.waitForShutdown();
+
+    assert.deepEqual(system.watchdogs, []);
+  });
+
+  it('is stopped when the worker ends itself at the shutdown timeout', async () => {
+    const { system } = await start({
+      isPrimary: false,
+      app: asyncApp({ dinit: 'never' }),
+    });
+
+    system.process.signal('SIGTERM');
+    system.timers.fire(SHUTDOWN_TIMEOUT);
+
+    assert.deepEqual(system.watchdogs, []);
+  });
+});

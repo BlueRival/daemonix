@@ -12,6 +12,7 @@ import {
   memoryGrowsFaults,
   ownLogFaults,
   startFailsFaults,
+  blockedWorkerFaults,
   primaryKilledFaults,
   stuckWorkerFaults,
   uncaughtFaults,
@@ -490,27 +491,73 @@ describe('the run of an app whose old space grows', () => {
   });
 });
 
+const PRIMARY_KILLED_WORKER = 'info signaled worker 4243 with SIGKILL';
+const WATCHDOG_LINE =
+  'daemonix: app.dinit() blocked the event loop of worker 4243 past workers.shutdownTimeout (1000ms), killing it';
+
 describe('the run whose worker does not finish app.dinit() after an uncaught exception', () => {
-  it('has no fault when the worker was killed before it could finish, and the primary process exited with code 1', () => {
-    assert.deepEqual(
-      stuckWorkerFaults({ ...ran('{"workers":1}'), exitCode: 1 }),
-      [],
-    );
+  const stuck = {
+    exitCode: 1,
+    output: '{"workers":1}',
+    errors: `${PRIMARY_KILLED_WORKER}\n`,
+  };
+
+  it('has no fault when the primary process killed the worker before it could finish, and exited with code 1', () => {
+    assert.deepEqual(stuckWorkerFaults(stuck), []);
   });
 
   it('must kill the worker before it finishes app.dinit()', () => {
     assert.deepEqual(
       stuckWorkerFaults({
-        ...ran('{"workers":1}\n{"stopped":"worker"}'),
-        exitCode: 1,
+        ...stuck,
+        output: '{"workers":1}\n{"stopped":"worker"}',
       }),
       ['expected the output {"workers":1}'],
     );
   });
 
   it('must exit with code 1', () => {
-    assert.deepEqual(stuckWorkerFaults(ran('{"workers":1}')), [
+    assert.deepEqual(stuckWorkerFaults({ ...stuck, exitCode: 0 }), [
       'exit code 0, expected exit code 1',
+    ]);
+  });
+
+  it('must have the primary process kill the worker, not the worker itself', () => {
+    assert.deepEqual(
+      stuckWorkerFaults({ ...stuck, errors: `${WATCHDOG_LINE}\n` }),
+      [
+        'expected the primary process to log that it signaled the worker with SIGKILL',
+      ],
+    );
+  });
+});
+
+describe('the run whose worker blocks in app.dinit() after its primary process is killed', () => {
+  const blocked = { output: '{"workers":1}', errors: `${WATCHDOG_LINE}\n` };
+
+  it('has no fault when the worker killed itself from another thread before it could finish', () => {
+    assert.deepEqual(blockedWorkerFaults(blocked), []);
+  });
+
+  it('must kill the worker before it finishes app.dinit()', () => {
+    assert.deepEqual(
+      blockedWorkerFaults({
+        ...blocked,
+        output: '{"workers":1}\n{"stopped":"worker"}',
+      }),
+      ['expected the output {"workers":1}'],
+    );
+  });
+
+  it('must end the primary process by the signal, without an exit code', () => {
+    assert.deepEqual(blockedWorkerFaults({ ...blocked, exitCode: 0 }), [
+      'exit code 0, expected the primary process to end by SIGKILL, without an exit code',
+    ]);
+  });
+
+  it('must have the worker write why it kills itself', () => {
+    assert.deepEqual(blockedWorkerFaults({ ...blocked, errors: '' }), [
+      'expected the worker to write that app.dinit() blocked its event loop, before it killed itself',
     ]);
   });
 });
