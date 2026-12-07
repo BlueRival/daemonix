@@ -1231,6 +1231,8 @@ workflow built it, from which commit. To check that a package was built by the r
    `gh workflow run merge.yml -f pull_request=<number>`. The release bot then merges it as soon as the required
    checks pass.
 5. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
+   Releases can finish out of order. One that finishes after a higher version is published under the npm tag
+   `older`, so `latest` always points at the highest version.
 6. Every other open pull request is rebuilt on the new `main` and gets its next version.
 
 A pull request from Dependabot needs no scope line. It counts as a revision, and it is merged and released by itself

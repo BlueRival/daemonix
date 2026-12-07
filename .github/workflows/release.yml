@@ -67,12 +67,27 @@ jobs:
           cp "$BUNDLE" "$package.sigstore.json"
           jq -ec 'select(.dsseEnvelope.payloadType == "application/vnd.in-toto+json") | .dsseEnvelope' \
             "$BUNDLE" > "$package.intoto.jsonl"
+      # Releases can finish out of order, and npm moves latest to whatever it publishes. A
+      # version below the one latest points at is published under the tag older, so latest
+      # stays on the highest version, and so does the "Latest" mark of the GitHub release.
+      - name: npm tag
+        id: tag
+        # Each step on its own line, so that a failing one fails the step.
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          latest="$(npm view daemonix@latest version)"
+          tag="$(VERSION="$version" LATEST="$latest" node .github/scripts/publish-tag.mts)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Publish that package
-        run: npm publish ./daemonix-*.tgz
+        env:
+          NPM_TAG: ${{ steps.tag.outputs.tag }}
+        run: npm publish --tag "$NPM_TAG" ./daemonix-*.tgz
       - name: GitHub release, with the package and its provenance
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          LATEST: ${{ steps.tag.outputs.tag == 'latest' }}
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --latest="$LATEST" \
             daemonix-*.tgz daemonix-*.tgz.sigstore.json daemonix-*.tgz.intoto.jsonl

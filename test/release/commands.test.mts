@@ -50,6 +50,35 @@ function packageWith(
 const ANYWHERE = SCRIPTS;
 
 describe('a release script that reads no repository, run as a command', () => {
+  it('publish-tag prints latest for a version above the latest on npm', () => {
+    const ran = run('publish-tag.mts', [], {
+      cwd: ANYWHERE,
+      environment: { VERSION: '4.1.13', LATEST: '4.1.12' },
+    });
+
+    assert.deepEqual(ran, { status: 0, stdout: 'latest\n', stderr: '' });
+  });
+
+  it('publish-tag prints older for a version below the latest on npm', () => {
+    const ran = run('publish-tag.mts', [], {
+      cwd: ANYWHERE,
+      environment: { VERSION: '4.1.12', LATEST: '4.1.13' },
+    });
+
+    assert.deepEqual(ran, { status: 0, stdout: 'older\n', stderr: '' });
+  });
+
+  it('publish-tag fails, and says why, without LATEST', () => {
+    const ran = run('publish-tag.mts', [], {
+      cwd: ANYWHERE,
+      environment: { VERSION: '4.1.12' },
+    });
+
+    assert.equal(ran.status, 1);
+    assert.equal(ran.stdout, '');
+    assert.match(ran.stderr, /^VERSION or LATEST is not valid:\n {2}LATEST: /u);
+  });
+
   it('change-scope prints the scope that BODY declares', () => {
     const ran = run('change-scope.mts', [], {
       cwd: ANYWHERE,
