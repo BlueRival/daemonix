@@ -77,14 +77,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: package
-      # Only what a user of the package gets: the packed package and the packages it needs,
-      # in a folder of its own. Nothing is built and no development package is installed
-      # here, so no run can load a file that is not in the packed package.
+      # Only what a user of the package gets: see the script.
       - name: Install the packed package
-        run: |
-          mkdir .real
-          echo '{ "private": true }' > .real/package.json
-          npm install --prefix .real --ignore-scripts ./daemonix-*.tgz
+        run: sh test/real/install-package.sh daemonix-*.tgz
       # The script that does the runs checks what it reads with zod, the one package the
       # library itself needs. Node.js looks for a package in the folder of the file that
       # asks for it, and then in each folder above that one. So zod goes into test/real,
@@ -156,9 +151,7 @@ jobs:
             node --version
             npm ci
             npm test
-            mkdir .real
-            echo '{ "private": true }' > .real/package.json
-            npm install --prefix .real --ignore-scripts ./daemonix-*.tgz
+            sh test/real/install-package.sh daemonix-*.tgz
             rm -rf node_modules
             npm ci --omit=dev --ignore-scripts
             mv node_modules test/real/node_modules
