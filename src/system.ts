@@ -2,13 +2,13 @@
 // only file that touches the real cluster, process, os, file system, timers and error
 // stream. Everything else receives a System, so the tests pass their own.
 
+import { spawn } from 'node:child_process';
 import cluster from 'node:cluster';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { oldSpaceLimitMiB } from './old-space-limit';
 import v8 from 'node:v8';
-import { Worker } from 'node:worker_threads';
 import type { Unchecked } from './parse';
 
 /** A signal Daemonix sends to a process. */
@@ -119,34 +119,56 @@ export interface System {
    */
   readonly onPrimaryGone: (listener: () => void) => void;
   /**
-   * After the given number of milliseconds, writes the line to the error stream and kills
-   * this process with SIGKILL. It runs on another thread, so it fires also while code on the
-   * event loop of this process blocks it, which stops every timer of `after`.
+   * After the given number of milliseconds, rounded up to whole seconds, writes the line to
+   * the error stream and kills this process with SIGKILL. A separate process does it, outside
+   * Node.js, so it fires also while code on the event loop of this process blocks it, which
+   * stops every timer of `after`.
    */
   readonly killAfter: (milliseconds: number, line: string) => Cancel;
 }
 
-// The code of the thread of killAfter. A thread has its own event loop, and process.kill
-// there signals the whole process (only process.exit and process.abort differ in a thread).
-const KILLER_SOURCE = `
-const { workerData } = require('node:worker_threads');
-const { writeSync } = require('node:fs');
-setTimeout(() => {
-  writeSync(2, workerData.line + '\\n');
-  process.kill(workerData.pid, 'SIGKILL');
-}, workerData.milliseconds);
-`;
+// The script of the killer process, for any POSIX shell. Its arguments are the seconds to
+// wait, the process id to kill, and the line to write first. The timer runs in a background
+// subshell. The killer holds the read end of a pipe whose write end only this process holds,
+// so cat returns when this process closes the pipe to stop it, or ends in any way, also by
+// SIGKILL. The killer then ends the timer, so it never signals a process id used again.
+// Ending the subshell leaves its sleep running to the end, so sleep gets none of the streams:
+// a sleep that held the error stream would keep it open after this process has ended.
+export const KILLER_SCRIPT = [
+  '(sleep "$1" </dev/null >/dev/null 2>&1; printf \'%s\\n\' "$3" >&2; kill -s KILL "$2") & timer=$!',
+  'cat >/dev/null',
+  'kill "$timer" 2>/dev/null',
+  'exit 0',
+].join('\n');
 
-function killAfter(milliseconds: number, line: string): Cancel {
-  const killer = new Worker(KILLER_SOURCE, {
-    eval: true,
-    workerData: { milliseconds, line, pid: process.pid },
-  });
-  // The thread alone does not keep the process running: a process that ends by itself
-  // takes the thread with it.
-  killer.unref();
-  return () => {
-    void killer.terminate();
+const MS_PER_SECOND = 1000;
+
+/** killAfter with the given shell. Exported so a test can give a shell that does not exist. */
+export function killAfterWith(shell: string): System['killAfter'] {
+  return (milliseconds, line) => {
+    const killer = spawn(
+      shell,
+      [
+        '-c',
+        KILLER_SCRIPT,
+        'daemonix-killer',
+        String(Math.ceil(milliseconds / MS_PER_SECOND)),
+        String(process.pid),
+        line,
+      ],
+      // Its own process group, so a signal to the group of this process does not end it.
+      { detached: true, stdio: ['pipe', 'ignore', 'inherit'] },
+    );
+    killer.on('error', (error: Readonly<Error>) => {
+      writeError(
+        `daemonix: could not start ${shell}, so nothing outside Node.js ends this worker if app.dinit() blocks its event loop: ${error.message}`,
+      );
+    });
+    // The killer alone does not keep this process running.
+    killer.unref();
+    return () => {
+      killer.stdin.end();
+    };
   };
 }
 
@@ -261,5 +283,5 @@ export const nodeSystem: System = {
   onPrimaryGone: listener => {
     watchPrimary(cluster.worker, listener);
   },
-  killAfter,
+  killAfter: killAfterWith('/bin/sh'),
 };

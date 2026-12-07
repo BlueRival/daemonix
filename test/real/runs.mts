@@ -224,7 +224,7 @@ export function hostRuns(setup: Setup, notesFile: string): readonly Run[] {
     {
       ...onThisMachine(setup, 'dinit-hangs.js', ['killed']),
       label:
-        'a worker whose app.dinit() blocks its event loop after its primary process is killed kills itself from another thread',
+        'a worker whose app.dinit() blocks its event loop after its primary process is killed is killed from outside Node.js',
       faults: blockedWorkerFaults,
     },
   ];

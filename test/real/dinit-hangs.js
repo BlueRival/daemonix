@@ -10,7 +10,7 @@
 // throws: the primary process throws. When workers.shutdownTimeout is up, it must kill the
 //         worker, log that it did, and exit with code 1.
 // killed: the primary process kills itself with SIGKILL. The worker stops its app, and
-//         must kill itself from another thread 1 second after workers.shutdownTimeout.
+//         must be killed from outside Node.js 1 second after workers.shutdownTimeout.
 //
 // Once the worker runs the app, the primary process prints one line of JSON,
 //

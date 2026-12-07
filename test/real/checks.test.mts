@@ -535,7 +535,7 @@ describe('the run whose worker does not finish app.dinit() after an uncaught exc
 describe('the run whose worker blocks in app.dinit() after its primary process is killed', () => {
   const blocked = { output: '{"workers":1}', errors: `${WATCHDOG_LINE}\n` };
 
-  it('has no fault when the worker killed itself from another thread before it could finish', () => {
+  it('has no fault when the worker was killed from outside Node.js before it could finish', () => {
     assert.deepEqual(blockedWorkerFaults(blocked), []);
   });
 
@@ -557,7 +557,7 @@ describe('the run whose worker blocks in app.dinit() after its primary process i
 
   it('must have the worker write why it kills itself', () => {
     assert.deepEqual(blockedWorkerFaults({ ...blocked, errors: '' }), [
-      'expected the worker to write that app.dinit() blocked its event loop, before it killed itself',
+      'expected the line that app.dinit() blocked the event loop of the worker, written before the kill',
     ]);
   });
 });

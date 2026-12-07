@@ -185,7 +185,7 @@ describe('the runs on this machine', () => {
         'a worker whose primary process is killed stops its app with app.dinit()',
         'an uncaught exception in the primary process stops its workers with app.dinit(), then ends it with exit code 1',
         'after an uncaught exception the primary process kills a worker whose app.dinit() does not finish within workers.shutdownTimeout, then exits with code 1',
-        'a worker whose app.dinit() blocks its event loop after its primary process is killed kills itself from another thread',
+        'a worker whose app.dinit() blocks its event loop after its primary process is killed is killed from outside Node.js',
       ],
     );
   });

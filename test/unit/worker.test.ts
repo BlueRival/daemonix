@@ -575,12 +575,12 @@ describe('a worker process whose primary process is gone', () => {
   });
 });
 
-// The line the kill on another thread writes before it kills the worker.
+// The line the kill from outside Node.js writes before it kills the worker.
 function blocked(milliseconds: number): string {
   return `daemonix: app.dinit() blocked the event loop of worker ${String(PRIMARY_PID)} past workers.shutdownTimeout (${String(milliseconds)}ms), killing it`;
 }
 
-describe('the kill a worker process arms on another thread when it stops its app', () => {
+describe('the kill a worker process arms outside Node.js when it stops its app', () => {
   it('is armed on SIGTERM for 1 second after the shutdown timeout', async () => {
     const { system } = await start({
       isPrimary: false,

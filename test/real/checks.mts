@@ -277,7 +277,7 @@ export const uncaughtFaults = exact({
 // What the primary process logs when it kills a worker.
 const PRIMARY_KILLED_WORKER = /signaled worker \d+ with SIGKILL/u;
 
-// What the thread of a worker writes before it kills the worker.
+// What the killer process of a worker writes before it kills the worker.
 const WORKER_KILLED_ITSELF =
   /^daemonix: app\.dinit\(\) blocked the event loop of worker \d+ past workers\.shutdownTimeout \(1000ms\), killing it$/mu;
 
@@ -300,7 +300,7 @@ export const stuckWorkerFaults = exactWithErrors(
 /**
  * A worker whose app.dinit() blocks its event loop after its primary process is killed has
  * no primary process to kill it, and no timer of its own that can fire. It must kill itself
- * from another thread. A second line means that it finished app.dinit() instead.
+ * from outside Node.js. A second line means that it finished app.dinit() instead.
  */
 export function blockedWorkerFaults(ran: Ran): readonly string[] {
   return failed([
@@ -314,7 +314,7 @@ export function blockedWorkerFaults(ran: Ran): readonly string[] {
     ],
     [
       WORKER_KILLED_ITSELF.test(ran.errors),
-      'expected the worker to write that app.dinit() blocked its event loop, before it killed itself',
+      'expected the line that app.dinit() blocked the event loop of the worker, written before the kill',
     ],
   ]);
 }

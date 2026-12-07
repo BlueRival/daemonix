@@ -1,8 +1,14 @@
+import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import v8 from 'node:v8';
 import { describe, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { nodeSystem, watchPrimary } from '../../src/system';
+import {
+  KILLER_SCRIPT,
+  killAfterWith,
+  nodeSystem,
+  watchPrimary,
+} from '../../src/system';
 
 describe('nodeSystem', () => {
   it('calls back after the delay', async () => {
@@ -136,10 +142,57 @@ describe('watchPrimary', () => {
 });
 
 describe('nodeSystem.killAfter', () => {
-  it('starts the thread that would kill this process, and stops it', () => {
+  it('starts the shell process that would kill this process, and stops it', () => {
     const cancel = nodeSystem.killAfter(60_000, 'never written');
 
     // Stopped long before its time is up. The real runs prove the kill itself.
     cancel();
+  });
+});
+
+describe('killAfterWith a shell that cannot be started', () => {
+  it('writes why to the error stream, and its stop does nothing more', async () => {
+    const written = new Promise<string>(resolve => {
+      vi.spyOn(console, 'error').mockImplementation((text: string) => {
+        resolve(text);
+      });
+    });
+
+    const cancel = killAfterWith('/no/such/sh')(60_000, 'never written');
+    const text = await written;
+    cancel();
+
+    assert.equal(
+      text,
+      'daemonix: could not start /no/such/sh, so nothing outside Node.js ends this worker if app.dinit() blocks its event loop: spawn /no/such/sh ENOENT',
+    );
+    vi.restoreAllMocks();
+  });
+});
+
+describe('the script of the killer process', () => {
+  it('ends, and leaves the error stream closed, as soon as its pipe is closed', async () => {
+    // Process id 0 would be the group of the killer; the kill never comes in this test.
+    const killer = spawn(
+      '/bin/sh',
+      ['-c', KILLER_SCRIPT, 'daemonix-killer', '60', '999999', 'never written'],
+      { stdio: ['pipe', 'ignore', 'pipe'] },
+    );
+    const errors: string[] = [];
+    killer.stderr.on('data', (chunk: Readonly<Buffer>) => {
+      errors.push(chunk.toString());
+    });
+    const closed = new Promise<number | null>(resolve => {
+      killer.on('close', code => {
+        resolve(code);
+      });
+    });
+    const started = performance.now();
+
+    killer.stdin.end();
+
+    assert.equal(await closed, 0);
+    assert.ok(performance.now() - started < 1000);
+    assert.deepEqual(errors, []);
   });
 });
