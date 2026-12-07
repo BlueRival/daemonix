@@ -6,8 +6,8 @@ name: Real runs
 # and Intel). On the virtual machine of the runner: require and import of the package, the number of workers that 'auto' starts,
 # stop() and waitForShutdown(), a worker that cannot be started, a log function that fails,
 # what Daemonix logs without a log function, an app that breaks the contract, an app whose
-# init() never reports, and an uncaught exception in the primary process. In containers, on
-# Linux only:
+# init() never reports, and an uncaught exception in the primary process. The same on FreeBSD,
+# in a virtual machine, with the tests. In containers, on Linux only:
 # the number of workers and the heap limit, with and without CPU and memory limits. Other
 # workflows call this one.
 on:
@@ -101,3 +101,46 @@ jobs:
         env:
           IMAGE: node:${{ matrix.node }}-slim
         run: node test/real/run.mts .real/node_modules/daemonix "$IMAGE"
+
+  # GitHub hosts no BSD runners, so FreeBSD runs in a virtual machine on a Linux runner. Each
+  # release FreeBSD still supports, with each Node.js line that FreeBSD packages: the packages
+  # have the newest version of each line only. A virtual machine is slow to start, so this job
+  # runs the tests of ci.yml too, and then the real runs on the virtual machine. Lint and the
+  # type checks do not depend on the system, so they stay on Linux.
+  freebsd:
+    name: FreeBSD ${{ matrix.release }}, Node ${{ matrix.node }}
+    needs: pack
+    # As for the real runs above: a skipped job would count as passed.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The releases on https://www.freebsd.org/security/#sup
+        release: ['15.1', '14.5', '14.4']
+        node: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+      - uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        with:
+          release: ${{ matrix.release }}
+          copyback: false
+          prepare: pkg install -y git node${{ matrix.node }} npm-node${{ matrix.node }}
+          # The same steps as the real runs above, after the tests.
+          run: |
+            set -e
+            node --version
+            npm ci
+            npm test
+            mkdir .real
+            echo '{ "private": true }' > .real/package.json
+            npm install --prefix .real --ignore-scripts ./daemonix-*.tgz
+            rm -rf node_modules
+            npm ci --omit=dev --ignore-scripts
+            mv node_modules test/real/node_modules
+            node test/real/run.mts .real/node_modules/daemonix
