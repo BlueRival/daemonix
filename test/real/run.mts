@@ -24,7 +24,7 @@
 // memory limit, and that a primary process that is PID 1 stops its workers after an
 // uncaught exception before it exits. In pods it checks the same in Kubernetes, which sets
 // the limits through the resources of the pod. The node of the cluster must have this
-// repository at /repository, and the image.
+// repository at /repository.
 //
 // Exits with 1 when any run differs from what is expected. checks.mts holds what is
 // expected of each run, runs.mts the command of each run, and spawn.mts runs a command.

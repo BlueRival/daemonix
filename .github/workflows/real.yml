@@ -103,7 +103,7 @@ jobs:
           IMAGE: node:${{ matrix.node }}-slim
         run: node test/real/run.mts .real/node_modules/daemonix "$IMAGE"
       # kind and kubectl come with the Linux runner. The node of the cluster gets the
-      # repository at /repository, and the image the step above has pulled.
+      # repository at /repository, and pulls the image from Docker Hub itself.
       - name: In pods of Kubernetes, with and without CPU and memory limits
         if: runner.os == 'Linux'
         env:
@@ -119,7 +119,6 @@ jobs:
             '        containerPath: /repository' \
             '        readOnly: true' > "$RUNNER_TEMP/kind.yaml"
           kind create cluster --config "$RUNNER_TEMP/kind.yaml" --wait 5m
-          kind load docker-image "$IMAGE"
           node test/real/run.mts .real/node_modules/daemonix "$IMAGE" kubernetes
 
   # GitHub hosts no BSD runners, so FreeBSD runs in a virtual machine on a Linux runner. Each
