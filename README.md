@@ -1223,10 +1223,13 @@ Every change reaches `main` through a pull request, and every merged pull reques
    So is the replacement of a worker whose memory grows, before it runs out.
    `npm run test:real` does the runs that need no container on your own machine. The real run is repeated before
    the package is published.
-4. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
-5. Every other open pull request is rebuilt on the new `main` and gets its next version.
+4. A maintainer merges the pull request through the Merge workflow: Actions, Merge, Run workflow, or
+   `gh workflow run merge.yml -f pull_request=<number>`. The release bot then merges it as soon as the required
+   checks pass.
+5. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
+6. Every other open pull request is rebuilt on the new `main` and gets its next version.
 
 A pull request from Dependabot needs no scope line. It counts as a revision, and it is merged and released by itself
 once lint passes, and the tests pass on every supported version of Node.js. The one exception is a major update of a
 runtime dependency (an entry under `dependencies` in `package.json`): users of the package install those, so it
-waits for a person to merge it.
+waits for a maintainer to merge it through the Merge workflow.
