@@ -556,3 +556,56 @@ export const memoryGrowsFaults = exactWithErrors(
   },
   memoryRestartChecks,
 );
+
+// The lines of the app on the output, without the log lines that Kubernetes merges in: those
+// start with their level, and every line of the app with {. The first line comes before the
+// stop, and the lines of the workers after it, in any order, so they are sorted.
+function appLines(output: string): readonly string[] {
+  const [first = '', ...rest] = output
+    .split('\n')
+    .filter(line => line.startsWith('{'));
+  return [first, ...rest.toSorted((one, other) => one.localeCompare(other))];
+}
+
+const STARTED = JSON.stringify({ dinit: 'started' });
+const STOPPED = JSON.stringify({ stopped: 'worker' });
+const TWO_WORKERS = JSON.stringify({ workers: 2 });
+
+// Exit code 128 plus the number of SIGKILL, as Docker and Kubernetes report a container that
+// SIGKILL ended.
+const KILLED_BY_RUNTIME = 137;
+
+function linesCheck(ran: Ran, wanted: readonly string[], fault: string): Check {
+  return [appLines(ran.output).join('\n') === wanted.join('\n'), fault];
+}
+
+/**
+ * The runtime stops the app with SIGTERM to the primary process, and app.dinit() finishes
+ * within its grace period: every worker must stop its app, and the primary process must
+ * exit with code 0.
+ */
+export function stopFinishedFaults(ran: Ran): readonly string[] {
+  return failed([
+    exitCheck(ran, SUCCESS),
+    linesCheck(
+      ran,
+      [TWO_WORKERS, STARTED, STARTED, STOPPED, STOPPED],
+      `expected the lines ${TWO_WORKERS}, ${STARTED} twice and ${STOPPED} twice, in any order after the first`,
+    ),
+  ]);
+}
+
+/**
+ * The runtime stops the app, and app.dinit() never finishes: the runtime must kill it at the
+ * end of its grace period, after app.dinit() started in every worker.
+ */
+export function stopCutOffFaults(ran: Ran): readonly string[] {
+  return failed([
+    exitCheck(ran, KILLED_BY_RUNTIME),
+    linesCheck(
+      ran,
+      [TWO_WORKERS, STARTED, STARTED],
+      `expected the lines ${TWO_WORKERS} and ${STARTED} twice`,
+    ),
+  ]);
+}

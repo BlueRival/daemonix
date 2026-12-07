@@ -319,7 +319,7 @@ export function pidOneRuns(setup: Setup, image: string): readonly Run[] {
 }
 
 /** The folder of the Kubernetes node that the repository is mounted on: see real.yml. */
-const NODE_REPOSITORY = '/repository';
+export const NODE_REPOSITORY = '/repository';
 
 // One pod, as a run of kubectl: what it is called, the arguments of Node.js, and the
 // environment and the resources of its container.
@@ -330,9 +330,10 @@ interface Pod {
   readonly limits?: Readonly<Record<string, string>>;
 }
 
-// The container of a pod, with the repository mounted read-only. Its stdin is empty until
-// kubectl attaches, and closes when kubectl has attached, so the shell starts the app only
-// then: kubectl then sees every line, each on the stream it was written to. Without that
+// The container of a pod, with the repository mounted read-only. With stdinOnce, its stdin
+// is empty until kubectl attaches, and closes when kubectl closes its end, which it does at
+// once, because its own stdin is empty. So the shell starts the app only once kubectl has
+// attached: kubectl then sees every line, each on the stream it was written to. Without that
 // order an app that ends before kubectl attaches is read from the merged log of the pod.
 // exec makes Node.js PID 1 of the pod, the process the kubelet signals.
 function podContainer(pod: Pod, image: string): object {

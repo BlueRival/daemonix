@@ -12,6 +12,8 @@ import {
   memoryGrowsFaults,
   ownLogFaults,
   startFailsFaults,
+  stopCutOffFaults,
+  stopFinishedFaults,
   blockedWorkerFaults,
   primaryKilledFaults,
   stuckWorkerFaults,
@@ -558,6 +560,73 @@ describe('the run whose worker blocks in app.dinit() after its primary process i
   it('must have the worker write why it kills itself', () => {
     assert.deepEqual(blockedWorkerFaults({ ...blocked, errors: '' }), [
       'expected the line that app.dinit() blocked the event loop of the worker, written before the kill',
+    ]);
+  });
+});
+
+describe('an app that the runtime stops', () => {
+  const finished: Ran = {
+    exitCode: 0,
+    // The lines of the workers come in any order. Kubernetes merges the log lines in.
+    output: [
+      '{"workers":2}',
+      'info primary stopping',
+      '{"dinit":"started"}',
+      '{"dinit":"started"}',
+      '{"stopped":"worker"}',
+      '{"stopped":"worker"}',
+    ].join('\n'),
+    errors: '',
+  };
+
+  it('passes when every worker stopped its app and the primary process exited with code 0', () => {
+    assert.deepEqual(stopFinishedFaults(finished), []);
+  });
+
+  it('passes with the lines of the workers in another order', () => {
+    const output = [
+      '{"workers":2}',
+      '{"dinit":"started"}',
+      '{"stopped":"worker"}',
+      '{"dinit":"started"}',
+      '{"stopped":"worker"}',
+    ].join('\n');
+    assert.deepEqual(stopFinishedFaults({ ...finished, output }), []);
+  });
+
+  it('must show that every worker finished app.dinit()', () => {
+    const output = '{"workers":2}\n{"dinit":"started"}\n{"dinit":"started"}';
+    assert.deepEqual(stopFinishedFaults({ ...finished, output }), [
+      'expected the lines {"workers":2}, {"dinit":"started"} twice and {"stopped":"worker"} twice, in any order after the first',
+    ]);
+  });
+
+  it('must end the primary process with exit code 0', () => {
+    assert.deepEqual(stopFinishedFaults({ ...finished, exitCode: 137 }), [
+      'exit code 137, expected exit code 0',
+    ]);
+  });
+
+  const cutOff: Ran = {
+    exitCode: 137,
+    output: '{"workers":2}\n{"dinit":"started"}\n{"dinit":"started"}',
+    errors: '',
+  };
+
+  it('passes when the runtime kills an app.dinit() that does not finish, at the end of its grace period', () => {
+    assert.deepEqual(stopCutOffFaults(cutOff), []);
+  });
+
+  it('must show that app.dinit() started in every worker, and finished in none', () => {
+    const output = `${cutOff.output}\n{"stopped":"worker"}`;
+    assert.deepEqual(stopCutOffFaults({ ...cutOff, output }), [
+      'expected the lines {"workers":2} and {"dinit":"started"} twice',
+    ]);
+  });
+
+  it('must end by SIGKILL of the runtime, which it reports as exit code 137', () => {
+    assert.deepEqual(stopCutOffFaults({ ...cutOff, exitCode: 0 }), [
+      'exit code 0, expected exit code 137',
     ]);
   });
 });

@@ -488,6 +488,12 @@ The same limit holds after an uncaught exception in the primary process: it kill
 time is up, and exits with code 1. The limit also holds when a worker stops its app because its primary process is
 gone: a `/bin/sh` process that the worker starts kills it 1 second after the limit, even when `dinit()` blocks its event loop.
 
+Docker and Kubernetes stop a container by sending SIGTERM to its first process, the primary process of Daemonix, and
+SIGKILL to every process in it when their grace period is up. Set that grace period longer than
+`workers.shutdownTimeout`, or a `dinit()` that is still running is cut off. Docker waits 10 seconds by default for a
+Linux container, which is shorter than the default of this limit: set `--stop-timeout` on `docker run`, or `-t` on
+`docker stop`. Kubernetes waits 30 seconds by default: set `terminationGracePeriodSeconds` in the spec of the pod.
+
 ### config.exitOnUncaughtException: default true
 
 With `true`, a process exits with code 1 on an uncaught exception, as [Uncaught Exceptions](#uncaught-exceptions)
@@ -1167,8 +1173,9 @@ Things to do:
 
   With the name of a Node.js image, `node test/real/run.mts <package folder> node:26-slim`, it runs the package in
   containers of that image instead: under CPU and memory limits, and with an uncaught exception in a primary process
-  that is PID 1. With `kubernetes` after the image, it runs the same in pods of the Kubernetes cluster that `kubectl`
-  reaches, with the limits set as resources of the pod; CI makes that cluster with kind. What each run must show is in
+  that is PID 1, and stopped by `docker stop` within its grace period and past it. With `kubernetes` after the image, it
+  runs the same in pods of the Kubernetes cluster that `kubectl` reaches, with the limits set as resources of the pod,
+  and stops an app by deleting its pod; CI makes that cluster with kind. What each run must show is in
   `test/real/checks.mts`. Its tests are next to it, and `npm test` runs
   them.
 

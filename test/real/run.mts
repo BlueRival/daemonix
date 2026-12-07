@@ -22,12 +22,16 @@
 //
 // In containers it checks the number of workers and the heap limit under each CPU and
 // memory limit, and that a primary process that is PID 1 stops its workers after an
-// uncaught exception before it exits. In pods it checks the same in Kubernetes, which sets
-// the limits through the resources of the pod. The node of the cluster must have this
+// uncaught exception before it exits, and what happens when docker stop ends the app: within
+// the grace period every worker finishes app.dinit() and the primary process exits with
+// code 0; past it Docker kills the container. In pods it checks the same in Kubernetes,
+// which sets the limits through the resources of the pod, and stops the app when the pod is
+// deleted. The node of the cluster must have this
 // repository at /repository.
 //
 // Exits with 1 when any run differs from what is expected. checks.mts holds what is
-// expected of each run, runs.mts the command of each run, and spawn.mts runs a command.
+// expected of each run, runs.mts and stop-runs.mts the command of each run, and spawn.mts
+// runs a command.
 
 import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -43,6 +47,7 @@ import {
   type Setup,
 } from './runs.mts';
 import { runToEnd } from './spawn.mts';
+import { dockerStopRuns, podStopRuns } from './stop-runs.mts';
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
@@ -72,8 +77,12 @@ function containerChecks(
 ): boolean {
   return checkAll(
     inPods
-      ? kubernetesRuns(setup, image)
-      : [...containerRuns(setup, image), ...pidOneRuns(setup, image)],
+      ? [...kubernetesRuns(setup, image), ...podStopRuns(setup, image)]
+      : [
+          ...containerRuns(setup, image),
+          ...pidOneRuns(setup, image),
+          ...dockerStopRuns(setup, image),
+        ],
   );
 }
 
