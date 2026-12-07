@@ -1,0 +1,35 @@
+name: Merge
+
+# Merges a pull request as the release bot, as soon as the checks that the rule set of main
+# requires have passed. Started by hand by a maintainer: Actions, Merge, Run workflow, or
+#   gh workflow run merge.yml -f pull_request=<number>
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: The number of the pull request
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+jobs:
+  merge:
+    name: Merge pull request ${{ inputs.pull_request }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Bot token
+        id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+      # Auto-merge: GitHub merges once the required checks pass, also when they are still
+      # running now, and the bot is the one that merged.
+      - name: Merge when the checks pass
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          REPO: ${{ github.repository }}
+          PULL_REQUEST: ${{ inputs.pull_request }}
+        run: gh pr merge "$PULL_REQUEST" --repo "$REPO" --auto --merge
