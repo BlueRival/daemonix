@@ -356,7 +356,7 @@ export class MockSystem implements System {
     this.errors.push(text);
   };
 
-  /** The kills armed on another thread, which a blocked event loop cannot stop. */
+  /** The kills armed outside Node.js, which a blocked event loop cannot stop. */
   watchdogs: readonly Watchdog[] = [];
 
   readonly killAfter = (milliseconds: number, line: string): Cancel => {

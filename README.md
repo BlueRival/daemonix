@@ -486,7 +486,7 @@ be set between 2x and 3x times expected shutdown time.
 
 The same limit holds after an uncaught exception in the primary process: it kills the workers still running when the
 time is up, and exits with code 1. The limit also holds when a worker stops its app because its primary process is
-gone: a separate thread of the worker kills it 1 second after the limit, even when `dinit()` blocks its event loop.
+gone: a `/bin/sh` process that the worker starts kills it 1 second after the limit, even when `dinit()` blocks its event loop.
 
 ### config.exitOnUncaughtException: default true
 
@@ -650,7 +650,7 @@ a container runtime. Set it to start Daemonix again after a failure: `Restart=on
 **A primary process that is killed.** A primary process killed with SIGKILL, for example by the kernel when the
 system runs out of memory, can do nothing more. Each worker sees its channel to the primary process close, logs it at
 level `error`, runs `app.dinit()` within `workers.shutdownTimeout`, and exits. A worker whose `app.dinit()` blocks its
-event loop cannot run a timer, so a separate thread of the worker writes why to stderr and kills it with SIGKILL 1
+event loop cannot run a timer, so a `/bin/sh` process that the worker starts writes why to stderr and kills it with SIGKILL 1
 second after `workers.shutdownTimeout`. One case is out of reach: in a container
 where the primary process is the first process, PID 1, the kernel kills every other process in the container when it
 exits, so the workers end without `app.dinit()`.
