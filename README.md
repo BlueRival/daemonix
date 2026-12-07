@@ -1167,7 +1167,9 @@ Things to do:
 
   With the name of a Node.js image, `node test/real/run.mts <package folder> node:26-slim`, it runs the package in
   containers of that image instead: under CPU and memory limits, and with an uncaught exception in a primary process
-  that is PID 1. What each run must show is in `test/real/checks.mts`. Its tests are next to it, and `npm test` runs
+  that is PID 1. With `kubernetes` after the image, it runs the same in pods of the Kubernetes cluster that `kubectl`
+  reaches, with the limits set as resources of the pod; CI makes that cluster with kind. What each run must show is in
+  `test/real/checks.mts`. Its tests are next to it, and `npm test` runs
   them.
 
 - `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two

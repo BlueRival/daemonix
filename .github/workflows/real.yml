@@ -7,7 +7,8 @@ name: Real runs
 # stop() and waitForShutdown(), a worker that cannot be started, a log function that fails,
 # what Daemonix logs without a log function, an app that breaks the contract, an app whose
 # init() never reports, and an uncaught exception in the primary process. The same on FreeBSD,
-# in a virtual machine, with the tests. In containers, on Linux only:
+# in a virtual machine, with the tests. In containers of Docker and in pods of Kubernetes, on
+# Linux only:
 # the number of workers and the heap limit, with and without CPU and memory limits. Other
 # workflows call this one.
 on:
@@ -101,6 +102,24 @@ jobs:
         env:
           IMAGE: node:${{ matrix.node }}-slim
         run: node test/real/run.mts .real/node_modules/daemonix "$IMAGE"
+      # kind and kubectl come with the Linux runner. The node of the cluster gets the
+      # repository at /repository, and pulls the image from Docker Hub itself.
+      - name: In pods of Kubernetes, with and without CPU and memory limits
+        if: runner.os == 'Linux'
+        env:
+          IMAGE: node:${{ matrix.node }}-slim
+        run: |
+          printf '%s\n' \
+            'kind: Cluster' \
+            'apiVersion: kind.x-k8s.io/v1alpha4' \
+            'nodes:' \
+            '  - role: control-plane' \
+            '    extraMounts:' \
+            "      - hostPath: $GITHUB_WORKSPACE" \
+            '        containerPath: /repository' \
+            '        readOnly: true' > "$RUNNER_TEMP/kind.yaml"
+          kind create cluster --config "$RUNNER_TEMP/kind.yaml" --wait 5m
+          node test/real/run.mts .real/node_modules/daemonix "$IMAGE" kubernetes
 
   # GitHub hosts no BSD runners, so FreeBSD runs in a virtual machine on a Linux runner. Each
   # release FreeBSD still supports, with each Node.js line that FreeBSD packages: the packages

@@ -317,3 +317,157 @@ export function pidOneRuns(setup: Setup, image: string): readonly Run[] {
     faults: app.faults,
   }));
 }
+
+/** The folder of the Kubernetes node that the repository is mounted on: see real.yml. */
+const NODE_REPOSITORY = '/repository';
+
+// One pod, as a run of kubectl: what it is called, the arguments of Node.js, and the
+// environment and the resources of its container.
+interface Pod {
+  readonly name: string;
+  readonly args: readonly string[];
+  readonly env?: readonly { readonly name: string; readonly value: string }[];
+  readonly limits?: Readonly<Record<string, string>>;
+}
+
+// The container of a pod, with the repository mounted read-only. Its stdin is empty until
+// kubectl attaches, and closes when kubectl has attached, so the shell starts the app only
+// then: kubectl then sees every line, each on the stream it was written to. Without that
+// order an app that ends before kubectl attaches is read from the merged log of the pod.
+// exec makes Node.js PID 1 of the pod, the process the kubelet signals.
+function podContainer(pod: Pod, image: string): object {
+  return {
+    name: pod.name,
+    image,
+    stdin: true,
+    stdinOnce: true,
+    command: ['sh', '-c', 'read -r go; exec node "$@"', 'sh', ...pod.args],
+    workingDir: '/app',
+    volumeMounts: [{ name: 'repository', mountPath: '/app', readOnly: true }],
+    ...(pod.env === undefined ? {} : { env: pod.env }),
+    ...(pod.limits === undefined ? {} : { resources: { limits: pod.limits } }),
+  };
+}
+
+// kubectl run returns the exit code of the container with --restart=Never, and deletes the
+// pod when it has ended.
+function podCommand(setup: Setup, pod: Pod, image: string): Command {
+  const overrides = {
+    apiVersion: 'v1',
+    spec: {
+      containers: [podContainer(pod, image)],
+      volumes: [{ name: 'repository', hostPath: { path: NODE_REPOSITORY } }],
+    },
+  };
+  return {
+    command: 'kubectl',
+    args: [
+      'run',
+      pod.name,
+      '--rm',
+      '--stdin',
+      '--restart=Never',
+      '--quiet',
+      `--image=${image}`,
+      `--overrides=${JSON.stringify(overrides)}`,
+    ],
+    cwd: setup.root,
+  };
+}
+
+// The limits of a pod, with what they decide about the run of app.js, as containerRuns has
+// them for Docker.
+interface PodCase {
+  readonly label: string;
+  readonly limits?: Readonly<Record<string, string>>;
+  readonly heapOption?: number;
+  readonly wanted: Limits;
+}
+
+function podCases(cores: number): readonly PodCase[] {
+  return [
+    { label: 'no limit', wanted: { runnable: cores } },
+    {
+      label: 'cpu 500m',
+      limits: { cpu: '500m' },
+      wanted: { runnable: cores, cpuLimit: 0.5 },
+    },
+    {
+      label: 'cpu 1500m',
+      limits: { cpu: '1500m' },
+      wanted: { runnable: cores, cpuLimit: 1.5 },
+    },
+    {
+      label: 'memory 1Gi',
+      limits: { memory: '1Gi' },
+      wanted: { runnable: cores, memoryMiB: 1024 },
+    },
+    {
+      label: 'memory 2Gi, NODE_OPTIONS=--max-old-space-size=768',
+      limits: { memory: '2Gi' },
+      heapOption: 768,
+      wanted: { runnable: cores, memoryMiB: 2048, heapOption: 768 },
+    },
+  ];
+}
+
+function heapEnv(heapOption: number | undefined): Pick<Pod, 'env'> {
+  return heapOption === undefined
+    ? {}
+    : {
+        env: [
+          {
+            name: 'NODE_OPTIONS',
+            value: `--max-old-space-size=${String(heapOption)}`,
+          },
+        ],
+      };
+}
+
+/**
+ * The runs in pods of the Kubernetes cluster that kubectl reaches, with images of the given
+ * name: app.js under each CPU and memory limit, and then each app whose primary process
+ * fails, as PID 1 of its pod. The node of the cluster has the repository at NODE_REPOSITORY.
+ */
+export function kubernetesRuns(setup: Setup, image: string): readonly Run[] {
+  const appRuns = podCases(setup.cores).map((podCase, index) => ({
+    ...podCommand(
+      setup,
+      {
+        name: `daemonix-real-${String(index)}`,
+        args: ['test/real/app.js', setup.packageFolder],
+        ...heapEnv(podCase.heapOption),
+        ...(podCase.limits === undefined ? {} : { limits: podCase.limits }),
+      },
+      image,
+    ),
+    label: `Kubernetes, ${image}, ${podCase.label}`,
+    faults: appFaults(podCase.wanted),
+  }));
+  return [...appRuns, ...failingPodRuns(setup, image, appRuns.length)];
+}
+
+// Each app whose primary process fails, in a pod whose number counts on from `first`.
+function failingPodRuns(
+  setup: Setup,
+  image: string,
+  first: number,
+): readonly Run[] {
+  return FAILING_PRIMARY.map((app, index) => ({
+    ...podCommand(
+      setup,
+      {
+        name: `daemonix-real-${String(first + index)}`,
+        args: [
+          `test/real/${app.file}`,
+          setup.packageFolder,
+          ...(app.args ?? []),
+          ...(app.notes ? [CONTAINER_NOTES_FILE] : []),
+        ],
+      },
+      image,
+    ),
+    label: `Kubernetes, ${image}, primary process as PID 1: ${app.label}`,
+    faults: app.faults,
+  }));
+}
