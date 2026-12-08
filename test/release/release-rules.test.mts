@@ -6,6 +6,7 @@ import {
   nextVersion,
   parseManifest,
   parseScope,
+  publishTag,
   readChangeScope,
   unpublishedPredecessor,
   type Manifest,
@@ -211,6 +212,32 @@ describe('majorRuntimeUpdates', () => {
 
   it('reads a package without runtime dependencies', () => {
     assert.deepEqual(majorRuntimeUpdates(manifest({}), manifest({})), []);
+  });
+});
+
+describe('publishTag', () => {
+  it('is latest for a version above the latest on npm', () => {
+    assert.equal(publishTag('4.1.13', '4.1.12'), 'latest');
+    assert.equal(publishTag('4.2.0', '4.1.12'), 'latest');
+    assert.equal(publishTag('5.0.0', '4.10.3'), 'latest');
+  });
+
+  it('is previous for a version below the latest on npm, so latest stays where it is', () => {
+    assert.equal(publishTag('4.1.12', '4.1.13'), 'previous');
+    assert.equal(publishTag('4.9.0', '4.10.0'), 'previous');
+    assert.equal(publishTag('3.2.7', '4.1.11'), 'previous');
+  });
+
+  it('throws for a version that is not X.Y.Z, or the same as the latest', () => {
+    assert.throws(() => publishTag('4.1', '4.1.11'), /"4.1" is not X.Y.Z/u);
+    assert.throws(
+      () => publishTag('4.1.12', 'latest'),
+      /"latest" is not X.Y.Z/u,
+    );
+    assert.throws(
+      () => publishTag('4.1.11', '4.1.11'),
+      /4.1.11 is already on npm/u,
+    );
   });
 });
 

@@ -424,8 +424,8 @@ that worker.
 in `NODE_OPTIONS` or on the command line of the worker. When both are set, the percentage wins, as it does in
 Node.js. Without either, it is the heap limit V8 reports, which is the limit Node.js picked plus a small part for new
 objects. Other ways of setting the heap size, such as `--max-heap-size` or `v8.setFlagsFromString()`, are not read:
-then too the heap limit V8 reports is used. [Sizing CPU and Memory](#sizing-cpu-and-memory) says how to choose the
-limit.
+then too the heap limit V8 reports is used. [Sizing CPU and Memory](#sizing-cpu-and-memory) says how much memory the
+machine needs for the limits Node.js picks.
 
 **How the primary process decides.** Each worker sends the primary process a memory profile when it starts, and
 every 2 seconds after. Once a worker has finished `app.init()`, the primary process draws a line through the readings
@@ -672,100 +672,88 @@ running.
 
 ## Sizing CPU and Memory
 
-A Node.js process runs your JavaScript on one thread, so one process uses about one CPU core and no more. Capacity
-comes from running more processes, and each process needs its own memory. Three rules follow:
+### How many processes
 
-| Rule                                     | Why                                                                                    |
-| ---------------------------------------- | -------------------------------------------------------------------------------------- |
-| One Node.js process per CPU core         | Fewer leaves cores idle. More makes processes wait for each other.                     |
-| At least 2 processes                     | When one dies, the other keeps answering while Daemonix restarts the first.            |
-| 1 GB of memory per process, ideally 2 GB | Each process has its own heap and its own heap limit, and needs room above that limit. |
+Too little CPU is harmless. A process that gets less CPU than it wants keeps working, only slower. Nothing fails, and
+nothing has to be configured.
 
-`workers.count: 'auto'` applies the first two rules for you. The third is yours: give the machine or the container
-enough memory for the number of workers that `'auto'` starts.
+A Node.js process runs your JavaScript on one thread, so it uses about one CPU core and no more. Capacity comes from
+running more processes.
 
-| CPUs given to the machine or container | Workers `'auto'` starts | Memory, minimum | Memory, ideal |
-| -------------------------------------: | ----------------------: | --------------: | ------------: |
-|                                    0.5 |                       2 |            2 GB |          4 GB |
-|                                      1 |                       2 |            2 GB |          4 GB |
-|                                      2 |                       2 |            2 GB |          4 GB |
-|                                    2.5 |                       3 |            3 GB |          6 GB |
-|                                      4 |                       4 |            4 GB |          8 GB |
-|                                      8 |                       8 |            8 GB |         16 GB |
+| Rule                             | Why                                                                         |
+| -------------------------------- | --------------------------------------------------------------------------- |
+| One Node.js process per CPU core | Fewer leaves cores idle. More makes processes wait for each other.          |
+| At least 2 processes             | When one dies, the other keeps answering while Daemonix restarts the first. |
 
-### Too little CPU is harmless
+`workers.count: 'auto'` applies both rules for you: one worker for each CPU given to the machine or container,
+rounded up, and at least 2.
 
-A Node.js process that gets less CPU than it wants keeps working. It only gets slower. Nothing fails, and nothing has
-to be configured: each process uses whatever share of a CPU it is given.
+| CPUs given to the machine or container | Workers `'auto'` starts |
+| -------------------------------------: | ----------------------: |
+|                                    0.5 |                       2 |
+|                                      1 |                       2 |
+|                                      2 |                       2 |
+|                                    2.5 |                       3 |
+|                                      4 |                       4 |
+|                                      8 |                       8 |
 
-- This is why two workers on 1 CPU, or on half a CPU, are harmless. They share what there is. The second worker adds
-  no capacity, but it keeps the app answering when the first one dies.
-- One Node.js process cannot overload the CPU of a machine, however many cores the machine has. It runs your
-  JavaScript on one thread, so one core is the most it uses.
+Two workers on half a CPU share what there is. The second adds no capacity, but it keeps the app answering when the
+first one dies.
 
-### Too little memory is not
+### How much memory
 
-Memory is the real problem. Nothing slows a process down as it uses more memory. It keeps taking more until it hits
-a limit, and there are two limits to hit.
+Too little memory is harmful. Nothing slows a process down as it uses more memory. When the machine runs out, the
+system kills processes, or the whole container, and the entire app can go down.
 
-| Limit                    | What reaches it                                                  | What happens                                                                    |
-| ------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| The heap of one process  | Code in that process that keeps too much in memory               | That process slows to a crawl, then exits with an out of memory error           |
-| The memory of the system | All processes together, when there are more than the memory fits | The kernel kills processes, or the whole container. The entire app can go down. |
+Sizing memory for Node.js is complicated, because it is circular. Node.js limits how much memory each process may
+use, and it sets that limit from how much memory the machine has. So the memory you need depends on the limit, and
+the limit depends on the memory you give. Change one, and the other changes with it.
 
-**The heap of one process.** Every Node.js process has a limit on its heap. Close to the limit the process is crippled,
-because it spends more and more of its time collecting garbage. At the limit it exits with an out of memory error, and
-Daemonix starts a new worker.
+The simple calculation breaks the circle. It gives every worker the most memory that Node.js allows any process,
+whatever the size of the machine: **4.5 GB for each worker, plus 1 GB for the operating system and the control
+process.**
 
-Left alone, Node.js picks the limit from the memory the process can see. That is the memory limit of the container,
-or the memory of the machine when there is no limit.
+| Workers | Memory |
+| ------: | -----: |
+|       2 |  10 GB |
+|       4 |  19 GB |
+|       8 |  37 GB |
+|      16 |  73 GB |
 
-| Memory the process can see | Heap limit Node.js picks for each process |
-| -------------------------: | ----------------------------------------- |
-|             Less than 4 GB | About half of that memory                 |
-|    4 GB to less than 15 GB | About 2 GB                                |
-|              15 GB or more | About 4 GB                                |
+That is always enough. On a machine below 15 GB it is more than the workers can use, because there Node.js limits
+each process to less. With 2 workers, for example, the calculation gives 10 GB, and the workers can use 6 GB of it.
+The rest is the price of not having to work out the exact number.
 
-This is what Node.js 22, 24 and 26 do on a 64-bit system. The release tests of Daemonix measure it in containers on
-each of those versions.
+If memory is constrained and you need to be more precise, use the tables below to find the exact minimums.
 
-**The memory of the system.** Node.js picks that limit for each process as if the process had all of the memory to
-itself. It does not know about the other workers. Add up the limits of the workers, with 1 GB of memory per worker
-(minimum) and with 2 GB per worker (ideal):
+#### Advanced: the exact minimums
 
-| Workers | Memory, minimum | Limits Node.js picks, added up | Memory, ideal | Limits Node.js picks, added up |
-| ------: | --------------: | ------------------------------ | ------------: | ------------------------------ |
-|       2 |            2 GB | 2 GB (2 x 1 GB)                |          4 GB | 4 GB (2 x 2 GB)                |
-|       3 |            3 GB | 4.5 GB (3 x 1.5 GB)            |          6 GB | 6 GB (3 x 2 GB)                |
-|       4 |            4 GB | 8 GB (4 x 2 GB)                |          8 GB | 8 GB (4 x 2 GB)                |
-|       8 |            8 GB | 16 GB (8 x 2 GB)               |         16 GB | 32 GB (8 x 4 GB)               |
+Node.js decides how large the heap of each process may grow by the size of the machine, not by how many processes
+run on it. Each worker also needs about 500 MB outside its heap.
 
-In every row the limits add up to all of the memory, or to more than there is. And the heap is not all the memory a
-process uses: buffers, compiled code, and stacks are outside it. So with the limits Node.js picks, runaway memory use
-does not stop at one worker. The machine or the container runs out of memory before any worker reaches its own limit,
-and the kernel kills processes, or the whole container, instead of Node.js ending one worker.
+| The machine or container has | Each process may grow its heap to | So each worker needs |
+| ---------------------------- | --------------------------------: | -------------------: |
+| Less than 15 GB (small)      |                              2 GB |               2.5 GB |
+| 15 GB or more (large)        |                              4 GB |               4.5 GB |
 
-So plan memory per process, and set the heap limit yourself with
-[`--max-old-space-size`](https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib). Set it to about three
-quarters of the memory of each process. Node.js recommends the same share: 1536 on a machine with 2 GiB.
+Find your number of workers, and pick a small or a large machine. The numbers include 1 GB for the operating system
+and the control process.
 
-| Memory per process | Heap limit                  | Left for everything outside the heap |
-| -----------------: | --------------------------- | -----------------------------------: |
-|     1 GB (minimum) | `--max-old-space-size=768`  |                         About 200 MB |
-|       2 GB (ideal) | `--max-old-space-size=1536` |                         About 450 MB |
+| CPUs | Workers | Small machine: memory needed | Large machine: memory needed |
+| ---: | ------: | ---------------------------- | ---------------------------- |
+|  1-2 |       2 | 6 GB                         | 15 GB or more                |
+|    3 |       3 | 9 GB                         | 15 GB or more                |
+|    4 |       4 | 11 GB                        | 19 GB or more                |
+|    5 |       5 | 14 GB                        | 24 GB or more                |
+|    6 |       6 | Does not fit                 | 28 GB or more                |
+|    8 |       8 | Does not fit                 | 37 GB or more                |
+|   12 |      12 | Does not fit                 | 55 GB or more                |
+|   16 |      16 | Does not fit                 | 73 GB or more                |
 
-The option limits the main part of the heap. Node.js adds a small part for new objects on top of it, 24 to 96 MB in
-the release tests, which is why less is left than the plain difference.
-
-Daemonix reads this option to know the limit of each worker; see [workers.memory](#workersmemory-on-by-default). Set
-it in `NODE_OPTIONS`, so that the primary process and every worker get the same limit:
-
-```bash
-NODE_OPTIONS=--max-old-space-size=1536 node server.js
-```
-
-The primary process is one more process. It only starts and watches the workers and never runs your app, so it stays
-small and fits in the room above the heaps.
+- **Small machine:** give it the memory shown, up to 14 GB. More than shown is safe, but the workers cannot use it.
+- **Large machine:** give it at least the memory shown. A large machine with less is not safe. For example, 4 workers
+  on 16 GB: each may grow to 4 GB, and with 500 MB each and 1 GB for the system they need 19 GB.
+- **Does not fit:** 6 workers or more need more memory than a small machine can have.
 
 ## Comparison
 
@@ -1231,9 +1219,12 @@ workflow built it, from which commit. To check that a package was built by the r
    `gh workflow run merge.yml -f pull_request=<number>`. The release bot then merges it as soon as the required
    checks pass.
 5. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
-   Each release runs its tests at once with the others, then waits in line to publish, so the versions reach npm
-   in order and `latest` always ends on the highest one. A release whose version below is not on npm yet stops
-   and says which release to run first.
+   Releases run one at a time, in the order of their tags: each waits until the one before it has finished, and a
+   release finishes only once npm shows its version. Before it starts, a release checks that the version below it
+   is on npm, and stops if it is not.
+   A release that fails, for example because GitHub gave up on one of its jobs, is run again by hand: Actions,
+   Release, Run workflow, or `gh workflow run release.yml -f tag=v<version>`. If a higher version reached npm in
+   the meantime, the release is published under the npm tag `previous`, and `latest` stays on the higher version.
 6. Every other open pull request is rebuilt on the new `main` and gets its next version.
 
 A pull request from Dependabot needs no scope line. It counts as a revision, and it is merged and released by itself
