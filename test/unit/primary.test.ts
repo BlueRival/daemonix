@@ -65,6 +65,26 @@ describe('the primary process: starting workers', () => {
     );
   });
 
+  it('logs the auto count once, at level info, also when a worker is replaced', async () => {
+    const { system, log } = await start({ isPrimary: true, cores: 2 });
+    const [first] = system.cluster.forked;
+    assert.ok(first !== undefined);
+
+    system.cluster.exit(first);
+    system.timers.fire(RESTART_TIMEOUT);
+
+    assert.equal(system.cluster.forked.length, 3);
+    assert.deepEqual(
+      log.lines.filter(line => line.message.startsWith('auto worker count')),
+      [
+        {
+          level: 'info',
+          message: 'auto worker count: 2 (availableParallelism)',
+        },
+      ],
+    );
+  });
+
   it('starts one worker for each CPU of a CPU limit, a part of a CPU counting as one', async () => {
     const { system, log } = await start({
       isPrimary: true,
