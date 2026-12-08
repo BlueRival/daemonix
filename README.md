@@ -8,7 +8,9 @@
 
 Daemonix runs a Node.js app as a cluster of worker processes on Linux and other Unix systems, and keeps the workers
 running. It is a library: the entry point of your app creates it, and the process manager of your system, such as
-systemd, Docker or Kubernetes, starts and stops that process.
+systemd, Docker or Kubernetes, starts and stops that process. It is for servers that keep running, not for function
+platforms such as AWS Lambda or Cloud Run functions, which call your code once per event and give the workers no
+socket to share.
 
 Daemonix:
 
@@ -1155,7 +1157,10 @@ Things to do:
   test the package on 22.18.0 and 24.0.0, the oldest versions it supports.
 - Add tests with your change. `npm test` fails when coverage drops below its limits, which are set in
   `vitest.config.mts`. The tests in `test/unit` run Daemonix on mocks of the Node.js cluster, process and timers,
-  so no test waits for time to pass.
+  so no test of Daemonix waits for time to pass. Only the tests of `src/system.ts`, the one file that calls Node.js
+  itself, use real timers of at most 1 ms and real processes.
+- A change that adds or changes a promise of this README adds or changes its line in `test/FEATURES.md`, with the
+  test that checks it.
 - `npm run test:real` builds the package and runs it for real on your machine:
   - with `require` and with `import`, and with real workers;
   - with `stop()` and `waitForShutdown()`;
