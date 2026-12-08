@@ -683,6 +683,27 @@ describe('the primary process: an uncaught exception', () => {
     assert.deepEqual(system.process.exits, [1]);
   });
 
+  it('logs the warning at the start and at each uncaught exception when exitOnUncaughtException is off', async () => {
+    const warning =
+      'DAEMONIX RUNNING WITH exitOnUncaughtException set to FALSE. THIS SHOULD ONLY BE USED FOR DEBUG AND TESTING. DO NOT RUN THIS IN PRODUCTION.';
+    const { system, log } = await start({
+      isPrimary: true,
+      exitOnUncaughtException: false,
+      workers: { count: 1 },
+    });
+
+    system.process.throwUncaught(failure);
+    system.process.throwUncaught(failure);
+
+    assert.deepEqual(log.at('error'), [
+      warning,
+      warning,
+      `UNCAUGHT EXCEPTION: ${failure.message}`,
+      warning,
+      `UNCAUGHT EXCEPTION: ${failure.message}`,
+    ]);
+  });
+
   it('keeps running when exitOnUncaughtException is off', async () => {
     const { system } = await start({
       isPrimary: true,
