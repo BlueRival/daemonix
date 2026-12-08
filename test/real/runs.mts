@@ -16,6 +16,7 @@ import {
   stuckWorkerFaults,
   uncaughtFaults,
   waitFaults,
+  workerSignalsFaults,
   type Faults,
   type Limits,
 } from './checks.mts';
@@ -152,6 +153,12 @@ const APPS: readonly App[] = [
     label:
       'a worker whose primary process is killed stops its app with app.dinit()',
     faults: primaryKilledFaults,
+  },
+  {
+    file: 'worker-signals.js',
+    label:
+      'a worker ignores SIGINT and SIGHUP, also during its shutdown, and one that gets SIGTERM or calls stop() is replaced after workers.restartTimeout',
+    faults: workerSignalsFaults,
   },
 ];
 

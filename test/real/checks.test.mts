@@ -19,6 +19,7 @@ import {
   stuckWorkerFaults,
   uncaughtFaults,
   waitFaults,
+  workerSignalsFaults,
   type Ran,
 } from './checks.mts';
 
@@ -209,6 +210,11 @@ describe('a run of app.js', () => {
   });
 });
 
+// Workers 1 and 2 stopped their app and exited with code 0: neither SIGINT nor SIGHUP ended
+// them. Each next worker started no sooner than workers.restartTimeout after the exit.
+const WORKER_SIGNALS =
+  '{"exits":[{"worker":1,"code":0,"signal":null},{"worker":2,"code":0,"signal":null}],"waitedRestartTimeout":[true,true],"workers":3}';
+
 const LOADED =
   '{"daemonixIsAClass":true,"defaultIsDaemonix":true,"processTypes":{"PRIMARY":0,"WORKER":1}}';
 
@@ -224,6 +230,7 @@ describe('a run that must print one fixed line', () => {
       [],
     );
     assert.deepEqual(uncaughtFaults({ ...ran(BOTH_STOPPED), exitCode: 1 }), []);
+    assert.deepEqual(workerSignalsFaults(ran(WORKER_SIGNALS)), []);
   });
 
   it('must print exactly that line', () => {
@@ -235,6 +242,17 @@ describe('a run that must print one fixed line', () => {
       [`expected the output ${BOTH_STOPPED}`],
     );
     assert.deepEqual(loadedFaults(ran('')), [`expected the output ${LOADED}`]);
+    assert.deepEqual(
+      workerSignalsFaults(
+        ran(
+          WORKER_SIGNALS.replace(
+            '"code":0,"signal":null}]',
+            '"code":null,"signal":"SIGHUP"}]',
+          ),
+        ),
+      ),
+      [`expected the output ${WORKER_SIGNALS}`],
+    );
   });
 
   it('must exit with the wanted code', () => {
