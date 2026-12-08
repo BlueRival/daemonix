@@ -255,6 +255,24 @@ export const startFailsFaults = exact({
   exitCode: SUCCESS,
 });
 
+/**
+ * A worker that got SIGTERM from outside, and one that called stop(), each stopped its app,
+ * exited with code 0, and was replaced no sooner than workers.restartTimeout after its exit.
+ * Neither the SIGINT nor the SIGHUP each one sent itself, during app.init() and during
+ * app.dinit(), ended it.
+ */
+export const workerSignalsFaults = exact({
+  output: JSON.stringify({
+    exits: [
+      { worker: 1, code: 0, signal: null },
+      { worker: 2, code: 0, signal: null },
+    ],
+    waitedRestartTimeout: [true, true],
+    workers: 3,
+  }),
+  exitCode: SUCCESS,
+});
+
 // Two workers ran the app, and each one stopped it with app.dinit().
 const BOTH_STOPPED = [
   { workers: 2 },

@@ -17,6 +17,12 @@ export type KillSignal = 'SIGKILL' | 'SIGTERM';
 /** A signal that asks the process to stop. */
 export type StopSignal = 'SIGINT' | 'SIGTERM';
 
+/**
+ * A signal a worker ignores without a word from its primary process: a hang-up of the
+ * terminal reaches every process of its group, as Ctrl+C does.
+ */
+export type IgnoredSignal = 'SIGHUP';
+
 /** Stops a timer that has not fired yet. */
 export type Cancel = () => void;
 
@@ -55,7 +61,7 @@ export interface ProcessLike {
   readonly pid: number;
   /** What was thrown can be any value, also one that is not an Error. */
   on(event: 'uncaughtException', listener: (thrown: Unchecked) => void): void;
-  on(event: StopSignal, listener: () => void): void;
+  on(event: StopSignal | IgnoredSignal, listener: () => void): void;
   kill(pid: number, signal: KillSignal): boolean;
   exit(code: number): void;
   /**
