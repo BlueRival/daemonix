@@ -2,8 +2,8 @@ name: Real runs
 
 # Packs Daemonix as it is published, installs that package, and runs it for real. The
 # package is built once, on the latest LTS version of Node.js, which .nvmrc names. It is then
-# run on each Node.js version that Node.js still supports, on Linux and on macOS (Apple silicon
-# and Intel). On the virtual machine of the runner: require and import of the package, the number of workers that 'auto' starts,
+# run on each Node.js version that Node.js still supports, on Linux (x86 and arm64) and on macOS
+# (Apple silicon and Intel). On the virtual machine of the runner: require and import of the package, the number of workers that 'auto' starts,
 # stop() and waitForShutdown(), a worker that cannot be started, a log function that fails,
 # what Daemonix logs without a log function, an app that breaks the contract, an app whose
 # init() never reports, and an uncaught exception in the primary process. The same on FreeBSD,
@@ -75,9 +75,13 @@ jobs:
         system: >-
           ${{ fromJSON(inputs.macos && '[
             {"runner": "ubuntu-latest", "name": ""},
+            {"runner": "ubuntu-24.04-arm", "name": "Linux arm64, "},
             {"runner": "macos-latest", "name": "macOS arm64, "},
             {"runner": "macos-15-intel", "name": "macOS Intel, "}
-          ]' || '[{"runner": "ubuntu-latest", "name": ""}]') }}
+          ]' || '[
+            {"runner": "ubuntu-latest", "name": ""},
+            {"runner": "ubuntu-24.04-arm", "name": "Linux arm64, "}
+          ]') }}
         # 22.18.0 and 24.0.0: the oldest versions package.json allows, so the claim is tested.
         node: ['22.18.0', 22, '24.0.0', 24, 26]
     steps:

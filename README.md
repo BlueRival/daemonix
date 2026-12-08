@@ -19,7 +19,8 @@ Daemonix:
 - Checks every value it is given, and refuses one that breaks its contract, with a message that says why.
 - Asks nothing of your app but two methods: `init()` to start and `dinit()` to stop.
 
-Daemonix is not tested on Windows and does not support it.
+Daemonix is tested on Linux (x86 and arm64), macOS (Apple silicon and Intel) and FreeBSD. It is not tested on Windows
+and does not support it.
 
 If you want to understand how Daemonix works, see [Deep Dive on Daemonix](#deep-dive-on-daemonix).
 
@@ -1214,7 +1215,7 @@ workflow built it, from which commit. To check that a package was built by the r
    different CPU and memory limits. The number of workers that `'auto'` starts is checked, and so is the heap limit each worker gets.
    So is the replacement of a worker whose memory grows, before it runs out.
    `npm run test:real` does the runs that need no container on your own machine. Every one of these checks, on
-   Linux and on macOS, has to pass before the merge. The real runs on Linux and FreeBSD are repeated before the
+   Linux (x86 and arm64) and on macOS, has to pass before the merge. The real runs on Linux and FreeBSD are repeated before the
    package is published, with the package built from the tag.
 4. The release bot approves the pull request and merges it as soon as the required checks pass. The rule set of
    `main` requires that approval. A draft waits until it is marked ready. A pull request from a fork is merged by a
