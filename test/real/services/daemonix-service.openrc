@@ -1,0 +1,13 @@
+#!/sbin/openrc-run
+# The OpenRC service of the service runs. /etc/conf.d/daemonix-service sets package_folder.
+
+description="The app of the Daemonix service runs"
+supervisor=supervise-daemon
+command=/usr/bin/node
+command_args="/app/test/real/service.js ${package_folder} /var/lib/daemonix-service/notes"
+directory=/app
+output_log=/var/log/daemonix-service.log
+error_log=/var/log/daemonix-service.log
+# SIGTERM, and up to 60 seconds for Daemonix to stop: longer than workers.shutdownTimeout,
+# 30 seconds by default. Without it supervise-daemon kills the app after 5 seconds.
+retry="SIGTERM/60"

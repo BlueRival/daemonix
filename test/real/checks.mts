@@ -34,9 +34,11 @@ export interface Limits {
 }
 
 // One thing a run must do: whether it did, and the fault to report when it did not.
-type Check = readonly [pass: boolean, fault: string];
+/** A check: whether it passed, and the fault it names when it did not. */
+export type Check = readonly [pass: boolean, fault: string];
 
-function failed(checks: readonly Check[]): readonly string[] {
+/** The faults of the checks that did not pass. */
+export function failed(checks: readonly Check[]): readonly string[] {
   return checks.filter(([pass]) => !pass).map(([, fault]) => fault);
 }
 
@@ -77,10 +79,11 @@ function readJson<Schema extends z.ZodType>(
   }
 }
 
-const SUCCESS = 0;
+export const SUCCESS = 0;
 const FAILURE = 1;
 
-function exitCheck(ran: Ran, wanted: number): Check {
+/** The run must have exited with the wanted exit code. */
+export function exitCheck(ran: Ran, wanted: number): Check {
   const got =
     ran.exitCode === undefined
       ? 'no exit code'

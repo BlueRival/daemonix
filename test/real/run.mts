@@ -2,6 +2,8 @@
 //
 //   node test/real/run.mts <package folder>                 on this machine
 //   node test/real/run.mts <package folder> node:22-slim    in containers of that image, with CPU and memory limits
+//   node test/real/run.mts <package folder> services        as a service of each service manager, in
+//                                                            containers whose process 1 it is
 //   node test/real/run.mts <package folder> node:22-slim kubernetes
 //                                                            in pods of that image, in the cluster kubectl reaches
 //
@@ -31,6 +33,10 @@
 // deleted. The node of the cluster must have this
 // repository at /repository.
 //
+// As a service it checks, under each service manager of service-runs.mts, that the service
+// starts with its workers, stops with every worker finishing app.dinit(), restarts, and is
+// started again after a crash of the primary process.
+//
 // Exits with 1 when any run differs from what is expected. checks.mts holds what is
 // expected of each run, runs.mts and stop-runs.mts the command of each run, and spawn.mts
 // runs a command.
@@ -49,6 +55,7 @@ import {
   type Run,
   type Setup,
 } from './runs.mts';
+import { serviceRuns } from './service-runs.mts';
 import { runToEnd } from './spawn.mts';
 import { dockerStopRuns, podStopRuns } from './stop-runs.mts';
 
@@ -62,11 +69,12 @@ const MAX_ARGUMENT_LENGTH = 1000;
 
 const argumentSchema = z.string().min(1).max(MAX_ARGUMENT_LENGTH);
 
-// The package folder, the image when the runs are in containers, and 'kubernetes' when the
-// containers are pods.
+// The package folder; then 'services' for the service runs, or the image when the runs are
+// in containers, and 'kubernetes' when the containers are pods.
 const commandLineSchema = z
   .union([
     z.tuple([argumentSchema]),
+    z.tuple([argumentSchema, z.literal('services')]),
     z.tuple([argumentSchema, argumentSchema]),
     z.tuple([argumentSchema, argumentSchema, z.literal('kubernetes')]),
   ])
@@ -133,7 +141,7 @@ function main(argv: readonly string[]): number {
   const commandLine = commandLineSchema.safeParse(argv);
   if (!commandLine.success) {
     console.error(
-      'usage: node test/real/run.mts <package folder> [image [kubernetes]]',
+      'usage: node test/real/run.mts <package folder> [services | image [kubernetes]]',
     );
     return 1;
   }
@@ -144,7 +152,9 @@ function main(argv: readonly string[]): number {
   const pass =
     image === undefined
       ? checkOnThisMachine(setup)
-      : containerChecks(setup, image, inPods !== undefined);
+      : image === 'services'
+        ? checkAll(serviceRuns(setup))
+        : containerChecks(setup, image, inPods !== undefined);
   return pass ? 0 : 1;
 }
 
