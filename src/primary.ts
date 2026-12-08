@@ -10,7 +10,7 @@ import {
   type MemoryProfile,
 } from './messages';
 import type { Unchecked } from './parse';
-import { EXIT_UNCAUGHT_EXCEPTION, exitFailed } from './fatal';
+import { exitFailed } from './fatal';
 import { finishAndExit, type Context, type Role } from './role';
 import type { Cancel, KillSignal, StopSignal, WorkerLike } from './system';
 import { describeThrown, type Thrown } from './thrown';
@@ -432,10 +432,13 @@ export class PrimaryRole implements Role {
       cancel();
     }
     this.#finished = true;
-    finishAndExit(
-      this.#context,
-      this.#failed ? EXIT_UNCAUGHT_EXCEPTION : EXIT_OK,
-    );
+    // After an uncaught exception the shutdown is not graceful: nothing that waits on
+    // stop() or waitForShutdown() is told, and the process exits with the code of a failure.
+    if (this.#failed) {
+      exitFailed(this.#context);
+      return;
+    }
+    finishAndExit(this.#context, EXIT_OK);
   }
 
   // The workers did not exit in time, or a second request to stop came in. The workers are

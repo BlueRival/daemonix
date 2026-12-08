@@ -874,4 +874,17 @@ describe('the primary process: a forced shutdown or a failure', () => {
     ]);
     assert.deepEqual(reported, []);
   });
+
+  it('reports nothing to stop() or waitForShutdown() when an uncaught exception ends the process', async () => {
+    const started = await start({ isPrimary: true, workers: { count: 2 } });
+    const reported = noteReports(started.daemonix);
+
+    started.system.process.throwUncaught(new Error('primary broke'));
+    started.system.cluster.exitAll();
+    started.system.timers.passEventLoop();
+    await promiseCallbacksHaveRun();
+
+    assert.deepEqual(started.system.process.exits, [1]);
+    assert.deepEqual(reported, []);
+  });
 });
