@@ -1,7 +1,7 @@
 {
   "name": "daemonix",
   "description": "Runs a Node.js app as a cluster of worker processes on Linux and Unix, keeps the workers running, and shuts them down in order on SIGINT and SIGTERM.",
-  "version": "4.1.24",
+  "version": "4.1.25",
   "author": "Anthony Hildoer <anthony@bluerival.com>",
   "repository": {
     "type": "git",
@@ -52,7 +52,7 @@
     "format": "prettier --write .",
     "lint": "npm run build && oxlint && node lint/suppressions.mts",
     "typecheck": "tsc -p tsconfig.json",
-    "typecheck:package": "npm run build && tsc -p test/consumer/tsconfig.json",
+    "typecheck:package": "npm run build && tsc -p test/consumer/tsconfig.json && node lint/must-not-compile.mts",
     "test-watch": "vitest",
     "test": "vitest run --coverage",
     "test:real": "npm run build && node test/real/run.mts .",
