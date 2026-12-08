@@ -272,6 +272,12 @@ function memoryCases(cores: number): readonly ContainerCase[] {
       options: ['--memory=6g'],
       limits: { runnable: cores, memoryMiB: 6144 },
     },
+    // Node.js gives a larger heap from 15 GiB of memory. A runner may have less than the
+    // limit, and the process then sees what the runner has.
+    {
+      options: ['--memory=16g'],
+      limits: { runnable: cores, leastMemoryMiB: 15 * 1024 },
+    },
     {
       options: ['--memory=2g', '--env=NODE_OPTIONS=--max-old-space-size=768'],
       limits: { runnable: cores, memoryMiB: 2048, heapOption: 768 },

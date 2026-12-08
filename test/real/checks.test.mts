@@ -135,6 +135,18 @@ describe('a run of app.js', () => {
     );
   });
 
+  it('must see at least the memory a run asks for, when the machine may have less than the limit', () => {
+    const faults = appFaults({ runnable: 16, leastMemoryMiB: 15360 });
+
+    assert.deepEqual(
+      faults(reported({ memoryMiB: 15990, heapMiB: [4144] })),
+      [],
+    );
+    assert.deepEqual(faults(reported({ memoryMiB: 15000, heapMiB: [2096] })), [
+      'expected to see at least 15360 MiB of memory',
+    ]);
+  });
+
   it('must have the heap limit that --max-old-space-size sets', () => {
     assert.deepEqual(
       appFaults({ runnable: 16, heapOption: 768 })(

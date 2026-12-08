@@ -41,6 +41,7 @@ describe('the runs in containers', () => {
         ['docker', '/repository', 'node:22-slim --cpuset-cpus=0 --cpus=0.5'],
         ['docker', '/repository', 'node:22-slim --memory=1g'],
         ['docker', '/repository', 'node:22-slim --memory=6g'],
+        ['docker', '/repository', 'node:22-slim --memory=16g'],
         [
           'docker',
           '/repository',
@@ -84,6 +85,11 @@ describe('the runs in containers', () => {
         ['expected 2 workers', byLimit],
         ['expected 4 workers', byCpus, 'expected to see 1024 MiB of memory'],
         ['expected 4 workers', byCpus, 'expected to see 6144 MiB of memory'],
+        [
+          'expected 4 workers',
+          byCpus,
+          'expected to see at least 15360 MiB of memory',
+        ],
         [
           'expected 4 workers',
           byCpus,
@@ -269,9 +275,9 @@ describe('the runs in pods of Kubernetes', () => {
         containers[1], // --cpus=0.5
         containers[3], // --cpus=1.5
         containers[8], // --memory=1g
-        containers[10], // --memory=2g with the heap option
-        containers[11],
+        containers[11], // --memory=2g with the heap option
         containers[12],
+        containers[13],
       ].map(run => (run === undefined ? [] : wanted(run))),
     );
   });
