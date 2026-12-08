@@ -18,7 +18,9 @@
 // - what Daemonix logs when it is given no log function;
 // - that an app that breaks the contract ends its worker with exit code 1;
 // - that an app whose init() never reports ends its worker with exit code 1;
-// - that an uncaught exception in the primary process ends it with exit code 1.
+// - that an uncaught exception in the primary process ends it with exit code 1;
+// - that Daemonix costs no more time, memory and CPU than its budgets, whose numbers go into
+//   the summary of the GitHub Actions run when GITHUB_STEP_SUMMARY names its file.
 //
 // In containers it checks the number of workers and the heap limit under each CPU and
 // memory limit, and that a primary process that is PID 1 stops its workers after an
@@ -33,6 +35,7 @@
 // expected of each run, runs.mts and stop-runs.mts the command of each run, and spawn.mts
 // runs a command.
 
+import { appendFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,7 +99,17 @@ function check(run: Run): boolean {
   if (!pass) {
     console.log(`      ${found.join('; ')}\n${ran.errors}`);
   }
+  addToSummary(run, ran.output);
   return pass;
+}
+
+// GitHub Actions shows the file GITHUB_STEP_SUMMARY names on the page of the job.
+function addToSummary(run: Run, output: string): void {
+  const file = process.env['GITHUB_STEP_SUMMARY'];
+  if (run.summary === undefined || file === undefined || file === '') {
+    return;
+  }
+  appendFileSync(file, `### ${run.label}\n\n${run.summary(output)}\n`);
 }
 
 // Every run is done, also after one that failed.

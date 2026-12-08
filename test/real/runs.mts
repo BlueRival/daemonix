@@ -12,6 +12,8 @@ import {
   ownLogFaults,
   startFailsFaults,
   blockedWorkerFaults,
+  budgetFaults,
+  budgetSummary,
   primaryKilledFaults,
   stuckWorkerFaults,
   uncaughtFaults,
@@ -46,7 +48,8 @@ export interface Run extends Command {
   /** What the run shows. */
   readonly label: string;
   /** The reasons the result of the run differs from what is wanted. */
-  readonly faults: Faults;
+  readonly faults: Faults; /** What the run adds to the summary of a GitHub Actions run, made from its output. */
+  readonly summary?: (output: string) => string;
 }
 
 // Node.js with the given arguments, in the folder of the package. Node.js finds a package
@@ -96,6 +99,7 @@ interface App {
   readonly args?: readonly string[];
   readonly label: string;
   readonly faults: Faults;
+  readonly summary?: (output: string) => string;
 }
 
 // The apps that need nothing from the run but the folder of the package, in the order they
@@ -160,6 +164,12 @@ const APPS: readonly App[] = [
       'a worker ignores SIGINT and SIGHUP, also during its shutdown, and one that gets SIGTERM or calls stop() is replaced after workers.restartTimeout',
     faults: workerSignalsFaults,
   },
+  {
+    file: 'budget.js',
+    label: 'Daemonix costs no more time, memory and CPU than its budgets',
+    faults: budgetFaults,
+    summary: budgetSummary,
+  },
 ];
 
 // One app of test/real on this machine, run from the folder of this repository. `more` is
@@ -202,6 +212,16 @@ const FAILING_PRIMARY: readonly FailingPrimary[] = [
   },
 ];
 
+// The run of one app of APPS on this machine.
+function appRun(setup: Setup, app: App): Run {
+  return {
+    ...onThisMachine(setup, app.file, app.args),
+    label: app.label,
+    faults: app.faults,
+    ...(app.summary === undefined ? {} : { summary: app.summary }),
+  };
+}
+
 /**
  * The runs on this machine. `notesFile` is a file that does not exist, in a folder that
  * does: the app of the last run keeps its notes there.
@@ -215,11 +235,7 @@ export function hostRuns(setup: Setup, notesFile: string): readonly Run[] {
       label: 'workers and heap limit on this machine',
       faults: appFaults({ runnable: setup.cores }),
     },
-    ...APPS.map(app => ({
-      ...onThisMachine(setup, app.file, app.args),
-      label: app.label,
-      faults: app.faults,
-    })),
+    ...APPS.map(app => appRun(setup, app)),
     ...FAILING_PRIMARY.map(app => ({
       ...onThisMachine(setup, app.file, [
         ...(app.args ?? []),
