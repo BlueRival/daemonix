@@ -1,10 +1,11 @@
 name: Rules
 
 # Every pull request states the scope of its change in its description, and the release
-# bot sets the version in the branch from it. See "Releases" in README.md.
+# bot sets the version in the branch from it, then approves and merges it once the required
+# checks pass. See "Releases" in README.md.
 on:
   pull_request:
-    types: [opened, edited, reopened, synchronize]
+    types: [opened, edited, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read
@@ -42,6 +43,8 @@ jobs:
     name: Version
     needs: scope
     runs-on: ubuntu-latest
+    outputs:
+      held: ${{ steps.hold.outputs.held }}
     env:
       SCOPE: ${{ needs.scope.outputs.scope }}
       BASE_REF: target/${{ github.event.pull_request.base.ref }}
@@ -94,24 +97,39 @@ jobs:
               git push origin "HEAD:refs/heads/$HEAD_BRANCH"
               ;;
           esac
-      # A dependency update needs no person: once every required check passes, GitHub
-      # merges it, which releases it as a revision. The exception is a major update of a
-      # runtime dependency. Users of the package install those, so such an update can break
-      # them while the tests here still pass. It waits for a person.
-      - name: Merge a dependency update when its checks pass
+      # A dependency update needs no person, except a major update of a runtime dependency.
+      # Users of the package install those, so such an update can break them while the
+      # tests here still pass. It waits for a maintainer, and is not merged by itself.
+      - name: Hold a major update of a runtime dependency
+        id: hold
         if: steps.bot.outputs.token && github.event.pull_request.user.login == 'dependabot[bot]'
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           PULL_REQUEST: ${{ github.event.pull_request.html_url }}
+        # One command a line, so that a failing one fails the step.
         run: |
           held="$(node .github/scripts/major-runtime-updates.mts)"
+          echo "held=$held" >> "$GITHUB_OUTPUT"
           if [ -n "$held" ]; then
             echo "::notice::Not merged automatically: this is a major update of $held."
             gh pr merge --disable-auto "$PULL_REQUEST"
-          else
-            gh pr merge --auto --merge "$PULL_REQUEST"
           fi
       # The bot cannot push to a fork. There the author sets the version, and this checks it.
       - name: Check the version of a fork
         if: ${{ !steps.bot.outputs.token }}
         run: node .github/scripts/set-version.mts --check "$SCOPE"
+
+  # The bot approves and merges every pull request from a branch of this repository: only a
+  # maintainer can push one. A draft waits until it is marked ready.
+  merge:
+    name: Merge
+    needs: version
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft &&
+      needs.version.outputs.held == ''
+    uses: ./.github/workflows/merge.yml
+    with:
+      pull_request: ${{ github.event.pull_request.number }}
+    secrets:
+      RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
