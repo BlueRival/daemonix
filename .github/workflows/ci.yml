@@ -16,6 +16,12 @@ on:
   # Also by hand, for a branch that has no pull request.
   workflow_dispatch:
 
+# A new push to a pull request cancels the run of the commit it replaces: only the newest
+# commit can be merged, and the old run would hold macOS runners that the others wait for.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
