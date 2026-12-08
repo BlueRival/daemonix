@@ -15,6 +15,7 @@ import type {
   ProcessLike,
   ReadFile,
   StopSignal,
+  IgnoredSignal,
   System,
   WorkerLike,
 } from '../../src/system';
@@ -213,7 +214,7 @@ export class MockProcess extends EventEmitter implements ProcessLike {
     this.exits.push(code);
   }
 
-  signal(signal: StopSignal): void {
+  signal(signal: StopSignal | IgnoredSignal): void {
     this.emit(signal);
   }
 

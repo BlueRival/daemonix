@@ -134,6 +134,19 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
     assert.equal(log.messages.at(-1), 'worker process ignored SIGINT signal');
   });
 
+  it('ignores SIGHUP, and waits for the SIGTERM of the primary', async () => {
+    const { system, app, log } = await start({
+      isPrimary: false,
+      app: makeApp(),
+    });
+
+    system.process.signal('SIGHUP');
+
+    assert.deepEqual(app.calls, ['init']);
+    assert.deepEqual(system.process.exits, []);
+    assert.equal(log.messages.at(-1), 'worker process ignored SIGHUP signal');
+  });
+
   it('exits with code 0 when the app fails to stop', async () => {
     const failure = new Error('socket stuck');
     const { daemonix, system, log } = await start({
