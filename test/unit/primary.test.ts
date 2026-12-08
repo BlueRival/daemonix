@@ -727,7 +727,8 @@ describe('the primary process: a worker whose app.init() does not finish', () =>
   it('stops the timer when the worker reports that app.init() has finished', async () => {
     const { system, worker } = await startWithInitWaiting();
 
-    system.cluster.send(worker, INIT_FINISHED);
+    // The text the README gives, written out, so a change to the message fails here.
+    system.cluster.send(worker, { daemonix: 'app.init() finished' });
 
     assert.deepEqual(system.timers.delays, []);
     assert.deepEqual(worker.signals, []);
