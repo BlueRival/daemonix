@@ -1215,9 +1215,10 @@ workflow built it, from which commit. To check that a package was built by the r
    So is the replacement of a worker whose memory grows, before it runs out.
    `npm run test:real` does the runs that need no container on your own machine. The real run is repeated before
    the package is published.
-4. A maintainer merges the pull request through the Merge workflow: Actions, Merge, Run workflow, or
-   `gh workflow run merge.yml -f pull_request=<number>`. The release bot then merges it as soon as the required
-   checks pass.
+4. The release bot approves the pull request and merges it as soon as the required checks pass. The rule set of
+   `main` requires that approval. A draft waits until it is marked ready. A pull request from a fork is merged by a
+   maintainer through the Merge workflow: Actions, Merge, Run workflow, or
+   `gh workflow run merge.yml -f pull_request=<number>`.
 5. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
    Releases run one at a time, in the order of their tags: each waits until the one before it has finished, and a
    release finishes only once npm shows its version. Before it starts, a release checks that the version below it
