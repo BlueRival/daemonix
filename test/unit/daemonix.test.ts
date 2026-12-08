@@ -23,8 +23,9 @@ function callUntyped(
   daemonix: Daemonix,
   method: (typeof METHODS)[number],
   given: Unchecked,
-): void {
-  Reflect.apply(daemonix[method], daemonix, [given]);
+): string {
+  // typeof: 'undefined' for nothing, 'object' for a promise.
+  return typeof Reflect.apply(daemonix[method], daemonix, [given]);
 }
 
 describe('Daemonix', () => {
@@ -170,6 +171,35 @@ describe('Daemonix with callbacks', () => {
     });
 
     assert.deepEqual(reported, [null, CONSTANTS.PROCESS_TYPES.PRIMARY]);
+  });
+
+  it('returns nothing from a method given a callback', async () => {
+    const { daemonix, system } = create({
+      isPrimary: true,
+      workers: { count: 1 },
+    });
+    // Called untyped: the types say void, and this checks the value itself.
+    const returned: string[] = [];
+
+    await new Promise<void>(resolve => {
+      returned.push(
+        callUntyped(daemonix, 'run', () => {
+          resolve();
+        }),
+      );
+    });
+    const reported = new Promise<void>(resolve => {
+      returned.push(
+        callUntyped(daemonix, 'stop', () => {}),
+        callUntyped(daemonix, 'waitForShutdown', () => {
+          resolve();
+        }),
+      );
+    });
+    system.cluster.exitAll();
+    await reported;
+
+    assert.deepEqual(returned, ['undefined', 'undefined', 'undefined']);
   });
 
   it('reports the error of a second run()', async () => {
