@@ -1179,8 +1179,10 @@ Things to do:
   `test/real/checks.mts`. Its tests are next to it, and `npm test` runs
   them.
 
-- `npm run typecheck:package` builds the package and checks its types as a user of the package sees them. The two
-  user files it checks are in `test/consumer`.
+- `npm run typecheck:package` builds the package and checks its types as a user of the package sees them, with the
+  files in `test/consumer`: one loads Daemonix with `require`, one with `import`. `test/consumer/misuse` holds
+  wrong uses, each marked `// does not compile:`, and `lint/must-not-compile.mts` fails unless the compiler reports
+  an error on exactly those lines.
 - Code style and patterns must conform to `.oxlintrc.json` and to Prettier. A commit formats, lints and type checks.
   The lint covers every JavaScript and TypeScript file, and limits how long, how branched and how hard to follow a
   function in `src`, `lint`, `bin`, `.github/scripts` and the script of the real runs may be. The lint rules of
