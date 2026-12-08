@@ -522,6 +522,27 @@ describe('Daemonix: the log function', () => {
     assert.deepEqual(system.errors, []);
     assert.deepEqual(system.process.exits, [1]);
   });
+
+  it('does not wait for a promise from the log function: a worker exits while every line is still pending', async () => {
+    const system = new MockSystem({ isPrimary: false });
+    const pending: string[] = [];
+    // The types say a log function returns nothing. Code in JavaScript can still give one
+    // that returns a promise, and this one never settles: a line it would write later is lost.
+    const neverSettles = async (_level: string, message: string) => {
+      pending.push(message);
+      await new Promise<void>(() => {});
+    };
+    const config = { log: neverSettles };
+    const daemonix = new Daemonix(asyncApp(), config, system);
+
+    await daemonix.run();
+    system.process.signal('SIGTERM');
+    await daemonix.waitForShutdown();
+    system.timers.passEventLoop();
+
+    assert.deepEqual(system.process.exits, [0]);
+    assert.ok(pending.includes('starting app.dinit()'));
+  });
 });
 
 describe('Daemonix: a log function that fails', () => {
