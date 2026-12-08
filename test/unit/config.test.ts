@@ -97,6 +97,11 @@ describe('parseConfig', () => {
       'workers.restartTimeout',
     ],
     [
+      'a restart timeout a timer cannot hold',
+      { workers: { restartTimeout: 2147483648 } },
+      'workers.restartTimeout: Too big: expected number to be <=2147483647',
+    ],
+    [
       'a shutdown timeout a timer cannot hold',
       { workers: { shutdownTimeout: 2147483648 } },
       'workers.shutdownTimeout',
@@ -150,6 +155,33 @@ describe('parseConfig', () => {
       (error: Error) =>
         error.message.startsWith('daemonix config is not valid:') &&
         error.message.includes(expected),
+    );
+  });
+
+  it('accepts the largest time a timer can hold, and 0 where 0 is allowed', () => {
+    const { workers } = parseConfig({
+      workers: { restartTimeout: 2147483647, shutdownTimeout: 0 },
+    });
+
+    assert.equal(workers.restartTimeout, 2147483647);
+    assert.equal(workers.shutdownTimeout, 0);
+  });
+
+  it('lists every wrong setting in one error, as the README shows it', () => {
+    assert.throws(
+      () =>
+        parseConfig({
+          logs: true,
+          workers: { count: 'four', shutdownTimeout: -1 },
+        }),
+      {
+        message: [
+          'daemonix config is not valid:',
+          "  workers.count: expected 'auto' or a whole number from 1 to 4096",
+          '  workers.shutdownTimeout: Too small: expected number to be >=0',
+          '  Unrecognized key: "logs"',
+        ].join('\n'),
+      },
     );
   });
 });
