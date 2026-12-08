@@ -62,20 +62,25 @@ describe('the service runs', () => {
   it('are one run for each system, named by the system and its service manager', () => {
     assert.deepEqual(
       runs.map(run => run.label),
-      [
-        'alpine:3.25, OpenRC: the service starts, stops, restarts, and starts again after a crash of the primary process',
-      ],
+      ['alpine:3.25', 'alpine:3.24', 'alpine:3.23', 'alpine:3.22'].map(
+        image =>
+          `${image}, OpenRC: the service starts, stops, restarts, and starts again after a crash of the primary process`,
+      ),
     );
   });
 
   it('run the script with the repository, the image, how to boot the service manager, and the package', () => {
     assert.deepEqual(
       runs.map(run => [run.command, run.cwd, run.args.slice(0, 3)]),
-      [['sh', '/repository', ['-c', SERVICE_SCRIPT, 'daemonix-service']]],
+      runs.map(() => [
+        'sh',
+        '/repository',
+        ['-c', SERVICE_SCRIPT, 'daemonix-service'],
+      ]),
     );
-    assert.deepEqual(runs[0]?.args.slice(3), [
+    assert.deepEqual(runs.at(-1)?.args.slice(3), [
       '/repository',
-      'alpine:3.25',
+      'alpine:3.22',
       '[ -x /sbin/openrc ] || apk add -q openrc nodejs\nsed -i "/^#*rc_sys=/d" /etc/rc.conf\necho "rc_sys=docker" >>/etc/rc.conf\nexec /sbin/init',
       'rc-status --runlevel',
       'default',

@@ -42,6 +42,9 @@ interface ServiceSystem {
 /** Every system the service runs cover. Releases follow the dates of each vendor. */
 const SYSTEMS: readonly ServiceSystem[] = [
   { image: 'alpine:3.25', manager: OPENRC },
+  { image: 'alpine:3.24', manager: OPENRC },
+  { image: 'alpine:3.23', manager: OPENRC },
+  { image: 'alpine:3.22', manager: OPENRC },
 ];
 
 /**

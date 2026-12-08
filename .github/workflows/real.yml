@@ -179,11 +179,18 @@ jobs:
   # system of test/real/service-runs.mts, with Node.js from that system's own packages. The
   # runner only starts the containers, with the Node.js that .nvmrc names.
   service:
-    name: Service runs
+    name: Service runs${{ matrix.system.name }}
     needs: pack
     # As for the real runs above: a skipped job would count as passed.
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.system.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each image runs on the CPU type of the runner.
+        system:
+          - { runner: ubuntu-latest, name: '' }
+          - { runner: ubuntu-24.04-arm, name: ', arm64' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
