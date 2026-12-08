@@ -2,9 +2,19 @@ name: Release
 
 # A version tag publishes that version to npm and creates the GitHub release. npm trusts
 # this workflow file by name (trusted publishing), so no npm token is stored anywhere.
+#
+# It can also be started by hand for a version tag that has no release yet, for example one
+# whose run failed while a higher version was published:
+#   gh workflow run release.yml -f tag=v4.1.12
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The version tag to release, for example v4.1.12
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -13,10 +23,39 @@ jobs:
   real:
     name: Real run
     uses: ./.github/workflows/real.yml
+    with:
+      ref: ${{ inputs.tag }}
+
+  # npm refuses to publish a version below its latest tag without another tag. Such a
+  # version, released after a higher one, gets the tag previous, and latest stays. This runs
+  # on the commit of the workflow, so a tag made before the rule existed is decided by it too.
+  npm-tag:
+    name: npm tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - name: Decide the tag
+        id: tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        # One command a line, so that a failing one fails the step.
+        run: |
+          latest="$(npm view daemonix@latest version)"
+          tag="$(VERSION="${TAG#v}" LATEST="$latest" node .github/scripts/publish-tag.mts)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   publish:
     name: Publish to npm
-    needs: real
+    needs: [real, npm-tag]
     runs-on: ubuntu-latest
     permissions:
       contents: write # creates the GitHub release
@@ -25,6 +64,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -34,7 +74,7 @@ jobs:
           package-manager-cache: false
       - name: The tag is the package version
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           version="v$(node -p "require('./package.json').version")"
           if [ "$TAG" != "$version" ]; then
@@ -68,11 +108,15 @@ jobs:
           jq -ec 'select(.dsseEnvelope.payloadType == "application/vnd.in-toto+json") | .dsseEnvelope' \
             "$BUNDLE" > "$package.intoto.jsonl"
       - name: Publish that package
-        run: npm publish ./daemonix-*.tgz
+        env:
+          NPM_TAG: ${{ needs.npm-tag.outputs.tag }}
+        run: npm publish --tag "$NPM_TAG" ./daemonix-*.tgz
       - name: GitHub release, with the package and its provenance
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          LATEST: ${{ needs.npm-tag.outputs.tag == 'latest' }}
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --latest="$LATEST" \
             daemonix-*.tgz daemonix-*.tgz.sigstore.json daemonix-*.tgz.intoto.jsonl

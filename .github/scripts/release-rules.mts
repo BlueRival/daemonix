@@ -123,13 +123,17 @@ export function readChangeScope(body: string, defaultScope?: string): Scope {
   return scope.data;
 }
 
+function parseVersion(text: string): Version {
+  const parsed = versionSchema.safeParse(text);
+  if (!parsed.success) {
+    throw new Error(`version "${text}" is not X.Y.Z`);
+  }
+  return parsed.data;
+}
+
 /** The version that follows `current` for a change of the given scope. */
 export function nextVersion(current: string, scope: Scope): string {
-  const now = versionSchema.safeParse(current);
-  if (!now.success) {
-    throw new Error(`version "${current}" is not X.Y.Z`);
-  }
-  const [major, minor, revision] = now.data;
+  const [major, minor, revision] = parseVersion(current);
   const next: Readonly<Record<Scope, Version>> = {
     revision: [major, minor, revision + 1],
     minor: [major, minor + 1, 0],
@@ -161,6 +165,22 @@ export function highestVersion(versions: readonly string[]): string {
     .toSorted(compare);
   const highest = sorted.at(-1);
   return highest === undefined ? '0.0.0' : highest.join('.');
+}
+
+/** The npm tag a release is published under. */
+export type PublishTag = 'latest' | 'previous';
+
+/**
+ * The tag to publish `version` under, given the version npm's latest tag points at now.
+ * npm refuses to publish a version below latest without another tag ("Cannot implicitly
+ * apply the latest tag"), so a version below latest, published later, gets the tag previous.
+ */
+export function publishTag(version: string, latest: string): PublishTag {
+  const order = compare(parseVersion(version), parseVersion(latest));
+  if (order === 0) {
+    throw new Error(`${version} is already on npm`);
+  }
+  return order > 0 ? 'latest' : 'previous';
 }
 
 // The major version a dependency range allows: the first number in it. A range without a
