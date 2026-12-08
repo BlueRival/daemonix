@@ -13,6 +13,14 @@ name: Real runs
 # workflows call this one.
 on:
   workflow_call:
+    inputs:
+      ref:
+        description: >-
+          The tag to pack the package from. Empty: the commit the workflow runs for. The
+          real runs always use the tests of that commit, so an older package is tested by
+          the newest tests.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -24,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       # The latest LTS version of Node.js there is, whatever .nvmrc says.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
