@@ -1219,6 +1219,9 @@ workflow built it, from which commit. To check that a package was built by the r
    `gh workflow run merge.yml -f pull_request=<number>`. The release bot then merges it as soon as the required
    checks pass.
 5. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
+   Releases run one at a time, in the order of their tags: each waits until the one before it has finished, and a
+   release finishes only once npm shows its version. Before it starts, a release checks that the version below it
+   is on npm, and stops if it is not.
    A release that fails, for example because GitHub gave up on one of its jobs, is run again by hand: Actions,
    Release, Run workflow, or `gh workflow run release.yml -f tag=v<version>`. If a higher version reached npm in
    the meantime, the release is published under the npm tag `previous`, and `latest` stays on the higher version.

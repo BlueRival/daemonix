@@ -183,6 +183,26 @@ export function publishTag(version: string, latest: string): PublishTag {
   return order > 0 ? 'latest' : 'previous';
 }
 
+/**
+ * The version just below `version` among the tagged versions, when it is not on npm yet.
+ * Releases are published in the order of their versions, so this one has to wait for it.
+ * Undefined when there is no version below, or it is published.
+ */
+export function unpublishedPredecessor(
+  version: string,
+  tagged: readonly string[],
+  published: readonly string[],
+): string | undefined {
+  const current = versionSchema.parse(version);
+  const below = highestVersion(
+    tagged.filter(tag => {
+      const parsed = versionSchema.safeParse(tag);
+      return parsed.success && compare(parsed.data, current) < 0;
+    }),
+  );
+  return below === '0.0.0' || published.includes(below) ? undefined : below;
+}
+
 // The major version a dependency range allows: the first number in it. A range without a
 // number, such as a tag or an address, stands for itself.
 function majorOf(range: string): string {

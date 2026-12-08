@@ -19,6 +19,13 @@ on:
 permissions:
   contents: read
 
+# One release at a time, in the order the tags were made: each release waits in line until
+# the one before it has finished, and a release finishes only once npm shows its version.
+# So versions reach npm in order, and npm's latest tag only moves up.
+concurrency:
+  group: release
+  queue: max
+
 jobs:
   real:
     name: Real run
@@ -30,7 +37,7 @@ jobs:
   # version, released after a higher one, gets the tag previous, and latest stays. This runs
   # on the commit of the workflow, so a tag made before the rule existed is decided by it too.
   npm-tag:
-    name: npm tag
+    name: Release order and npm tag
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -43,13 +50,26 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci
+      # GitHub does not guarantee the order of the line, so this checks it: the version below
+      # this one must be on npm already. It runs on the commit of the workflow, so the check
+      # also holds for a tag made before it existed.
+      - name: The version below is published
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        # One command a line, so that a failing one fails the step.
+        run: |
+          TAGS="$(git ls-remote --tags --refs origin 'v*')"
+          PUBLISHED="$(npm view daemonix versions --json --prefer-online)"
+          export PUBLISHED
+          VERSION="${TAG#v}" TAGS="$(printf '%s\n' "$TAGS" | sed 's|.*refs/tags/||')" \
+            node .github/scripts/release-order.mts
       - name: Decide the tag
         id: tag
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         # One command a line, so that a failing one fails the step.
         run: |
-          latest="$(npm view daemonix@latest version)"
+          latest="$(npm view daemonix@latest version --prefer-online)"
           tag="$(VERSION="${TAG#v}" LATEST="$latest" node .github/scripts/publish-tag.mts)"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
@@ -111,6 +131,17 @@ jobs:
         env:
           NPM_TAG: ${{ needs.npm-tag.outputs.tag }}
         run: npm publish --tag "$NPM_TAG" ./daemonix-*.tgz
+      # npm takes minutes before it shows a new version. The next release checks that this
+      # one is on npm, so this release ends only once npm shows it: up to 15 minutes, then it
+      # fails.
+      - name: npm shows the version
+        timeout-minutes: 15
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          until npm view "daemonix@$version" version --prefer-online >/dev/null 2>&1; do
+            sleep 15
+          done
+          echo "npm shows daemonix@$version."
       - name: GitHub release, with the package and its provenance
         env:
           GH_TOKEN: ${{ github.token }}
