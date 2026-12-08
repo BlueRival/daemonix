@@ -21,6 +21,12 @@ on:
           the newest tests.
         type: string
         default: ''
+      macos:
+        description: >-
+          Run on macOS too. The release leaves it out: the rule set of main requires the
+          macOS runs of CI on the same code before the merge that makes the release.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -57,25 +63,23 @@ jobs:
   real:
     # The jobs on Linux keep their names without the system: the rule set of the main branch
     # requires them by those names.
-    name: ${{ matrix.system }}Node ${{ matrix.node }}
+    name: ${{ matrix.system.name }}Node ${{ matrix.node }}
     needs: pack
     # Also when packing failed: this job then fails where it fetches the package. A job that
     # is skipped would count as passed.
     if: ${{ !cancelled() }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.system.runner }}
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest, macos-latest, macos-15-intel]
+        system: >-
+          ${{ fromJSON(inputs.macos && '[
+            {"runner": "ubuntu-latest", "name": ""},
+            {"runner": "macos-latest", "name": "macOS arm64, "},
+            {"runner": "macos-15-intel", "name": "macOS Intel, "}
+          ]' || '[{"runner": "ubuntu-latest", "name": ""}]') }}
         # 22.18.0 and 24.0.0: the oldest versions package.json allows, so the claim is tested.
         node: ['22.18.0', 22, '24.0.0', 24, 26]
-        include:
-          - runner: ubuntu-latest
-            system: ''
-          - runner: macos-latest
-            system: 'macOS arm64, '
-          - runner: macos-15-intel
-            system: 'macOS Intel, '
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

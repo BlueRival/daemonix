@@ -1213,8 +1213,9 @@ workflow built it, from which commit. To check that a package was built by the r
    package is then installed and started on each supported version, on a virtual machine and in containers with
    different CPU and memory limits. The number of workers that `'auto'` starts is checked, and so is the heap limit each worker gets.
    So is the replacement of a worker whose memory grows, before it runs out.
-   `npm run test:real` does the runs that need no container on your own machine. The real run is repeated before
-   the package is published.
+   `npm run test:real` does the runs that need no container on your own machine. Every one of these checks, on
+   Linux and on macOS, has to pass before the merge. The real runs on Linux and FreeBSD are repeated before the
+   package is published, with the package built from the tag.
 4. The release bot approves the pull request and merges it as soon as the required checks pass. The rule set of
    `main` requires that approval. A draft waits until it is marked ready. A pull request from a fork is merged by a
    maintainer through the Merge workflow: Actions, Merge, Run workflow, or
@@ -1223,8 +1224,9 @@ workflow built it, from which commit. To check that a package was built by the r
    Releases run one at a time, in the order of their tags: each waits until the one before it has finished, and a
    release finishes only once npm shows its version. Before it starts, a release checks that the version below it
    is on npm, and stops if it is not.
-   A release that fails, for example because GitHub gave up on one of its jobs, is run again by hand: Actions,
-   Release, Run workflow, or `gh workflow run release.yml -f tag=v<version>`. If a higher version reached npm in
+   When GitHub cancels a job of a release or of CI because no runner took it, the Re-run workflow runs the failed
+   jobs again, up to 3 attempts of the run in all. A release that fails for any other reason is run again by hand:
+   Actions, Release, Run workflow, or `gh workflow run release.yml -f tag=v<version>`. If a higher version reached npm in
    the meantime, the release is published under the npm tag `previous`, and `latest` stays on the higher version.
 6. Every other open pull request is rebuilt on the new `main` and gets its next version.
 
