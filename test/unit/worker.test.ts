@@ -55,7 +55,11 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
   it('tells the primary process that app.init() has finished', async () => {
     const { system } = await start({ isPrimary: false, app: makeApp() });
 
-    assert.deepEqual(system.process.sent, [FIRST_PROFILE, INIT_FINISHED]);
+    // The text the README gives, written out, so a change to the message fails here.
+    assert.deepEqual(system.process.sent, [
+      FIRST_PROFILE,
+      { daemonix: 'app.init() finished' },
+    ]);
   });
 
   it('does not tell the primary process that app.init() finished when the app fails to start', async () => {
