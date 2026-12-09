@@ -1252,9 +1252,10 @@ workflow built it, from which commit. To check that a package was built by the r
    package is then installed and started on each supported version, on a virtual machine and in containers with
    different CPU and memory limits. The number of workers that `'auto'` starts is checked, and so is the heap limit each worker gets.
    So is the replacement of a worker whose memory grows, before it runs out.
-   `npm run test:real` does the runs that need no container on your own machine. Every one of these checks, on
-   Linux (x86 and arm64) and on macOS, has to pass before the merge. The real runs on Linux and FreeBSD are repeated before the
-   package is published, with the package built from the tag.
+   `npm run test:real` does the runs that need no container on your own machine. Every check that a pull request
+   runs has to pass before the merge: lint, the type check, the tests and the real runs on Linux (x86 and arm64),
+   macOS and FreeBSD, the service runs, CodeQL, the dependency review and npm audit. The real runs on Linux and
+   FreeBSD are repeated before the package is published, with the package built from the tag.
 4. The release bot approves the pull request and merges it as soon as the required checks pass. The rule set of
    `main` requires that approval. A draft waits until it is marked ready. A pull request from a fork is merged by a
    maintainer through the Merge workflow: Actions, Merge, Run workflow, or
@@ -1270,6 +1271,6 @@ workflow built it, from which commit. To check that a package was built by the r
 6. Every other open pull request is rebuilt on the new `main` and gets its next version.
 
 A pull request from Dependabot needs no scope line. It counts as a revision, and it is merged and released by itself
-once lint passes, and the tests pass on every supported version of Node.js. The one exception is a major update of a
+once every check passes. The one exception is a major update of a
 runtime dependency (an entry under `dependencies` in `package.json`): users of the package install those, so it
 waits for a maintainer to merge it through the Merge workflow.
