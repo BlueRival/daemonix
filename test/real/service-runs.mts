@@ -246,3 +246,28 @@ export function rcdRuns(setup: Setup): readonly Run[] {
     },
   ];
 }
+
+/**
+ * The service run of launchd, on this machine, which must be macOS. It runs as root through
+ * sudo: it adds a daemon to /Library/LaunchDaemons. It runs the app with the Node.js that runs
+ * this script.
+ */
+export function launchdRuns(setup: Setup): readonly Run[] {
+  return [
+    {
+      label:
+        'macOS, launchd: the service starts, stops, restarts, and starts again after a crash of the primary process',
+      command: 'sudo',
+      args: [
+        'env',
+        `NODE=${setup.node}`,
+        'sh',
+        'test/real/services/scenario.sh',
+        'test/real/services/launchd.sh',
+        setup.packageFolder,
+      ],
+      cwd: setup.root,
+      faults: serviceFaults,
+    },
+  ];
+}

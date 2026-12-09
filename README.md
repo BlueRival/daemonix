@@ -507,6 +507,10 @@ OpenRC stops a service of `supervise-daemon` the same way: SIGTERM to the primar
 by default. Set `retry` in the service script to a time longer than `workers.shutdownTimeout`, for example
 `retry="SIGTERM/60"`.
 
+launchd on macOS stops a daemon the same way, and sends SIGKILL `ExitTimeOut` seconds after SIGTERM. Its manual gives
+the default only as "system-defined". Set `ExitTimeOut` in the property list to a time longer than
+`workers.shutdownTimeout`, for example 60.
+
 ### config.exitOnUncaughtException: default true
 
 With `true`, a process exits with code 1 on an uncaught exception, as [Uncaught Exceptions](#uncaught-exceptions)
@@ -665,7 +669,7 @@ code 1.
 Daemonix does not keep the primary process running: that is the job of whatever started Daemonix, such as systemd or
 a container runtime. Set it to start Daemonix again after a failure: `Restart=on-failure` for systemd,
 `--restart on-failure` for Docker, `supervisor=supervise-daemon` for OpenRC, `daemon -r` in the rc.d script on
-FreeBSD. Each takes exit code 1 as a failure.
+FreeBSD, `KeepAlive` with `SuccessfulExit` false for launchd. Each takes exit code 1 as a failure.
 
 **A primary process that is killed.** A primary process killed with SIGKILL, for example by the kernel when the
 system runs out of memory, can do nothing more. Each worker sees its channel to the primary process close, logs it at

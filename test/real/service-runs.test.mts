@@ -9,6 +9,7 @@ import {
 import type { Setup } from './runs.mts';
 import {
   SERVICE_SCRIPT,
+  launchdRuns,
   rcdRuns,
   serviceLimitsRuns,
   serviceRuns,
@@ -316,6 +317,34 @@ describe('the run of rc.d on FreeBSD', () => {
           [
             'test/real/services/scenario.sh',
             'test/real/services/rcd.sh',
+            '.real/node_modules/daemonix',
+          ],
+        ],
+      ],
+    );
+  });
+});
+
+describe('the run of launchd on macOS', () => {
+  it('runs the scenario on this machine as root, with the commands of launchd and this Node.js', () => {
+    assert.deepEqual(
+      launchdRuns(SETUP).map(run => [
+        run.label,
+        run.command,
+        run.cwd,
+        run.args,
+      ]),
+      [
+        [
+          'macOS, launchd: the service starts, stops, restarts, and starts again after a crash of the primary process',
+          'sudo',
+          '/repository',
+          [
+            'env',
+            'NODE=/bin/node',
+            'sh',
+            'test/real/services/scenario.sh',
+            'test/real/services/launchd.sh',
             '.real/node_modules/daemonix',
           ],
         ],

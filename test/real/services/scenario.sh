@@ -1,9 +1,9 @@
 #!/bin/sh
-# Runs the app of service.js as a service, inside a container whose process 1 is the service
-# manager, and prints the notes of what happened, one event a line, and the log of the
-# service on the error stream. The commands of the
-# service manager come from the file the first argument names (openrc.sh); the second
-# argument is the folder of the built daemonix package, inside /app.
+# Runs the app of service.js as a service of a service manager, and prints the notes of what
+# happened, one event a line, and the log of the service on the error stream. The commands of
+# the service manager come from the file the first argument names (openrc.sh, systemd.sh,
+# rcd.sh, launchd.sh); the second argument is the folder of the built daemonix package, in
+# the folder of this repository.
 #
 # Each step waits for the notes the step must produce, not for time: once a second it looks
 # whether they are there, and it gives up after WAIT_LIMIT seconds. The notes then show what
