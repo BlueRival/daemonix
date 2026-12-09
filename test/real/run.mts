@@ -137,6 +137,12 @@ function checkOnThisMachine(setup: Setup): boolean {
   }
 }
 
+// The line of the Node.js that runs this script: the service runs fetch the same line from
+// nodejs.org.
+function nodeMajor(): number {
+  return Number(process.versions.node.split('.')[0]);
+}
+
 function main(argv: readonly string[]): number {
   const commandLine = commandLineSchema.safeParse(argv);
   if (!commandLine.success) {
@@ -153,7 +159,7 @@ function main(argv: readonly string[]): number {
     image === undefined
       ? checkOnThisMachine(setup)
       : image === 'services'
-        ? checkAll(serviceRuns(setup))
+        ? checkAll(serviceRuns(setup, nodeMajor()))
         : containerChecks(setup, image, inPods !== undefined);
   return pass ? 0 : 1;
 }

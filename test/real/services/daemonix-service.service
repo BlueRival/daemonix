@@ -1,0 +1,9 @@
+# The systemd service of the service runs. /etc/default/daemonix-service sets PACKAGE_FOLDER.
+[Unit]
+Description=The app of the Daemonix service runs
+
+[Service]
+EnvironmentFile=/etc/default/daemonix-service
+WorkingDirectory=/app
+ExecStart=/usr/local/bin/node /app/test/real/service.js ${PACKAGE_FOLDER} /var/lib/daemonix-service/notes
+Restart=on-failure
