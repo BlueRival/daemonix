@@ -142,9 +142,13 @@ jobs:
           REPO: ${{ github.repository }}
           RUN: ${{ github.run_id }}
           ATTEMPT: ${{ github.run_attempt }}
+        # A failed call to the GitHub API leaves the run unmeasured: a warning, never a failure.
         run: |
-          JOBS="$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --paginate \
-            --jq '.jobs[] | select(.completed_at != null) | {name, createdAt: .created_at, startedAt: .started_at, completedAt: .completed_at}' |
-            jq -sc .)"
+          if ! FOUND="$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --paginate \
+            --jq '.jobs[] | select(.completed_at != null) | {name, createdAt: .created_at, startedAt: .started_at, completedAt: .completed_at}')"; then
+            echo "::warning::Test time not measured: the GitHub API did not return the jobs of this run."
+            exit 0
+          fi
+          JOBS="$(printf '%s' "$FOUND" | jq -sc .)"
           export JOBS
           node .github/scripts/test-time.mts
