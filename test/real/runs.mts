@@ -324,23 +324,42 @@ const CONTAINER_NOTES_FILE = '/tmp/notes';
 
 /**
  * An init process that runs as PID 1 of a container and starts the primary process: its name
- * in the label of a run, and what docker run takes to start it.
+ * in the label of a run, the options of docker run, and the command in the container before
+ * the command of the app.
  */
 export interface ContainerInit {
   readonly label: string;
   readonly options: readonly string[];
+  readonly command: readonly string[];
 }
 
 /** tini, which Docker starts as PID 1 with --init. */
 export const TINI: ContainerInit = {
   label: 'under tini (docker --init)',
   options: ['--init'],
+  command: [],
+};
+
+/**
+ * dumb-init, from the packages of Debian, which the Node.js images are built on. The shell
+ * installs it, then becomes it: dumb-init is PID 1 and starts the command of the app.
+ */
+export const DUMB_INIT: ContainerInit = {
+  label: 'under dumb-init',
+  options: [],
+  command: [
+    'sh',
+    '-c',
+    'apt-get update -qq && apt-get install -y -qq --no-install-recommends dumb-init >/dev/null && exec dumb-init "$@"',
+    'dumb-init',
+  ],
 };
 
 /** No init process: the primary process is PID 1. */
 export const NO_INIT: ContainerInit = {
   label: 'primary process as PID 1',
   options: [],
+  command: [],
 };
 
 /**
@@ -362,6 +381,7 @@ export function pidOneRuns(
       ...init.options,
       ...mount,
       image,
+      ...init.command,
       'node',
       `test/real/${app.file}`,
       setup.packageFolder,

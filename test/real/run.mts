@@ -54,6 +54,7 @@ import {
   containerRuns,
   hostRuns,
   kubernetesRuns,
+  DUMB_INIT,
   pidOneRuns,
   TINI,
   type Run,
@@ -106,6 +107,8 @@ function containerChecks(
           ...dockerStopRuns(setup, image),
           ...pidOneRuns(setup, image, TINI),
           ...dockerStopRuns(setup, image, TINI),
+          ...pidOneRuns(setup, image, DUMB_INIT),
+          ...dockerStopRuns(setup, image, DUMB_INIT),
         ],
   );
 }

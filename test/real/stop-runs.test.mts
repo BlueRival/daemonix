@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { stopCutOffFaults, stopFinishedFaults } from './checks.mts';
-import { TINI, type Setup } from './runs.mts';
+import { DUMB_INIT, TINI, type Setup } from './runs.mts';
 import {
   DOCKER_STOP_SCRIPT,
   dockerStopRuns,
@@ -63,6 +63,27 @@ describe('the runs that docker stop ends', () => {
     assert.deepEqual(
       runs.map(run => run.faults),
       [stopFinishedFaults, stopCutOffFaults],
+    );
+  });
+});
+
+describe('the runs that docker stop ends, under dumb-init', () => {
+  it('name dumb-init and start the app with the command that installs and starts it', () => {
+    assert.deepEqual(
+      dockerStopRuns(SETUP, 'node:22-slim', DUMB_INIT).map(run => [
+        run.label,
+        run.args.slice(6),
+      ]),
+      [
+        [
+          'node:22-slim, under dumb-init, stopped by docker stop with its default grace period: every worker finishes app.dinit(), then the primary process exits with code 0',
+          ['finishes', '', '', ...DUMB_INIT.command],
+        ],
+        [
+          'node:22-slim, under dumb-init, stopped by docker stop -t 2: app.dinit() never finishes, so Docker kills the container when the grace period is up',
+          ['hangs', '2', '', ...DUMB_INIT.command],
+        ],
+      ],
     );
   });
 });

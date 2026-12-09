@@ -4,6 +4,7 @@ import {
   containerRuns,
   hostRuns,
   kubernetesRuns,
+  DUMB_INIT,
   pidOneRuns,
   TINI,
   type Setup,
@@ -99,6 +100,26 @@ describe('the runs in containers', () => {
           'expected every worker to have an old space limit of 768 MiB',
         ],
       ],
+    );
+  });
+});
+
+describe('the runs in containers under dumb-init', () => {
+  it('start the app with the command that installs dumb-init and starts it as PID 1', () => {
+    const runs = pidOneRuns(SETUP, 'node:22-slim', DUMB_INIT);
+    assert.deepEqual(
+      runs.map(run => run.args.slice(6, 11)),
+      runs.map(() => [
+        'node:22-slim',
+        'sh',
+        '-c',
+        'apt-get update -qq && apt-get install -y -qq --no-install-recommends dumb-init >/dev/null && exec dumb-init "$@"',
+        'dumb-init',
+      ]),
+    );
+    assert.equal(
+      runs[0]?.label,
+      'node:22-slim, under dumb-init: an uncaught exception in the primary process stops its workers with app.dinit(), then ends it with exit code 1',
     );
   });
 });
