@@ -6,7 +6,13 @@ import {
   stopFinishedFaults,
   type Faults,
 } from './checks.mts';
-import { NODE_REPOSITORY, type Run, type Setup } from './runs.mts';
+import {
+  NODE_REPOSITORY,
+  NO_INIT,
+  type ContainerInit,
+  type Run,
+  type Setup,
+} from './runs.mts';
 
 // The stop runs: the mode of stopped.js, and the grace period of the runtime in seconds,
 // absent for its default.
@@ -32,12 +38,13 @@ const STOP_CASES: readonly StopCase[] = [
  * Starts stopped.js in a container, stops it with docker stop once both workers run the
  * app, and prints what the app printed, each line on the stream it was written to. Exits
  * with the exit code of the container. Its arguments are the repository, the image, the
- * package folder, the mode of stopped.js, and the grace period in seconds, empty for the
- * default of Docker. It waits for the line of the app, not for time: once a second it looks
+ * package folder, the mode of stopped.js, the grace period in seconds, empty for the default
+ * of Docker, and the options of docker run that start an init process, empty for none. It
+ * waits for the line of the app, not for time: once a second it looks
  * whether the line is there, or the container has ended without it.
  */
 export const DOCKER_STOP_SCRIPT = [
-  'container=$(docker run --detach --volume "$1:/app:ro" --workdir /app "$2" node test/real/stopped.js "$3" "$4") || exit 1',
+  'container=$(docker run --detach $6 --volume "$1:/app:ro" --workdir /app "$2" node test/real/stopped.js "$3" "$4") || exit 1',
   'until docker logs "$container" 2>/dev/null | grep -q \'^{"workers"\' || [ "$(docker inspect --format \'{{.State.Running}}\' "$container")" != true ]; do sleep 1; done',
   'docker stop ${5:+-t "$5"} "$container" >/dev/null',
   'code=$(docker wait "$container")',
@@ -46,13 +53,21 @@ export const DOCKER_STOP_SCRIPT = [
   'exit "$code"',
 ].join('\n');
 
-/** stopped.js in containers of the given image, which docker stop ends. */
-export function dockerStopRuns(setup: Setup, image: string): readonly Run[] {
+/**
+ * stopped.js in containers of the given image, which docker stop ends, under the init
+ * process, by default none: the primary process is then PID 1.
+ */
+export function dockerStopRuns(
+  setup: Setup,
+  image: string,
+  init: ContainerInit = NO_INIT,
+): readonly Run[] {
+  const under = init === NO_INIT ? image : `${image}, ${init.label}`;
   return STOP_CASES.map(stop => ({
     label:
       stop.graceSeconds === undefined
-        ? `${image}, stopped by docker stop with its default grace period: every worker finishes app.dinit(), then the primary process exits with code 0`
-        : `${image}, stopped by docker stop -t ${String(stop.graceSeconds)}: app.dinit() never finishes, so Docker kills the container when the grace period is up`,
+        ? `${under}, stopped by docker stop with its default grace period: every worker finishes app.dinit(), then the primary process exits with code 0`
+        : `${under}, stopped by docker stop -t ${String(stop.graceSeconds)}: app.dinit() never finishes, so Docker kills the container when the grace period is up`,
     command: 'sh',
     args: [
       '-c',
@@ -63,6 +78,7 @@ export function dockerStopRuns(setup: Setup, image: string): readonly Run[] {
       setup.packageFolder,
       stop.mode,
       stop.graceSeconds === undefined ? '' : String(stop.graceSeconds),
+      init.options.join(' '),
     ],
     cwd: setup.root,
     faults: stop.faults,

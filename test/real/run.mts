@@ -55,6 +55,7 @@ import {
   hostRuns,
   kubernetesRuns,
   pidOneRuns,
+  TINI,
   type Run,
   type Setup,
 } from './runs.mts';
@@ -103,6 +104,8 @@ function containerChecks(
           ...containerRuns(setup, image),
           ...pidOneRuns(setup, image),
           ...dockerStopRuns(setup, image),
+          ...pidOneRuns(setup, image, TINI),
+          ...dockerStopRuns(setup, image, TINI),
         ],
   );
 }
