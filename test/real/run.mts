@@ -71,7 +71,12 @@ import {
   serviceLimitsRuns,
   serviceRuns,
 } from './service-runs.mts';
-import { HANG_LIMIT_MS, runToEnd } from './spawn.mts';
+import {
+  HANG_LIMIT_MS,
+  runAllToEnd,
+  runToEnd,
+  type Outcome,
+} from './spawn.mts';
 import { dockerStopRuns, podStopRuns } from './stop-runs.mts';
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -131,7 +136,11 @@ function containerChecks(
 
 // Runs one case and reports it. Returns true when it did what is wanted.
 function check(run: Run): boolean {
-  const { ran, faults } = runToEnd(run, HANG_LIMIT_MS);
+  return report(run, runToEnd(run, HANG_LIMIT_MS));
+}
+
+// Reports what one case did. Returns true when it did what is wanted.
+function report(run: Run, { ran, faults }: Outcome): boolean {
   const found = [...faults, ...run.faults(ran)];
   const pass = found.length === 0;
   const output = ran.output === '' ? 'no output' : ran.output;
@@ -155,6 +164,26 @@ function addToSummary(run: Run, output: string): void {
 // Every run is done, also after one that failed.
 function checkAll(runs: readonly Run[]): boolean {
   return runs.map(check).every(pass => pass);
+}
+
+// Every run is done, as many at a time as this machine has CPUs, and each is reported as it
+// ends. For runs that do not share anything: each service run has a container of its own.
+async function checkSideBySide(
+  runs: readonly Run[],
+  width: number,
+): Promise<boolean> {
+  const passed: boolean[] = [];
+  await runAllToEnd(runs, {
+    hangLimitMs: HANG_LIMIT_MS,
+    width,
+    onEnd: (index, outcome) => {
+      const run = runs[index];
+      if (run !== undefined) {
+        passed.push(report(run, outcome));
+      }
+    },
+  });
+  return passed.length === runs.length && passed.every(pass => pass);
 }
 
 // The runs on this machine. The app of one of them keeps notes in a file, which gets a
@@ -188,7 +217,7 @@ const SERVICE_MODES = new Map<string, (setup: Setup) => readonly Run[]>([
   ['launchd', launchdRuns],
 ]);
 
-function main(argv: readonly string[]): number {
+async function main(argv: readonly string[]): Promise<number> {
   const commandLine = commandLineSchema.safeParse(argv);
   if (!commandLine.success) {
     console.error(
@@ -206,8 +235,10 @@ function main(argv: readonly string[]): number {
       ? checkOnThisMachine(setup)
       : serviceRunsOf === undefined
         ? containerChecks(setup, image, runtime ?? 'docker')
-        : checkAll(serviceRunsOf(setup));
+        : image === 'services'
+          ? await checkSideBySide(serviceRunsOf(setup), cores)
+          : checkAll(serviceRunsOf(setup));
   return pass ? 0 : 1;
 }
 
-process.exitCode = main(process.argv.slice(2));
+process.exitCode = await main(process.argv.slice(2));
