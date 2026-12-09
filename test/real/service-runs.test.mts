@@ -68,6 +68,15 @@ describe('the service runs', () => {
         'alpine:3.23, OpenRC',
         'alpine:3.22, OpenRC',
         'debian:13, systemd',
+        'debian:12, systemd',
+        'ubuntu:26.04, systemd',
+        'ubuntu:24.04, systemd',
+        'ubuntu:22.04, systemd',
+        'registry.access.redhat.com/ubi10/ubi-init, systemd',
+        'registry.access.redhat.com/ubi9/ubi-init, systemd',
+        'registry.access.redhat.com/ubi8/ubi-init, systemd',
+        'amazonlinux:2023, systemd',
+        'opensuse/leap:16.0, systemd',
       ].map(
         system =>
           `${system}: the service starts, stops, restarts, and starts again after a crash of the primary process`,
@@ -97,7 +106,7 @@ describe('the service runs', () => {
   });
 
   it('boot systemd with the options of Docker it needs, and Node.js of the line asked for from nodejs.org', () => {
-    const args = runs.at(-1)?.args.slice(3) ?? [];
+    const args = runs[4]?.args.slice(3) ?? [];
     assert.deepEqual(
       [args[0], args[1], args[2], args[4], args[5], args[6], args[7]],
       [
@@ -117,7 +126,8 @@ describe('the service runs', () => {
         .includes('base=https://nodejs.org/dist/latest-v26.x'),
     );
     assert.match(args[3] ?? '', /sha256sum -c/u);
-    assert.match(args[3] ?? '', /exec \/lib\/systemd\/systemd$/u);
+    assert.match(args[3] ?? '', /apt-get install .* systemd curl/u);
+    assert.match(args[3] ?? '', /exec \/usr\/lib\/systemd\/systemd$/u);
   });
 });
 
@@ -159,5 +169,21 @@ describe('a service run', () => {
     assert.deepEqual(serviceFaults(notes(NOTES, 1)), [
       'exit code 1, expected exit code 0',
     ]);
+  });
+});
+
+describe('the service runs under systemd', () => {
+  const runs = serviceRuns(SETUP, 26);
+  const boot = (image: string): string =>
+    runs.find(run => run.args[4] === image)?.args[6] ?? '';
+
+  it('install with the package manager of each system', () => {
+    assert.match(boot('ubuntu:22.04'), /apt-get install/u);
+    assert.match(
+      boot('registry.access.redhat.com/ubi8/ubi-init'),
+      /dnf install/u,
+    );
+    assert.match(boot('amazonlinux:2023'), /dnf install/u);
+    assert.match(boot('opensuse/leap:16.0'), /zypper .*install/u);
   });
 });
