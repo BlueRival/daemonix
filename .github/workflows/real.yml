@@ -149,11 +149,20 @@ jobs:
             exit 1
           }
       # Podman comes with the Ubuntu runners. Podman names an image of Docker Hub in full.
+      # Rootless Podman sets a limit only through a cgroup controller that systemd delegates to
+      # the user, and by default systemd delegates no cpuset. The drop-in is the one of Podman's
+      # troubleshooting guide; the user's systemd starts again to take it.
       - name: In containers of Podman, rootless and rootful, with and without CPU and memory limits
         if: runner.os == 'Linux'
         env:
           IMAGE: docker.io/library/node:${{ matrix.node }}-slim
-        run: node test/real/run.mts .real/node_modules/daemonix "$IMAGE" podman
+        run: |
+          sudo mkdir -p /etc/systemd/system/user@.service.d
+          printf '[Service]\nDelegate=memory pids cpu cpuset\n' |
+            sudo tee /etc/systemd/system/user@.service.d/delegate.conf >/dev/null
+          sudo systemctl daemon-reload
+          sudo systemctl restart "user@$(id -u).service"
+          node test/real/run.mts .real/node_modules/daemonix "$IMAGE" podman
 
   # GitHub hosts no BSD runners, so FreeBSD runs in a virtual machine on a Linux runner. Each
   # release FreeBSD still supports, with each Node.js line that FreeBSD packages: the packages
