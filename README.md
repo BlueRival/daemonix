@@ -1254,8 +1254,10 @@ workflow built it, from which commit. To check that a package was built by the r
    So is the replacement of a worker whose memory grows, before it runs out.
    `npm run test:real` does the runs that need no container on your own machine. Every check that a pull request
    runs has to pass before the merge: lint, the type check, the tests and the real runs on Linux (x86 and arm64),
-   macOS and FreeBSD, the service runs, CodeQL, the dependency review and npm audit. The real runs on Linux and
-   FreeBSD are repeated before the package is published, with the package built from the tag.
+   macOS and FreeBSD, the service runs, CodeQL, the dependency review and npm audit. Before the package is published,
+   the release packs it from the tag. When the tag has the same code as the commit whose checks passed, and the
+   package is the same, byte for byte, as the one those real runs installed, that package is published. Otherwise
+   the real runs on Linux and FreeBSD are repeated with the package built from the tag.
    The last job of CI writes into the summary of the run how long the run took, against the limit in
    `.github/test-time.json`. Over the limit is a warning, not a failure: the time depends on how long GitHub takes to
    find runners. The limit only comes down; the job says when it can.
