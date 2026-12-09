@@ -5,6 +5,7 @@
 //   node test/real/run.mts <package folder> services        as a service of each service manager, in
 //                                                            containers whose process 1 it is
 //   node test/real/run.mts <package folder> rc.d            as a service of rc.d, on FreeBSD, as root
+//   node test/real/run.mts <package folder> launchd         as a daemon of launchd, on macOS, through sudo
 //   node test/real/run.mts <package folder> node:22-slim kubernetes
 //                                                            in pods of that image, in the cluster kubectl reaches
 //
@@ -57,7 +58,12 @@ import {
   type Run,
   type Setup,
 } from './runs.mts';
-import { rcdRuns, serviceLimitsRuns, serviceRuns } from './service-runs.mts';
+import {
+  launchdRuns,
+  rcdRuns,
+  serviceLimitsRuns,
+  serviceRuns,
+} from './service-runs.mts';
 import { runToEnd } from './spawn.mts';
 import { dockerStopRuns, podStopRuns } from './stop-runs.mts';
 
@@ -78,6 +84,7 @@ const commandLineSchema = z
     z.tuple([argumentSchema]),
     z.tuple([argumentSchema, z.literal('services')]),
     z.tuple([argumentSchema, z.literal('rc.d')]),
+    z.tuple([argumentSchema, z.literal('launchd')]),
     z.tuple([argumentSchema, argumentSchema]),
     z.tuple([argumentSchema, argumentSchema, z.literal('kubernetes')]),
   ])
@@ -146,11 +153,24 @@ function nodeMajor(): number {
   return Number(process.versions.node.split('.')[0]);
 }
 
+// The service runs of each word that can follow the package folder in place of an image.
+const SERVICE_MODES = new Map<string, (setup: Setup) => readonly Run[]>([
+  [
+    'services',
+    setup => [
+      ...serviceRuns(setup, nodeMajor()),
+      ...serviceLimitsRuns(setup, nodeMajor()),
+    ],
+  ],
+  ['rc.d', rcdRuns],
+  ['launchd', launchdRuns],
+]);
+
 function main(argv: readonly string[]): number {
   const commandLine = commandLineSchema.safeParse(argv);
   if (!commandLine.success) {
     console.error(
-      'usage: node test/real/run.mts <package folder> [services | rc.d | image [kubernetes]]',
+      'usage: node test/real/run.mts <package folder> [services | rc.d | launchd | image [kubernetes]]',
     );
     return 1;
   }
@@ -158,17 +178,13 @@ function main(argv: readonly string[]): number {
   const cores = availableParallelism();
   const setup = { root, cores, node: process.execPath, packageFolder };
   console.log(`${String(cores)} CPUs on this machine`);
+  const serviceRunsOf = SERVICE_MODES.get(image ?? '');
   const pass =
     image === undefined
       ? checkOnThisMachine(setup)
-      : image === 'rc.d'
-        ? checkAll(rcdRuns(setup))
-        : image === 'services'
-          ? checkAll([
-              ...serviceRuns(setup, nodeMajor()),
-              ...serviceLimitsRuns(setup, nodeMajor()),
-            ])
-          : containerChecks(setup, image, inPods !== undefined);
+      : serviceRunsOf === undefined
+        ? containerChecks(setup, image, inPods !== undefined)
+        : checkAll(serviceRunsOf(setup));
   return pass ? 0 : 1;
 }
 

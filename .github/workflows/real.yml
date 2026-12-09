@@ -109,6 +109,11 @@ jobs:
           mv node_modules test/real/node_modules
       - name: On the virtual machine
         run: node test/real/run.mts .real/node_modules/daemonix
+      # GitHub's macOS runners run sudo without a password. The daemon is thrown away with
+      # the runner.
+      - name: As a daemon of launchd
+        if: runner.os == 'macOS'
+        run: node test/real/run.mts .real/node_modules/daemonix launchd
       # GitHub documents no Docker on its macOS runners.
       - name: In containers, with and without CPU and memory limits
         if: runner.os == 'Linux'
