@@ -169,7 +169,7 @@ function systems(nodeMajor: number): readonly ServiceSystem[] {
  * script printed, and exits with its exit code. The arguments are the repository, the image,
  * the options of docker run, the boot command, the ready command and its word, and then the
  * script with its arguments. It waits for the ready word, not for time: once a second it looks, and it
- * gives up after 120 seconds with the log of the container.
+ * gives up after 300 tries (5 minutes or more) with the log of the container.
  */
 export const SERVICE_SCRIPT = [
   '# $3 is a list of options, so it is split into words.',
@@ -178,7 +178,7 @@ export const SERVICE_SCRIPT = [
   'waited=0',
   'until [ "$(docker exec "$container" sh -c "$5" 2>/dev/null)" = "$6" ]; do',
   '  waited=$((waited + 1))',
-  '  if [ "$waited" -ge 120 ]; then docker logs --tail 30 "$container" >&2; exit 1; fi',
+  '  if [ "$waited" -ge 300 ]; then docker logs --tail 30 "$container" >&2; exit 1; fi',
   '  sleep 1',
   'done',
   'shift 6',
