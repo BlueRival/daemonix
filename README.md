@@ -351,9 +351,9 @@ The number of worker processes: `'auto'`, or a whole number from 1 to 4096.
 machine, and a container:
 
 1. If a CPU limit applies to the process, the limit is the count, rounded up. A limit of 2.5 CPUs counts as 3, and
-   a limit of 0.5 CPU counts as 1. This is the limit set by Docker `--cpus`, Kubernetes `resources.limits.cpu`, systemd
-   `CPUQuota=`, or an ECS task. Daemonix reads it from the Linux cgroup files, at every level from the process's own
-   cgroup up to the root, and uses the smallest one.
+   a limit of 0.5 CPU counts as 1. This is the limit set by Docker or Podman `--cpus`, Kubernetes
+   `resources.limits.cpu`, systemd `CPUQuota=`, or an ECS task. Daemonix reads it from the Linux cgroup files, at every
+   level from the process's own cgroup up to the root, and uses the smallest one.
 2. If no limit applies, the count is the number of CPUs the process can run on, from
    [`os.availableParallelism()`](https://nodejs.org/api/os.html#osavailableparallelism).
 3. A count of 1 becomes 2.
@@ -1192,7 +1192,8 @@ Things to do:
   With the name of a Node.js image, `node test/real/run.mts <package folder> node:26-slim`, it runs the package in
   containers of that image instead: under CPU and memory limits, and with an uncaught exception in a primary process
   that is PID 1, and stopped by `docker stop` within its grace period and past it. The last two also run under tini,
-  with `docker run --init`, and under dumb-init. With `kubernetes` after the image, it
+  with `docker run --init`, and under dumb-init. With `podman` after the image, it runs the containers under CPU and
+  memory limits with Podman, rootless and rootful. With `kubernetes` after the image, it
   runs the same in pods of the Kubernetes cluster that `kubectl` reaches, with the limits set as resources of the pod,
   and stops an app by deleting its pod; CI makes that cluster with kind. With `services` in place of the image, it
   runs the package as a service of each service manager that `test/real/service-runs.mts` lists, in a container whose

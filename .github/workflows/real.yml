@@ -7,9 +7,9 @@ name: Real runs
 # stop() and waitForShutdown(), a worker that cannot be started, a log function that fails,
 # what Daemonix logs without a log function, an app that breaks the contract, an app whose
 # init() never reports, and an uncaught exception in the primary process. The same on FreeBSD,
-# in a virtual machine, with the tests. In containers of Docker and in pods of Kubernetes, on
-# Linux only:
-# the number of workers and the heap limit, with and without CPU and memory limits. As a
+# in a virtual machine, with the tests. In containers of Docker and of Podman, and in pods of
+# Kubernetes, on Linux only: the number of workers and the heap limit, with and without CPU and
+# memory limits. As a
 # service of real service managers, in containers whose process 1 they are. Other workflows
 # call this one.
 on:
