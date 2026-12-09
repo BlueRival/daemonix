@@ -40,6 +40,32 @@ const OPENRC: Manager = {
   commands: 'openrc.sh',
 };
 
+// s6-overlay of a fixed release, from its GitHub releases, each tarball checked against the
+// .sha256 file next to it; Node.js, and xz for the tarballs, from Alpine's own packages. The
+// service is defined before s6-overlay starts, which compiles every service it finds, so the
+// commands of s6.sh need not change the compiled services. Booted means that s6-overlay has
+// started the services of its own stage 2.
+const S6_OVERLAY: Manager = {
+  name: 's6-overlay',
+  options: '',
+  boot: [
+    'apk add -q nodejs xz || exit 1',
+    'base=https://github.com/just-containers/s6-overlay/releases/download/v3.2.3.2',
+    'cd /tmp || exit 1',
+    'for file in s6-overlay-noarch.tar.xz "s6-overlay-$(uname -m).tar.xz"; do',
+    '  wget -q "$base/$file" "$base/$file.sha256" || exit 1',
+    '  sha256sum -c "$file.sha256" >/dev/null || exit 1',
+    '  tar -C / -Jxpf "$file" || exit 1',
+    'done',
+    'cp -R /app/test/real/services/s6-rc.d/daemonix-service /etc/s6-overlay/s6-rc.d/ || exit 1',
+    'exec /init',
+  ].join('\n'),
+  ready:
+    '/command/s6-rc -a list 2>/dev/null | grep -qx legacy-services && echo booted',
+  readyWord: 'booted',
+  commands: 's6.sh',
+};
+
 // How each family of systems installs what the systemd runs need: systemd where the image
 // lacks it, and what fetching Node.js needs: curl, the certificates, tar, xz, and libatomic,
 // which the Node.js of nodejs.org needs to start. Each from the system's own packages.
@@ -117,6 +143,7 @@ function systems(nodeMajor: number): readonly ServiceSystem[] {
       image: 'opensuse/leap:16.0',
       manager: systemd(INSTALL.zypper, nodeMajor),
     },
+    { image: 'alpine:3.25', manager: S6_OVERLAY },
   ];
 }
 

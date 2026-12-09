@@ -1,0 +1,6 @@
+#!/bin/sh
+# The service of the service runs under s6-overlay, a longrun: s6 starts it again after every
+# exit. /etc/daemonix-service/package names the folder of the built daemonix package, which
+# s6.sh writes there.
+exec >>/var/log/daemonix-service.log 2>&1
+exec /usr/bin/node /app/test/real/service.js "/app/$(cat /etc/daemonix-service/package)" /var/lib/daemonix-service/notes
