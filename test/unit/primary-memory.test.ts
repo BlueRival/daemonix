@@ -118,6 +118,26 @@ describe('the primary process: the memory of the workers', () => {
     ]);
   });
 
+  it('stops the worker once any new worker has finished app.init(), not only its replacement', async () => {
+    const { system, log, first, second, sendHeap, newest } = await startTwo();
+    system.cluster.initFinishes = false;
+    sendHeap(first, GROWING_TO_RESTART);
+    const replacement = newest();
+    system.cluster.exit(second);
+    system.timers.fire(RESTART_TIMEOUT);
+    const restarted = newest();
+    assert.notEqual(restarted, replacement);
+
+    system.cluster.send(restarted, INIT_FINISHED);
+
+    assert.deepEqual(first.signals, ['SIGTERM']);
+    assert.deepEqual(replacement.signals, []);
+    assert.deepEqual(log.lines.at(-2), {
+      level: 'info',
+      message: `worker ${String(restarted.process.pid)} finished app.init(), stopping worker 100, which it replaces`,
+    });
+  });
+
   it('starts one replacement per worker, however many more projections come', async () => {
     const { system, first, sendHeap } = await startTwo();
     system.cluster.initFinishes = false;

@@ -34,6 +34,18 @@ describe('the old space limit a worker was started with', () => {
     assert.equal(limit('--max-semi-space-size=4', '--inspect'), undefined);
   });
 
+  it('is not read from other heap options, such as --max-heap-size', () => {
+    assert.equal(
+      limit('--max-heap-size=512', '--max-heap-size=256'),
+      undefined,
+    );
+    assert.equal(limit(undefined, '--max-semi-space-size=64'), undefined);
+    assert.equal(
+      limit(undefined, '--max-heap-size=256', '--max-old-space-size=64'),
+      64,
+    );
+  });
+
   it('is the size given on the command line or in NODE_OPTIONS, in MiB', () => {
     assert.equal(limit(undefined, '--max-old-space-size=64'), 64);
     assert.equal(limit('--trace-gc --max-old-space-size=768'), 768);

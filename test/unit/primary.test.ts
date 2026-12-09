@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import type { WorkersConfig } from '../../src/config';
+import type { Daemonix } from '../../src/daemonix';
 import { INIT_FINISHED } from '../../src/messages';
-import { NOT_AN_ERROR, PRIMARY_PID, type MockWorker } from './mocks';
+import {
+  NOT_AN_ERROR,
+  PRIMARY_PID,
+  promiseCallbacksHaveRun,
+  type MockWorker,
+} from './mocks';
 import { create, start, type Started } from './setup';
 
 const RESTART_TIMEOUT = 1000;
@@ -62,6 +68,26 @@ describe('the primary process: starting workers', () => {
     assert.equal(
       log.messages[1],
       'auto worker count: 8 (availableParallelism)',
+    );
+  });
+
+  it('logs the auto count once, at level info, also when a worker is replaced', async () => {
+    const { system, log } = await start({ isPrimary: true, cores: 2 });
+    const [first] = system.cluster.forked;
+    assert.ok(first !== undefined);
+
+    system.cluster.exit(first);
+    system.timers.fire(RESTART_TIMEOUT);
+
+    assert.equal(system.cluster.forked.length, 3);
+    assert.deepEqual(
+      log.lines.filter(line => line.message.startsWith('auto worker count')),
+      [
+        {
+          level: 'info',
+          message: 'auto worker count: 2 (availableParallelism)',
+        },
+      ],
     );
   });
 
@@ -663,6 +689,27 @@ describe('the primary process: an uncaught exception', () => {
     assert.deepEqual(system.process.exits, [1]);
   });
 
+  it('logs the warning at the start and at each uncaught exception when exitOnUncaughtException is off', async () => {
+    const warning =
+      'DAEMONIX RUNNING WITH exitOnUncaughtException set to FALSE. THIS SHOULD ONLY BE USED FOR DEBUG AND TESTING. DO NOT RUN THIS IN PRODUCTION.';
+    const { system, log } = await start({
+      isPrimary: true,
+      exitOnUncaughtException: false,
+      workers: { count: 1 },
+    });
+
+    system.process.throwUncaught(failure);
+    system.process.throwUncaught(failure);
+
+    assert.deepEqual(log.at('error'), [
+      warning,
+      warning,
+      `UNCAUGHT EXCEPTION: ${failure.message}`,
+      warning,
+      `UNCAUGHT EXCEPTION: ${failure.message}`,
+    ]);
+  });
+
   it('keeps running when exitOnUncaughtException is off', async () => {
     const { system } = await start({
       isPrimary: true,
@@ -782,5 +829,62 @@ describe('the primary process: a worker whose app.init() does not finish', () =>
     system.cluster.reportFailedStart(failed, new Error('EAGAIN'));
 
     assert.deepEqual(system.timers.delays, [RESTART_TIMEOUT]);
+  });
+});
+
+// Notes the name of each method whose promise settled, either way.
+function noteReports(daemonix: Daemonix): readonly string[] {
+  const reported: string[] = [];
+  const note = (method: string) => () => {
+    reported.push(method);
+  };
+  daemonix.stop().then(note('stop'), note('stop'));
+  daemonix
+    .waitForShutdown()
+    .then(note('waitForShutdown'), note('waitForShutdown'));
+  return reported;
+}
+
+describe('the primary process: a forced shutdown or a failure', () => {
+  it('reports nothing to stop() or waitForShutdown() when a second signal kills the workers', async () => {
+    const started = await start({ isPrimary: true, workers: { count: 2 } });
+    const reported = noteReports(started.daemonix);
+
+    started.system.process.signal('SIGTERM');
+    await promiseCallbacksHaveRun();
+
+    assert.deepEqual(started.system.process.kills, [
+      { pid: PRIMARY_PID, signal: 'SIGKILL' },
+    ]);
+    assert.deepEqual(reported, []);
+  });
+
+  it('reports nothing to stop() or waitForShutdown() when workers.shutdownTimeout kills the workers', async () => {
+    const started = await start({
+      isPrimary: true,
+      workers: { count: 2, shutdownTimeout: 500 },
+    });
+    const reported = noteReports(started.daemonix);
+
+    started.system.timers.fire(500);
+    await promiseCallbacksHaveRun();
+
+    assert.deepEqual(started.system.process.kills, [
+      { pid: PRIMARY_PID, signal: 'SIGKILL' },
+    ]);
+    assert.deepEqual(reported, []);
+  });
+
+  it('reports nothing to stop() or waitForShutdown() when an uncaught exception ends the process', async () => {
+    const started = await start({ isPrimary: true, workers: { count: 2 } });
+    const reported = noteReports(started.daemonix);
+
+    started.system.process.throwUncaught(new Error('primary broke'));
+    started.system.cluster.exitAll();
+    started.system.timers.passEventLoop();
+    await promiseCallbacksHaveRun();
+
+    assert.deepEqual(started.system.process.exits, [1]);
+    assert.deepEqual(reported, []);
   });
 });

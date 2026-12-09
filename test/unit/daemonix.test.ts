@@ -23,8 +23,9 @@ function callUntyped(
   daemonix: Daemonix,
   method: (typeof METHODS)[number],
   given: Unchecked,
-): void {
-  Reflect.apply(daemonix[method], daemonix, [given]);
+): string {
+  // typeof: 'undefined' for nothing, 'object' for a promise.
+  return typeof Reflect.apply(daemonix[method], daemonix, [given]);
 }
 
 describe('Daemonix', () => {
@@ -170,6 +171,35 @@ describe('Daemonix with callbacks', () => {
     });
 
     assert.deepEqual(reported, [null, CONSTANTS.PROCESS_TYPES.PRIMARY]);
+  });
+
+  it('returns nothing from a method given a callback', async () => {
+    const { daemonix, system } = create({
+      isPrimary: true,
+      workers: { count: 1 },
+    });
+    // Called untyped: the types say void, and this checks the value itself.
+    const returned: string[] = [];
+
+    await new Promise<void>(resolve => {
+      returned.push(
+        callUntyped(daemonix, 'run', () => {
+          resolve();
+        }),
+      );
+    });
+    const reported = new Promise<void>(resolve => {
+      returned.push(
+        callUntyped(daemonix, 'stop', () => {}),
+        callUntyped(daemonix, 'waitForShutdown', () => {
+          resolve();
+        }),
+      );
+    });
+    system.cluster.exitAll();
+    await reported;
+
+    assert.deepEqual(returned, ['undefined', 'undefined', 'undefined']);
   });
 
   it('reports the error of a second run()', async () => {
@@ -491,6 +521,27 @@ describe('Daemonix: the log function', () => {
     system.timers.passEventLoop();
     assert.deepEqual(system.errors, []);
     assert.deepEqual(system.process.exits, [1]);
+  });
+
+  it('does not wait for a promise from the log function: a worker exits while every line is still pending', async () => {
+    const system = new MockSystem({ isPrimary: false });
+    const pending: string[] = [];
+    // The types say a log function returns nothing. Code in JavaScript can still give one
+    // that returns a promise, and this one never settles: a line it would write later is lost.
+    const neverSettles = async (_level: string, message: string) => {
+      pending.push(message);
+      await new Promise<void>(() => {});
+    };
+    const config = { log: neverSettles };
+    const daemonix = new Daemonix(asyncApp(), config, system);
+
+    await daemonix.run();
+    system.process.signal('SIGTERM');
+    await daemonix.waitForShutdown();
+    system.timers.passEventLoop();
+
+    assert.deepEqual(system.process.exits, [0]);
+    assert.ok(pending.includes('starting app.dinit()'));
   });
 });
 
