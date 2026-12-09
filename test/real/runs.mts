@@ -302,18 +302,50 @@ function memoryCases(cores: number): readonly ContainerCase[] {
 }
 
 /**
- * The runs of app.js in containers of the given image: with no limit, and under each CPU
- * and memory limit. The repository is mounted read-only, so the container runs the same
- * app and the same package as this machine.
+ * A container runtime whose run command takes the options of docker run: how the label of a
+ * run starts, and the command before `run`.
  */
-export function containerRuns(setup: Setup, image: string): readonly Run[] {
+export interface ContainerRuntime {
+  readonly label: string;
+  readonly command: readonly [string, ...string[]];
+}
+
+/** Docker. */
+export const DOCKER: ContainerRuntime = { label: '', command: ['docker'] };
+
+/**
+ * Podman as this user. It puts the limits of a container in the cgroup subtree that systemd
+ * delegates to the user.
+ */
+export const PODMAN_ROOTLESS: ContainerRuntime = {
+  label: 'podman rootless, ',
+  command: ['podman'],
+};
+
+/** Podman as root, through sudo. */
+export const PODMAN_ROOTFUL: ContainerRuntime = {
+  label: 'podman rootful, ',
+  command: ['sudo', 'podman'],
+};
+
+/**
+ * The runs of app.js in containers of the given image and runtime, by default Docker: with
+ * no limit, and under each CPU and memory limit. The repository is mounted read-only, so the
+ * container runs the same app and the same package as this machine.
+ */
+export function containerRuns(
+  setup: Setup,
+  image: string,
+  runtime: ContainerRuntime = DOCKER,
+): readonly Run[] {
   const mount = ['--volume', `${setup.root}:/app:ro`, '--workdir', '/app'];
   const app = [image, 'node', 'test/real/app.js', setup.packageFolder];
   const cases = [...cpuCases(setup.cores), ...memoryCases(setup.cores)];
+  const [command, ...before] = runtime.command;
   return cases.map(({ options, limits }) => ({
-    label: `${image} ${options.length === 0 ? 'no limit' : options.join(' ')}`,
-    command: 'docker',
-    args: ['run', '--rm', ...options, ...mount, ...app],
+    label: `${runtime.label}${image} ${options.length === 0 ? 'no limit' : options.join(' ')}`,
+    command,
+    args: [...before, 'run', '--rm', ...options, ...mount, ...app],
     cwd: setup.root,
     faults: appFaults(limits),
   }));

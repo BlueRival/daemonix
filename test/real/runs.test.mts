@@ -6,6 +6,8 @@ import {
   kubernetesRuns,
   DUMB_INIT,
   pidOneRuns,
+  PODMAN_ROOTFUL,
+  PODMAN_ROOTLESS,
   TINI,
   type Setup,
 } from './runs.mts';
@@ -25,6 +27,26 @@ const WRONG = {
     '{"workers":1,"source":"none","memoryMiB":2,"heapMiB":[1],"oldSpaceMiB":[1],"primaryHeapMiB":1}',
   errors: '',
 };
+
+describe('the runs in containers of Podman', () => {
+  it('are the same runs, named by the runtime, rootless as this user and rootful through sudo', () => {
+    const docker = containerRuns(SETUP, 'node:22-slim');
+    const rootless = containerRuns(SETUP, 'node:22-slim', PODMAN_ROOTLESS);
+    const rootful = containerRuns(SETUP, 'node:22-slim', PODMAN_ROOTFUL);
+    assert.deepEqual(
+      rootless.map(run => [run.command, run.label, run.args]),
+      docker.map(run => ['podman', `podman rootless, ${run.label}`, run.args]),
+    );
+    assert.deepEqual(
+      rootful.map(run => [run.command, run.label, run.args]),
+      docker.map(run => [
+        'sudo',
+        `podman rootful, ${run.label}`,
+        ['podman', ...run.args],
+      ]),
+    );
+  });
+});
 
 describe('the runs in containers', () => {
   const runs = containerRuns(SETUP, 'node:22-slim');

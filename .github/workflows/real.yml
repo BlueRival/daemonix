@@ -148,6 +148,12 @@ jobs:
             kubectl get events --all-namespaces --sort-by=.lastTimestamp | tail -n 40
             exit 1
           }
+      # Podman comes with the Ubuntu runners. Podman names an image of Docker Hub in full.
+      - name: In containers of Podman, rootless and rootful, with and without CPU and memory limits
+        if: runner.os == 'Linux'
+        env:
+          IMAGE: docker.io/library/node:${{ matrix.node }}-slim
+        run: node test/real/run.mts .real/node_modules/daemonix "$IMAGE" podman
 
   # GitHub hosts no BSD runners, so FreeBSD runs in a virtual machine on a Linux runner. Each
   # release FreeBSD still supports, with each Node.js line that FreeBSD packages: the packages
