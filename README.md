@@ -678,7 +678,7 @@ event loop cannot run a timer, so a `/bin/sh` process that the worker starts wri
 second after `workers.shutdownTimeout`. One case is out of reach: in a container
 where the primary process is the first process, PID 1, the kernel kills every other process in the container when it
 exits, so the workers end without `app.dinit()`. The same holds under an init process that exits with its child, such
-as tini, which `docker run --init` starts as PID 1.
+as tini, which `docker run --init` starts as PID 1, or dumb-init.
 
 With `exitOnUncaughtException: false`, nothing of this happens: the exception is logged and the process keeps
 running.
@@ -1184,7 +1184,7 @@ Things to do:
   With the name of a Node.js image, `node test/real/run.mts <package folder> node:26-slim`, it runs the package in
   containers of that image instead: under CPU and memory limits, and with an uncaught exception in a primary process
   that is PID 1, and stopped by `docker stop` within its grace period and past it. The last two also run under tini,
-  with `docker run --init`. With `kubernetes` after the image, it
+  with `docker run --init`, and under dumb-init. With `kubernetes` after the image, it
   runs the same in pods of the Kubernetes cluster that `kubectl` reaches, with the limits set as resources of the pod,
   and stops an app by deleting its pod; CI makes that cluster with kind. With `services` in place of the image, it
   runs the package as a service of each service manager that `test/real/service-runs.mts` lists, in a container whose

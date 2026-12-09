@@ -39,14 +39,16 @@ const STOP_CASES: readonly StopCase[] = [
  * app, and prints what the app printed, each line on the stream it was written to. Exits
  * with the exit code of the container. Its arguments are the repository, the image, the
  * package folder, the mode of stopped.js, the grace period in seconds, empty for the default
- * of Docker, and the options of docker run that start an init process, empty for none. It
- * waits for the line of the app, not for time: once a second it looks
+ * of Docker, the options of docker run that start an init process, empty for none, and then
+ * the command that starts the init process in the container, if any. It waits for the line of the app, not for time: once a second it looks
  * whether the line is there, or the container has ended without it.
  */
 export const DOCKER_STOP_SCRIPT = [
-  'container=$(docker run --detach $6 --volume "$1:/app:ro" --workdir /app "$2" node test/real/stopped.js "$3" "$4") || exit 1',
+  'repository=$1 image=$2 package=$3 mode=$4 grace=$5 options=$6',
+  'shift 6',
+  'container=$(docker run --detach $options --volume "$repository:/app:ro" --workdir /app "$image" "$@" node test/real/stopped.js "$package" "$mode") || exit 1',
   'until docker logs "$container" 2>/dev/null | grep -q \'^{"workers"\' || [ "$(docker inspect --format \'{{.State.Running}}\' "$container")" != true ]; do sleep 1; done',
-  'docker stop ${5:+-t "$5"} "$container" >/dev/null',
+  'docker stop ${grace:+-t "$grace"} "$container" >/dev/null',
   'code=$(docker wait "$container")',
   'docker logs "$container"',
   'docker rm "$container" >/dev/null',
@@ -79,6 +81,7 @@ export function dockerStopRuns(
       stop.mode,
       stop.graceSeconds === undefined ? '' : String(stop.graceSeconds),
       init.options.join(' '),
+      ...init.command,
     ],
     cwd: setup.root,
     faults: stop.faults,
