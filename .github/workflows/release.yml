@@ -27,8 +27,74 @@ concurrency:
   queue: max
 
 jobs:
+  # The rule set of main requires every check of CI on the commit it merges, and a merge of a
+  # branch that is up to date with main has the code of that commit. When the tag has the same
+  # code as a commit whose CI passed, and the package packed from the tag is the same, byte for
+  # byte, as the one those real runs installed, they are not repeated. Otherwise, for example
+  # for an old tag whose CI kept its package one day only, the real runs below run again.
+  tested:
+    name: Tested before the merge
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the runs of CI and their packages
+      pull-requests: read # the pull request that the tag merged
+    outputs:
+      tested: ${{ steps.same.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: The same code and package as a commit whose CI passed
+        id: same
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          tested() {
+            echo "tested=$1" >> "$GITHUB_OUTPUT"
+            echo "$2"
+            exit 0
+          }
+          sha="$(git rev-parse HEAD)"
+          head="$(gh api "repos/$REPO/commits/$sha/pulls" \
+            --jq ".[] | select(.merge_commit_sha == \"$sha\") | .head.sha" | head -n 1)"
+          [ -n "$head" ] || tested false "No pull request merged as $sha."
+          tree="$(gh api "repos/$REPO/git/commits/$sha" --jq .tree.sha)"
+          head_tree="$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha)"
+          [ "$tree" = "$head_tree" ] || tested false "$sha does not have the code of $head."
+          # Filtered with jq: gh run list --status together with --commit finds no run.
+          run="$(gh run list --repo "$REPO" --workflow ci.yml --commit "$head" \
+            --json databaseId,conclusion --jq '[.[] | select(.conclusion == "success")][0].databaseId // empty')"
+          [ -n "$run" ] || tested false "CI did not pass on $head."
+          gh run download "$run" --repo "$REPO" --name package --dir "$RUNNER_TEMP/tested" ||
+            tested false "The package of CI run $run is gone."
+          npm ci
+          npm pack
+          ours="$(sha256sum daemonix-*.tgz | cut -d ' ' -f 1)"
+          theirs="$(sha256sum "$RUNNER_TEMP"/tested/daemonix-*.tgz | cut -d ' ' -f 1)"
+          [ "$ours" = "$theirs" ] || tested false "The package differs from the one of CI run $run."
+          tested true "CI run $run passed on $head, which has the same code, with the same package, $ours."
+      # The one package the real runs of CI installed and ran.
+      - if: steps.same.outputs.tested == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: daemonix-*.tgz
+          if-no-files-found: error
+          retention-days: 1
+
   real:
     name: Real run
+    needs: tested
+    # Also when the job above failed: then nothing says the code was tested.
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     uses: ./.github/workflows/real.yml
     with:
       ref: ${{ inputs.tag }}
@@ -76,7 +142,11 @@ jobs:
 
   publish:
     name: Publish to npm
-    needs: [real, npm-tag]
+    needs: [tested, real, npm-tag]
+    # Once the real runs passed, or once CI passed them on the same code and package.
+    if: >-
+      !cancelled() && needs.npm-tag.result == 'success' &&
+      (needs.real.result == 'success' || needs.tested.outputs.tested == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: write # creates the GitHub release
