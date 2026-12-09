@@ -66,6 +66,21 @@ const S6_OVERLAY: Manager = {
   commands: 's6.sh',
 };
 
+// supervisord and Node.js from Alpine's own packages, with the configuration of the service
+// runs. Booted means that supervisorctl reaches supervisord.
+const SUPERVISORD: Manager = {
+  name: 'supervisord',
+  options: '',
+  boot: [
+    'apk add -q nodejs supervisor || exit 1',
+    'exec supervisord -c /app/test/real/services/supervisord.conf',
+  ].join('\n'),
+  ready:
+    "supervisorctl -c /app/test/real/services/supervisord.conf pid 2>/dev/null | grep -q '^[0-9]' && echo booted",
+  readyWord: 'booted',
+  commands: 'supervisord.sh',
+};
+
 // How each family of systems installs what the systemd runs need: systemd where the image
 // lacks it, and what fetching Node.js needs: curl, the certificates, tar, xz, and libatomic,
 // which the Node.js of nodejs.org needs to start. Each from the system's own packages.
@@ -144,6 +159,7 @@ function systems(nodeMajor: number): readonly ServiceSystem[] {
       manager: systemd(INSTALL.zypper, nodeMajor),
     },
     { image: 'alpine:3.25', manager: S6_OVERLAY },
+    { image: 'alpine:3.25', manager: SUPERVISORD },
   ];
 }
 
