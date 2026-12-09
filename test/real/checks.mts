@@ -24,6 +24,11 @@ export interface Limits {
   readonly cpuLimit?: number;
   /** The memory limit the process must see, in MiB. Absent when the run sets none. */
   readonly memoryMiB?: number;
+  /**
+   * The least memory the process must see, in MiB, for a limit that may be above the memory
+   * of the machine: the process then sees what the machine has.
+   */
+  readonly leastMemoryMiB?: number;
   /** The value of --max-old-space-size, in MiB. Absent when the run sets none. */
   readonly heapOption?: number;
 }
@@ -145,15 +150,25 @@ function heapRange(
   return [Math.ceil(old), Math.floor(old * WITH_YOUNG_PART)];
 }
 
-function memoryChecks(report: AppReport, wanted?: number): readonly Check[] {
-  if (wanted === undefined) {
-    return [];
-  }
+function memoryChecks(report: AppReport, limits: Limits): readonly Check[] {
+  const { memoryMiB, leastMemoryMiB } = limits;
   return [
-    [
-      report.memoryMiB === wanted,
-      `expected to see ${String(wanted)} MiB of memory`,
-    ],
+    ...(memoryMiB === undefined
+      ? []
+      : [
+          [
+            report.memoryMiB === memoryMiB,
+            `expected to see ${String(memoryMiB)} MiB of memory`,
+          ] as const,
+        ]),
+    ...(leastMemoryMiB === undefined
+      ? []
+      : [
+          [
+            report.memoryMiB >= leastMemoryMiB,
+            `expected to see at least ${String(leastMemoryMiB)} MiB of memory`,
+          ] as const,
+        ]),
   ];
 }
 
@@ -174,7 +189,7 @@ function reportChecks(limits: Limits, report: AppReport): readonly Check[] {
   return [
     [report.workers === workers, `expected ${String(workers)} workers`],
     [report.source === source, `expected source ${source}`],
-    ...memoryChecks(report, limits.memoryMiB),
+    ...memoryChecks(report, limits),
     [report.heapMiB.length === 1, 'expected one heap limit for all workers'],
     [
       report.heapMiB.every(heap => heap === report.primaryHeapMiB),
