@@ -225,3 +225,24 @@ export function serviceLimitsRuns(
     },
   ];
 }
+
+/**
+ * The service run of rc.d, on this machine, which must be FreeBSD. It needs root: it adds the
+ * service to /usr/local/etc/rc.d.
+ */
+export function rcdRuns(setup: Setup): readonly Run[] {
+  return [
+    {
+      label:
+        'FreeBSD, rc.d: the service starts, stops, restarts, and starts again after a crash of the primary process',
+      command: 'sh',
+      args: [
+        'test/real/services/scenario.sh',
+        'test/real/services/rcd.sh',
+        setup.packageFolder,
+      ],
+      cwd: setup.root,
+      faults: serviceFaults,
+    },
+  ];
+}

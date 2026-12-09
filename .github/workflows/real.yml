@@ -174,6 +174,9 @@ jobs:
             npm ci --omit=dev --ignore-scripts
             mv node_modules test/real/node_modules
             node test/real/run.mts .real/node_modules/daemonix
+            # As a service of rc.d. It adds the service to the system, and the virtual
+            # machine is thrown away after the job.
+            node test/real/run.mts .real/node_modules/daemonix rc.d
 
   # Daemonix as a service of a real service manager, which is process 1 of a container: each
   # system of test/real/service-runs.mts, with Node.js from that system's own packages. The

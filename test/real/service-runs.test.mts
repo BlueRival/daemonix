@@ -9,6 +9,7 @@ import {
 import type { Setup } from './runs.mts';
 import {
   SERVICE_SCRIPT,
+  rcdRuns,
   serviceLimitsRuns,
   serviceRuns,
   systemdLimitCases,
@@ -298,6 +299,26 @@ describe('the run of systemd limits', () => {
         'CPUQuota=250%: no report',
         'MemoryMax=1G: no report',
         'MemoryMax=2G Environment=NODE_OPTIONS=--max-old-space-size=768: no report',
+      ],
+    );
+  });
+});
+
+describe('the run of rc.d on FreeBSD', () => {
+  it('runs the scenario on this machine with the commands of rc.d', () => {
+    assert.deepEqual(
+      rcdRuns(SETUP).map(run => [run.label, run.command, run.cwd, run.args]),
+      [
+        [
+          'FreeBSD, rc.d: the service starts, stops, restarts, and starts again after a crash of the primary process',
+          'sh',
+          '/repository',
+          [
+            'test/real/services/scenario.sh',
+            'test/real/services/rcd.sh',
+            '.real/node_modules/daemonix',
+          ],
+        ],
       ],
     );
   });

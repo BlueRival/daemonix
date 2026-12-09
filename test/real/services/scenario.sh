@@ -14,6 +14,9 @@ set -eu
 : "${2:?the folder of the daemonix package}"
 . "$1"
 
+# The folder of this repository, for the commands of a service manager that runs the app
+# where the repository is, rather than at /app.
+app_root=$(cd "$(dirname "$0")/../../.." && pwd)
 notes=/var/lib/daemonix-service/notes
 WAIT_LIMIT=60
 
