@@ -85,7 +85,6 @@ fixed in each, by a pull request of its own. The
   - [Why not the native `cluster` module?](#why-not-the-native-cluster-module)
   - [Why not just systemd, Docker, or Kubernetes?](#why-not-just-systemd-docker-or-kubernetes)
   - [Design Principles](#design-principles)
-- [CLI Removed](#cli-removed)
 - [Deep Dive on Daemonix](#deep-dive-on-daemonix)
   - [Life-Cycle](#life-cycle)
   - [Signals Processing](#signals-processing)
@@ -986,17 +985,6 @@ These are the rules Daemonix holds itself to. They are why the feature matrix ab
 - **Portability over features.** Any modern Linux/Unix, any orchestrator, any CI/CD, any logging backend.
   Daemonix has no opinion about how you ship code or where it runs.
 - **Do one thing well.** If a feature can live outside Daemonix, it does.
-
-## CLI Removed
-
-The deamonix deployment system and CLI tool has been removed. We highly recommend using containers, or services like
-Google's AppEngine to deploy your code. Running physical servers, or even VMs is the way of the past. By removing
-support for deployments we can focus on more important things.
-
-The process management will remain the focus of this library. We will continue to support signal handling in every major
-nix like system.
-
-Thanks!
 
 ## Deep Dive on Daemonix
 
