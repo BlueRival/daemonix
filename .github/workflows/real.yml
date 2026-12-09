@@ -116,7 +116,12 @@ jobs:
           IMAGE: node:${{ matrix.node }}-slim
         run: node test/real/run.mts .real/node_modules/daemonix "$IMAGE"
       # kind and kubectl come with the Linux runner. The node of the cluster gets the
-      # repository at /repository, and pulls the image from Docker Hub itself.
+      # repository at /repository, and the image that Docker pulled for the step above: a pull
+      # of its own from Docker Hub can stall past the 1 minute kubectl run waits for a pod.
+      # The tag is not latest, so Kubernetes uses the loaded image and pulls nothing. Docker's
+      # containerd image store saves only the platform of this machine, so the archive names
+      # only that one, as the known issues of kind say. When a run fails, the events of the
+      # cluster say why a pod did not start.
       - name: In pods of Kubernetes, with and without CPU and memory limits
         if: runner.os == 'Linux'
         env:
@@ -132,7 +137,12 @@ jobs:
             '        containerPath: /repository' \
             '        readOnly: true' > "$RUNNER_TEMP/kind.yaml"
           kind create cluster --config "$RUNNER_TEMP/kind.yaml" --wait 5m
-          node test/real/run.mts .real/node_modules/daemonix "$IMAGE" kubernetes
+          docker image save --platform linux --output "$RUNNER_TEMP/image.tar" "$IMAGE"
+          kind load image-archive "$RUNNER_TEMP/image.tar"
+          node test/real/run.mts .real/node_modules/daemonix "$IMAGE" kubernetes || {
+            kubectl get events --all-namespaces --sort-by=.lastTimestamp | tail -n 40
+            exit 1
+          }
 
   # GitHub hosts no BSD runners, so FreeBSD runs in a virtual machine on a Linux runner. Each
   # release FreeBSD still supports, with each Node.js line that FreeBSD packages: the packages
@@ -174,6 +184,9 @@ jobs:
             npm ci --omit=dev --ignore-scripts
             mv node_modules test/real/node_modules
             node test/real/run.mts .real/node_modules/daemonix
+            # As a service of rc.d. It adds the service to the system, and the virtual
+            # machine is thrown away after the job.
+            node test/real/run.mts .real/node_modules/daemonix rc.d
 
   # Daemonix as a service of a real service manager, which is process 1 of a container: each
   # system of test/real/service-runs.mts, with Node.js from that system's own packages. The

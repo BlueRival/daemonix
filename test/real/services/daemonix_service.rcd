@@ -1,0 +1,25 @@
+#!/bin/sh
+# The rc.d service of the service runs, on FreeBSD. daemonix_service_root names the folder of
+# this repository, and daemonix_service_package the folder of the built daemonix package in it. daemon(8) keeps the app running: it restarts it one second
+# after any exit, and on SIGTERM to it, which is how rc.subr stops a service, it sends
+# SIGTERM to the app, waits for it, and exits.
+
+# PROVIDE: daemonix_service
+# REQUIRE: LOGIN
+
+. /etc/rc.subr
+
+name=daemonix_service
+rcvar=daemonix_service_enable
+
+load_rc_config $name
+
+: "${daemonix_service_enable:=NO}"
+: "${daemonix_service_root:=/app}"
+: "${daemonix_service_package:=.}"
+
+pidfile="/var/run/${name}.pid"
+command=/usr/sbin/daemon
+command_args="-r -P ${pidfile} -o /var/log/${name}.log /usr/local/bin/node ${daemonix_service_root}/test/real/service.js ${daemonix_service_root}/${daemonix_service_package} /var/lib/daemonix-service/notes"
+
+run_rc_command "$1"

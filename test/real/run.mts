@@ -4,6 +4,7 @@
 //   node test/real/run.mts <package folder> node:22-slim    in containers of that image, with CPU and memory limits
 //   node test/real/run.mts <package folder> services        as a service of each service manager, in
 //                                                            containers whose process 1 it is
+//   node test/real/run.mts <package folder> rc.d            as a service of rc.d, on FreeBSD, as root
 //   node test/real/run.mts <package folder> node:22-slim kubernetes
 //                                                            in pods of that image, in the cluster kubectl reaches
 //
@@ -56,7 +57,7 @@ import {
   type Run,
   type Setup,
 } from './runs.mts';
-import { serviceLimitsRuns, serviceRuns } from './service-runs.mts';
+import { rcdRuns, serviceLimitsRuns, serviceRuns } from './service-runs.mts';
 import { runToEnd } from './spawn.mts';
 import { dockerStopRuns, podStopRuns } from './stop-runs.mts';
 
@@ -76,6 +77,7 @@ const commandLineSchema = z
   .union([
     z.tuple([argumentSchema]),
     z.tuple([argumentSchema, z.literal('services')]),
+    z.tuple([argumentSchema, z.literal('rc.d')]),
     z.tuple([argumentSchema, argumentSchema]),
     z.tuple([argumentSchema, argumentSchema, z.literal('kubernetes')]),
   ])
@@ -148,7 +150,7 @@ function main(argv: readonly string[]): number {
   const commandLine = commandLineSchema.safeParse(argv);
   if (!commandLine.success) {
     console.error(
-      'usage: node test/real/run.mts <package folder> [services | image [kubernetes]]',
+      'usage: node test/real/run.mts <package folder> [services | rc.d | image [kubernetes]]',
     );
     return 1;
   }
@@ -159,12 +161,14 @@ function main(argv: readonly string[]): number {
   const pass =
     image === undefined
       ? checkOnThisMachine(setup)
-      : image === 'services'
-        ? checkAll([
-            ...serviceRuns(setup, nodeMajor()),
-            ...serviceLimitsRuns(setup, nodeMajor()),
-          ])
-        : containerChecks(setup, image, inPods !== undefined);
+      : image === 'rc.d'
+        ? checkAll(rcdRuns(setup))
+        : image === 'services'
+          ? checkAll([
+              ...serviceRuns(setup, nodeMajor()),
+              ...serviceLimitsRuns(setup, nodeMajor()),
+            ])
+          : containerChecks(setup, image, inPods !== undefined);
   return pass ? 0 : 1;
 }
 

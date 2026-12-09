@@ -664,7 +664,8 @@ code 1.
 
 Daemonix does not keep the primary process running: that is the job of whatever started Daemonix, such as systemd or
 a container runtime. Set it to start Daemonix again after a failure: `Restart=on-failure` for systemd,
-`--restart on-failure` for Docker, `supervisor=supervise-daemon` for OpenRC. Each takes exit code 1 as a failure.
+`--restart on-failure` for Docker, `supervisor=supervise-daemon` for OpenRC, `daemon -r` in the rc.d script on
+FreeBSD. Each takes exit code 1 as a failure.
 
 **A primary process that is killed.** A primary process killed with SIGKILL, for example by the kernel when the
 system runs out of memory, can do nothing more. Each worker sees its channel to the primary process close, logs it at
