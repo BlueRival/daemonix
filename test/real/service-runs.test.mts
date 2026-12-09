@@ -110,7 +110,12 @@ describe('the service runs', () => {
         '.real/node_modules/daemonix',
       ],
     );
-    assert.match(args[3] ?? '', /https:\/\/nodejs\.org\/dist\/latest-v26\.x/u);
+    assert.ok(
+      (args[3] ?? '')
+        .split('\n')
+        .map(line => line.trim())
+        .includes('base=https://nodejs.org/dist/latest-v26.x'),
+    );
     assert.match(args[3] ?? '', /sha256sum -c/u);
     assert.match(args[3] ?? '', /exec \/lib\/systemd\/systemd$/u);
   });
