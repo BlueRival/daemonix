@@ -88,6 +88,7 @@ describe('the service runs', () => {
         'registry.access.redhat.com/ubi8/ubi-init, systemd',
         'amazonlinux:2023, systemd',
         'opensuse/leap:16.0, systemd',
+        'alpine:3.25, s6-overlay',
       ].map(
         system =>
           `${system}: the service starts, stops, restarts, and starts again after a crash of the primary process`,
@@ -139,6 +140,33 @@ describe('the service runs', () => {
     assert.match(args[3] ?? '', /sha256sum -c/u);
     assert.match(args[3] ?? '', /apt-get install .* systemd curl/u);
     assert.match(args[3] ?? '', /exec \/usr\/lib\/systemd\/systemd$/u);
+  });
+});
+
+describe('the service run under s6-overlay', () => {
+  const args = serviceRuns(SETUP, 26).at(-1)?.args.slice(3) ?? [];
+
+  it('boots s6-overlay of a fixed release, checked against its checksums, with the service defined', () => {
+    assert.match(
+      args[3] ?? '',
+      /https:\/\/github\.com\/just-containers\/s6-overlay\/releases\/download\/v3\.2\.3\.2/u,
+    );
+    assert.match(args[3] ?? '', /sha256sum -c/u);
+    assert.match(
+      args[3] ?? '',
+      /cp -R \/app\/test\/real\/services\/s6-rc\.d\/daemonix-service \/etc\/s6-overlay\/s6-rc\.d\//u,
+    );
+    assert.match(args[3] ?? '', /exec \/init$/u);
+  });
+
+  it('waits until s6-overlay has started its services, then runs the scenario with the commands of s6', () => {
+    assert.deepEqual(args.slice(4), [
+      '/command/s6-rc -a list 2>/dev/null | grep -qx legacy-services && echo booted',
+      'booted',
+      '/app/test/real/services/scenario.sh',
+      '/app/test/real/services/s6.sh',
+      '.real/node_modules/daemonix',
+    ]);
   });
 });
 
