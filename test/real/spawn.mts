@@ -6,6 +6,11 @@ import { z } from 'zod';
 import type { Ran } from './checks.mts';
 import type { Command } from './runs.mts';
 
+// Ends a run that hangs, and only that. A run may wait on the network (an image to pull,
+// packages to install), so its time says nothing about the code. It is longer than every
+// wait inside a run, so each of those can still say why it gave up.
+export const HANG_LIMIT_MS = 15 * 60 * 1000;
+
 /** What a command left behind, and the reasons it did not run to its end. */
 export interface Outcome {
   readonly ran: Ran;

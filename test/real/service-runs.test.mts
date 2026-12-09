@@ -15,6 +15,7 @@ import {
   serviceRuns,
   systemdLimitCases,
 } from './service-runs.mts';
+import { HANG_LIMIT_MS } from './spawn.mts';
 
 const SETUP: Setup = {
   root: '/repository',
@@ -396,6 +397,21 @@ describe('the run of launchd on macOS', () => {
           ],
         ],
       ],
+    );
+  });
+});
+
+describe('the boot wait of a service run', () => {
+  it('gives up, with the log of the container, before the hang limit ends the run', () => {
+    const tries = /-ge (?<tries>\d+)\b/u.exec(SERVICE_SCRIPT)?.groups?.[
+      'tries'
+    ];
+    assert.ok(tries !== undefined);
+    // One try a second, and docker exec takes time of its own: at most 2 s a try.
+    assert.ok(Number(tries) * 2000 < HANG_LIMIT_MS);
+    assert.match(
+      SERVICE_SCRIPT,
+      /docker logs --tail 30 "\$container" >&2; exit 1/u,
     );
   });
 });

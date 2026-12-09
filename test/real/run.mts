@@ -71,13 +71,10 @@ import {
   serviceLimitsRuns,
   serviceRuns,
 } from './service-runs.mts';
-import { runToEnd } from './spawn.mts';
+import { HANG_LIMIT_MS, runToEnd } from './spawn.mts';
 import { dockerStopRuns, podStopRuns } from './stop-runs.mts';
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-
-// Ends a run that hangs. No run takes this long.
-const HANG_LIMIT_MS = 120_000;
 
 // Generous: no folder and no image has a longer name.
 const MAX_ARGUMENT_LENGTH = 1000;
