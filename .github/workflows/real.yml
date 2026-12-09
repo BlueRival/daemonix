@@ -118,8 +118,10 @@ jobs:
       # kind and kubectl come with the Linux runner. The node of the cluster gets the
       # repository at /repository, and the image that Docker pulled for the step above: a pull
       # of its own from Docker Hub can stall past the 1 minute kubectl run waits for a pod.
-      # The tag is not latest, so Kubernetes uses the loaded image and pulls nothing. When a
-      # run fails, the events of the cluster say why a pod did not start.
+      # The tag is not latest, so Kubernetes uses the loaded image and pulls nothing. Docker's
+      # containerd image store saves only the platform of this machine, so the archive names
+      # only that one, as the known issues of kind say. When a run fails, the events of the
+      # cluster say why a pod did not start.
       - name: In pods of Kubernetes, with and without CPU and memory limits
         if: runner.os == 'Linux'
         env:
@@ -135,7 +137,8 @@ jobs:
             '        containerPath: /repository' \
             '        readOnly: true' > "$RUNNER_TEMP/kind.yaml"
           kind create cluster --config "$RUNNER_TEMP/kind.yaml" --wait 5m
-          kind load docker-image "$IMAGE"
+          docker image save --platform linux --output "$RUNNER_TEMP/image.tar" "$IMAGE"
+          kind load image-archive "$RUNNER_TEMP/image.tar"
           node test/real/run.mts .real/node_modules/daemonix "$IMAGE" kubernetes || {
             kubectl get events --all-namespaces --sort-by=.lastTimestamp | tail -n 40
             exit 1
