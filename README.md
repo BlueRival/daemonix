@@ -1256,6 +1256,9 @@ workflow built it, from which commit. To check that a package was built by the r
    runs has to pass before the merge: lint, the type check, the tests and the real runs on Linux (x86 and arm64),
    macOS and FreeBSD, the service runs, CodeQL, the dependency review and npm audit. The real runs on Linux and
    FreeBSD are repeated before the package is published, with the package built from the tag.
+   The last job of CI writes into the summary of the run how long the run took, against the limit in
+   `.github/test-time.json`. Over the limit is a warning, not a failure: the time depends on how long GitHub takes to
+   find runners. The limit only comes down; the job says when it can.
 4. The release bot approves the pull request and merges it as soon as the required checks pass. The rule set of
    `main` requires that approval. A draft waits until it is marked ready. A pull request from a fork is merged by a
    maintainer through the Merge workflow: Actions, Merge, Run workflow, or
