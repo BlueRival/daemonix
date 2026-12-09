@@ -46,12 +46,25 @@ start() {
     }
 }
 
+# launchctl bootout returns before launchd has removed the job, and a bootstrap of a job that
+# is still there fails with error 5. So a stop waits until launchd no longer knows the job:
+# ten times a second it looks, and it gives up after 60 seconds.
+stop() {
+    launchctl bootout "system/$label" || return
+    tries=0
+    while launchctl print "system/$label" >/dev/null 2>&1; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 600 ] || return 1
+        sleep 0.1
+    done
+}
+
 service_do() {
     case "$1" in
         start) start ;;
-        stop) launchctl bootout "system/$label" ;;
+        stop) stop ;;
         restart)
-            launchctl bootout "system/$label"
+            stop
             start
             ;;
     esac >/dev/null
