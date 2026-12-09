@@ -36,32 +36,40 @@ const OPENRC: Manager = {
   commands: 'openrc.sh',
 };
 
-// systemd needs to manage the cgroups of the container, and its own tmpfs mounts. The images
-// ship without systemd and without Node.js. systemd comes from Debian's own packages, with
-// what fetching Node.js needs: curl, the certificates, xz, and libatomic1, which the Node.js
-// of nodejs.org needs to start. Node.js is the latest release of the line, checked against the
-// SHASUMS256.txt of nodejs.org. Booted means running, or degraded: units that cannot work in
-// a container leave systemd degraded.
-function systemdOnDebian(nodeMajor: number): Manager {
+// How each family of systems installs what the systemd runs need: systemd where the image
+// lacks it, and what fetching Node.js needs: curl, the certificates, tar, xz, and libatomic,
+// which the Node.js of nodejs.org needs to start. Each from the system's own packages.
+const INSTALL = {
+  apt: [
+    'export DEBIAN_FRONTEND=noninteractive',
+    'apt-get update -qq || exit 1',
+    'apt-get install -y -qq --no-install-recommends systemd curl ca-certificates xz-utils libatomic1 >/dev/null || exit 1',
+  ],
+  dnf: ['dnf install -y -q systemd tar xz libatomic >/dev/null || exit 1'],
+  zypper: [
+    'zypper --non-interactive --quiet install systemd curl tar xz libatomic1 >/dev/null || exit 1',
+  ],
+} as const;
+
+// systemd needs to manage the cgroups of the container, and its own tmpfs mounts. Node.js is
+// the latest release of the line, checked against the SHASUMS256.txt of nodejs.org. Booted
+// means running, or degraded: units that cannot work in a container leave systemd degraded.
+function systemd(install: readonly string[], nodeMajor: number): Manager {
   return {
     name: 'systemd',
     options:
       '--privileged --cgroupns=host --tmpfs /run --tmpfs /run/lock --tmpfs /tmp --env container=docker',
     boot: [
-      'if [ ! -x /lib/systemd/systemd ]; then',
-      '  export DEBIAN_FRONTEND=noninteractive',
-      '  apt-get update -qq || exit 1',
-      '  apt-get install -y -qq --no-install-recommends systemd curl ca-certificates xz-utils libatomic1 >/dev/null || exit 1',
-      '  arch=$(dpkg --print-architecture)',
-      '  [ "$arch" = amd64 ] && arch=x64',
-      `  base=https://nodejs.org/dist/latest-v${String(nodeMajor)}.x`,
-      '  cd /tmp && curl -fsSO "$base/SHASUMS256.txt" || exit 1',
-      '  file=$(grep -o "node-v[0-9.]*-linux-$arch.tar.xz" SHASUMS256.txt | head -n 1)',
-      '  curl -fsSO "$base/$file" || exit 1',
-      '  grep " $file\\$" SHASUMS256.txt | sha256sum -c - >/dev/null || exit 1',
-      '  tar -xJf "$file" -C /usr/local --strip-components=1 || exit 1',
-      'fi',
-      'exec /lib/systemd/systemd',
+      ...install,
+      'arch=$(uname -m)',
+      'case "$arch" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; esac',
+      `base=https://nodejs.org/dist/latest-v${String(nodeMajor)}.x`,
+      'cd /tmp && curl -fsSO "$base/SHASUMS256.txt" || exit 1',
+      'file=$(grep -o "node-v[0-9.]*-linux-$arch.tar.xz" SHASUMS256.txt | head -n 1)',
+      'curl -fsSO "$base/$file" || exit 1',
+      'grep " $file\\$" SHASUMS256.txt | sha256sum -c - >/dev/null || exit 1',
+      'tar -xJf "$file" -C /usr/local --strip-components=1 || exit 1',
+      'exec /usr/lib/systemd/systemd',
     ].join('\n'),
     ready:
       'case "$(systemctl is-system-running 2>/dev/null)" in running | degraded) echo booted ;; esac',
@@ -69,6 +77,9 @@ function systemdOnDebian(nodeMajor: number): Manager {
     commands: 'systemd.sh',
   };
 }
+
+// The registry of the Red Hat Universal Base Images. Their -init images come with systemd.
+const UBI = 'registry.access.redhat.com';
 
 // A system of the service runs: an image, and the service manager it runs.
 interface ServiceSystem {
@@ -86,7 +97,22 @@ function systems(nodeMajor: number): readonly ServiceSystem[] {
     { image: 'alpine:3.24', manager: OPENRC },
     { image: 'alpine:3.23', manager: OPENRC },
     { image: 'alpine:3.22', manager: OPENRC },
-    { image: 'debian:13', manager: systemdOnDebian(nodeMajor) },
+    { image: 'debian:13', manager: systemd(INSTALL.apt, nodeMajor) },
+    { image: 'debian:12', manager: systemd(INSTALL.apt, nodeMajor) },
+    { image: 'ubuntu:26.04', manager: systemd(INSTALL.apt, nodeMajor) },
+    { image: 'ubuntu:24.04', manager: systemd(INSTALL.apt, nodeMajor) },
+    { image: 'ubuntu:22.04', manager: systemd(INSTALL.apt, nodeMajor) },
+    {
+      image: `${UBI}/ubi10/ubi-init`,
+      manager: systemd(INSTALL.dnf, nodeMajor),
+    },
+    { image: `${UBI}/ubi9/ubi-init`, manager: systemd(INSTALL.dnf, nodeMajor) },
+    { image: `${UBI}/ubi8/ubi-init`, manager: systemd(INSTALL.dnf, nodeMajor) },
+    { image: 'amazonlinux:2023', manager: systemd(INSTALL.dnf, nodeMajor) },
+    {
+      image: 'opensuse/leap:16.0',
+      manager: systemd(INSTALL.zypper, nodeMajor),
+    },
   ];
 }
 

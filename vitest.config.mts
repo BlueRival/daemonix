@@ -6,6 +6,9 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     bail: 1,
+    // Some tests start real node and git processes, whose wall time depends on how busy the
+    // machine is. The clock only ends a test that hangs; it never judges speed.
+    testTimeout: 60_000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
