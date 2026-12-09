@@ -286,6 +286,13 @@ describe('the runs in pods of Kubernetes', () => {
 describe('the runs on this machine', () => {
   const runs = hostRuns(SETUP, '/scratch/notes');
 
+  it('put the numbers of only the run that measures what Daemonix costs into the summary', () => {
+    assert.deepEqual(
+      runs.filter(run => run.summary !== undefined).map(run => run.label),
+      ['Daemonix costs no more time, memory and CPU than its budgets'],
+    );
+  });
+
   it('are in this order', () => {
     assert.deepEqual(
       runs.map(run => run.label),
@@ -303,6 +310,7 @@ describe('the runs on this machine', () => {
         'the primary process replaces a worker whose old space grows toward its limit, before it runs out',
         'a worker whose primary process is killed stops its app with app.dinit()',
         'a worker ignores SIGINT and SIGHUP, also during its shutdown, and one that gets SIGTERM or calls stop() is replaced after workers.restartTimeout',
+        'Daemonix costs no more time, memory and CPU than its budgets',
         'an uncaught exception in the primary process stops its workers with app.dinit(), then ends it with exit code 1',
         'after an uncaught exception the primary process kills a worker whose app.dinit() does not finish within workers.shutdownTimeout, then exits with code 1',
         'a worker whose app.dinit() blocks its event loop after its primary process is killed is killed from outside Node.js',
@@ -342,6 +350,7 @@ describe('the runs on this machine', () => {
         ['memory-grows.js'],
         ['primary-killed.js'],
         ['worker-signals.js'],
+        ['budget.js'],
         ['uncaught.js', '/scratch/notes'],
         ['dinit-hangs.js', 'throws'],
         ['dinit-hangs.js', 'killed'],
