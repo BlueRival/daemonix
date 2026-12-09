@@ -35,15 +35,26 @@ service_install() {
 PLIST
 }
 
+# launchctl writes why it failed to the error stream, which scenario.sh passes on.
+start() {
+    launchctl bootstrap system "$plist" || {
+        code=$?
+        ls -l "$plist" >&2
+        log show --last 1m --style compact --predicate 'process == "launchd"' 2>&1 |
+            grep -i -e "$label" -e error | tail -n 20 >&2
+        return "$code"
+    }
+}
+
 service_do() {
     case "$1" in
-        start) launchctl bootstrap system "$plist" ;;
+        start) start ;;
         stop) launchctl bootout "system/$label" ;;
         restart)
             launchctl bootout "system/$label"
-            launchctl bootstrap system "$plist"
+            start
             ;;
-    esac >/dev/null 2>&1
+    esac >/dev/null
 }
 
 # One word, in the words of OpenRC: started, stopped, or the state launchd gives.
