@@ -147,10 +147,13 @@ describe('commands that are run side by side', () => {
       `process.stdout.write('a'.repeat(${String(2 * 1024 * 1024)}))`,
     );
     const hangs = node('setInterval(() => {}, 1000)');
-    const [first, second, third] = await runAllToEnd(
-      [missing, tooMuch, hangs],
-      { hangLimitMs: 100, width: 3 },
-    );
+    // Only the command that hangs may reach its limit: the other two end on their own,
+    // however slow the machine, so they get a limit they never reach.
+    const [first, second] = await runAllToEnd([missing, tooMuch], {
+      hangLimitMs: 60_000,
+      width: 2,
+    });
+    const [third] = await runAllToEnd([hangs], { hangLimitMs: 100, width: 1 });
     assert.deepEqual(first, {
       ran: { output: '', errors: '' },
       faults: [
