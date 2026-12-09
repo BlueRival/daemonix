@@ -323,17 +323,43 @@ export function containerRuns(setup: Setup, image: string): readonly Run[] {
 const CONTAINER_NOTES_FILE = '/tmp/notes';
 
 /**
- * The apps whose primary process has an uncaught exception, each in a container of the given
- * image, where the primary process is the first process: PID 1.
+ * An init process that runs as PID 1 of a container and starts the primary process: its name
+ * in the label of a run, and what docker run takes to start it.
  */
-export function pidOneRuns(setup: Setup, image: string): readonly Run[] {
+export interface ContainerInit {
+  readonly label: string;
+  readonly options: readonly string[];
+}
+
+/** tini, which Docker starts as PID 1 with --init. */
+export const TINI: ContainerInit = {
+  label: 'under tini (docker --init)',
+  options: ['--init'],
+};
+
+/** No init process: the primary process is PID 1. */
+export const NO_INIT: ContainerInit = {
+  label: 'primary process as PID 1',
+  options: [],
+};
+
+/**
+ * The apps whose primary process has an uncaught exception, each in a container of the given
+ * image, under the init process, by default none: the primary process is then PID 1.
+ */
+export function pidOneRuns(
+  setup: Setup,
+  image: string,
+  init: ContainerInit = NO_INIT,
+): readonly Run[] {
   const mount = ['--volume', `${setup.root}:/app:ro`, '--workdir', '/app'];
   return FAILING_PRIMARY.map(app => ({
-    label: `${image}, primary process as PID 1: ${app.label}`,
+    label: `${image}, ${init.label}: ${app.label}`,
     command: 'docker',
     args: [
       'run',
       '--rm',
+      ...init.options,
       ...mount,
       image,
       'node',

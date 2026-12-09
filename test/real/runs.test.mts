@@ -5,6 +5,7 @@ import {
   hostRuns,
   kubernetesRuns,
   pidOneRuns,
+  TINI,
   type Setup,
 } from './runs.mts';
 
@@ -96,6 +97,26 @@ describe('the runs in containers', () => {
           'expected to see 2048 MiB of memory',
           'expected a heap limit from 768 to 883 MiB',
           'expected every worker to have an old space limit of 768 MiB',
+        ],
+      ],
+    );
+  });
+});
+
+describe('the runs in containers under tini', () => {
+  const runs = pidOneRuns(SETUP, 'node:22-slim', TINI);
+
+  it('name tini and pass --init to docker run', () => {
+    assert.deepEqual(
+      runs.map(run => [run.label, run.args.slice(0, 3)]),
+      [
+        [
+          'node:22-slim, under tini (docker --init): an uncaught exception in the primary process stops its workers with app.dinit(), then ends it with exit code 1',
+          ['run', '--rm', '--init'],
+        ],
+        [
+          'node:22-slim, under tini (docker --init): after an uncaught exception the primary process kills a worker whose app.dinit() does not finish within workers.shutdownTimeout, then exits with code 1',
+          ['run', '--rm', '--init'],
         ],
       ],
     );
