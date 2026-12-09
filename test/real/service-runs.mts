@@ -7,6 +7,8 @@ import type { Run, Setup } from './runs.mts';
 // How to boot a service manager in a container, and how to see that it has booted.
 interface Manager {
   readonly name: string;
+  /** The options of docker run that the service manager needs, as one text. */
+  readonly options: string;
   /** The shell command that becomes process 1 of the container. */
   readonly boot: string;
   /** A shell command that prints readyWord once the service manager has booted. */
@@ -22,6 +24,7 @@ interface Manager {
 // default runlevel.
 const OPENRC: Manager = {
   name: 'OpenRC',
+  options: '',
   boot: [
     '[ -x /sbin/openrc ] || apk add -q openrc nodejs',
     'sed -i "/^#*rc_sys=/d" /etc/rc.conf',
@@ -33,43 +36,84 @@ const OPENRC: Manager = {
   commands: 'openrc.sh',
 };
 
+// systemd needs to manage the cgroups of the container, and its own tmpfs mounts. The images
+// ship without systemd and without Node.js. systemd comes from Debian's own packages, with
+// what fetching Node.js needs: curl, the certificates, xz, and libatomic1, which the Node.js
+// of nodejs.org needs to start. Node.js is the latest release of the line, checked against the
+// SHASUMS256.txt of nodejs.org. Booted means running, or degraded: units that cannot work in
+// a container leave systemd degraded.
+function systemdOnDebian(nodeMajor: number): Manager {
+  return {
+    name: 'systemd',
+    options:
+      '--privileged --cgroupns=host --tmpfs /run --tmpfs /run/lock --tmpfs /tmp --env container=docker',
+    boot: [
+      'if [ ! -x /lib/systemd/systemd ]; then',
+      '  export DEBIAN_FRONTEND=noninteractive',
+      '  apt-get update -qq || exit 1',
+      '  apt-get install -y -qq --no-install-recommends systemd curl ca-certificates xz-utils libatomic1 >/dev/null || exit 1',
+      '  arch=$(dpkg --print-architecture)',
+      '  [ "$arch" = amd64 ] && arch=x64',
+      `  base=https://nodejs.org/dist/latest-v${String(nodeMajor)}.x`,
+      '  cd /tmp && curl -fsSO "$base/SHASUMS256.txt" || exit 1',
+      '  file=$(grep -o "node-v[0-9.]*-linux-$arch.tar.xz" SHASUMS256.txt | head -n 1)',
+      '  curl -fsSO "$base/$file" || exit 1',
+      '  grep " $file\\$" SHASUMS256.txt | sha256sum -c - >/dev/null || exit 1',
+      '  tar -xJf "$file" -C /usr/local --strip-components=1 || exit 1',
+      'fi',
+      'exec /lib/systemd/systemd',
+    ].join('\n'),
+    ready:
+      'case "$(systemctl is-system-running 2>/dev/null)" in running | degraded) echo booted ;; esac',
+    readyWord: 'booted',
+    commands: 'systemd.sh',
+  };
+}
+
 // A system of the service runs: an image, and the service manager it runs.
 interface ServiceSystem {
   readonly image: string;
   readonly manager: Manager;
 }
 
-/** Every system the service runs cover. Releases follow the dates of each vendor. */
-const SYSTEMS: readonly ServiceSystem[] = [
-  { image: 'alpine:3.25', manager: OPENRC },
-  { image: 'alpine:3.24', manager: OPENRC },
-  { image: 'alpine:3.23', manager: OPENRC },
-  { image: 'alpine:3.22', manager: OPENRC },
-];
+/**
+ * Every system the service runs cover, with Node.js of the given line where it comes from
+ * nodejs.org. Releases follow the dates of each vendor.
+ */
+function systems(nodeMajor: number): readonly ServiceSystem[] {
+  return [
+    { image: 'alpine:3.25', manager: OPENRC },
+    { image: 'alpine:3.24', manager: OPENRC },
+    { image: 'alpine:3.23', manager: OPENRC },
+    { image: 'alpine:3.22', manager: OPENRC },
+    { image: 'debian:13', manager: systemdOnDebian(nodeMajor) },
+  ];
+}
 
 /**
  * Starts a container of the image whose process 1 boots the service manager, waits until it
  * has booted, runs services/scenario.sh in it, and removes the container. Prints what the
  * scenario printed, and exits with its exit code. The arguments are the repository, the
- * image, the boot command, the ready command and its word, the file of commands, and the
+ * image, the options of docker run, the boot command, the ready command and its word, the file of commands, and the
  * package folder. It waits for the ready word, not for time: once a second it looks, and it
  * gives up after 120 seconds with the log of the container.
  */
 export const SERVICE_SCRIPT = [
-  'container=$(docker run --detach --volume "$1:/app:ro" "$2" sh -c "$3") || exit 1',
+  '# $3 is a list of options, so it is split into words.',
+  'container=$(docker run --detach $3 --volume "$1:/app:ro" "$2" sh -c "$4") || exit 1',
   'trap \'docker rm -f "$container" >/dev/null 2>&1\' EXIT',
   'waited=0',
-  'until [ "$(docker exec "$container" sh -c "$4" 2>/dev/null)" = "$5" ]; do',
+  'until [ "$(docker exec "$container" sh -c "$5" 2>/dev/null)" = "$6" ]; do',
   '  waited=$((waited + 1))',
   '  if [ "$waited" -ge 120 ]; then docker logs --tail 30 "$container" >&2; exit 1; fi',
   '  sleep 1',
   'done',
-  'docker exec "$container" sh /app/test/real/services/scenario.sh "/app/test/real/services/$6" "$7"',
+  'docker exec "$container" sh /app/test/real/services/scenario.sh "/app/test/real/services/$7" "$8"',
 ].join('\n');
 
-/** The service runs, one for each system. */
-export function serviceRuns(setup: Setup): readonly Run[] {
-  return SYSTEMS.map(({ image, manager }) => ({
+/** The service runs, one for each system, with Node.js of the given line from nodejs.org. */
+export function serviceRuns(setup: Setup, nodeMajor: number): readonly Run[] {
+  return systems(nodeMajor).map(({ image, manager }) => ({
     label: `${image}, ${manager.name}: the service starts, stops, restarts, and starts again after a crash of the primary process`,
     command: 'sh',
     args: [
@@ -78,6 +122,7 @@ export function serviceRuns(setup: Setup): readonly Run[] {
       'daemonix-service',
       setup.root,
       image,
+      manager.options,
       manager.boot,
       manager.ready,
       manager.readyWord,

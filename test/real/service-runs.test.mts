@@ -57,14 +57,20 @@ function notes(lines: readonly string[], exitCode = 0): Ran {
 }
 
 describe('the service runs', () => {
-  const runs = serviceRuns(SETUP);
+  const runs = serviceRuns(SETUP, 26);
 
   it('are one run for each system, named by the system and its service manager', () => {
     assert.deepEqual(
       runs.map(run => run.label),
-      ['alpine:3.25', 'alpine:3.24', 'alpine:3.23', 'alpine:3.22'].map(
-        image =>
-          `${image}, OpenRC: the service starts, stops, restarts, and starts again after a crash of the primary process`,
+      [
+        'alpine:3.25, OpenRC',
+        'alpine:3.24, OpenRC',
+        'alpine:3.23, OpenRC',
+        'alpine:3.22, OpenRC',
+        'debian:13, systemd',
+      ].map(
+        system =>
+          `${system}: the service starts, stops, restarts, and starts again after a crash of the primary process`,
       ),
     );
   });
@@ -78,15 +84,40 @@ describe('the service runs', () => {
         ['-c', SERVICE_SCRIPT, 'daemonix-service'],
       ]),
     );
-    assert.deepEqual(runs.at(-1)?.args.slice(3), [
+    assert.deepEqual(runs[0]?.args.slice(3), [
       '/repository',
-      'alpine:3.22',
+      'alpine:3.25',
+      '',
       '[ -x /sbin/openrc ] || apk add -q openrc nodejs\nsed -i "/^#*rc_sys=/d" /etc/rc.conf\necho "rc_sys=docker" >>/etc/rc.conf\nexec /sbin/init',
       'rc-status --runlevel',
       'default',
       'openrc.sh',
       '.real/node_modules/daemonix',
     ]);
+  });
+
+  it('boot systemd with the options of Docker it needs, and Node.js of the line asked for from nodejs.org', () => {
+    const args = runs.at(-1)?.args.slice(3) ?? [];
+    assert.deepEqual(
+      [args[0], args[1], args[2], args[4], args[5], args[6], args[7]],
+      [
+        '/repository',
+        'debian:13',
+        '--privileged --cgroupns=host --tmpfs /run --tmpfs /run/lock --tmpfs /tmp --env container=docker',
+        'case "$(systemctl is-system-running 2>/dev/null)" in running | degraded) echo booted ;; esac',
+        'booted',
+        'systemd.sh',
+        '.real/node_modules/daemonix',
+      ],
+    );
+    assert.ok(
+      (args[3] ?? '')
+        .split('\n')
+        .map(line => line.trim())
+        .includes('base=https://nodejs.org/dist/latest-v26.x'),
+    );
+    assert.match(args[3] ?? '', /sha256sum -c/u);
+    assert.match(args[3] ?? '', /exec \/lib\/systemd\/systemd$/u);
   });
 });
 
