@@ -161,7 +161,7 @@ const APPS: readonly App[] = [
   {
     file: 'worker-signals.js',
     label:
-      'a worker ignores SIGINT and SIGHUP, also during its shutdown, and one that gets SIGTERM or calls stop() is replaced after workers.restartTimeout',
+      'a worker ignores every signal that would end it except SIGTERM, also during its shutdown, and one that gets SIGTERM or calls stop() is replaced after workers.restartTimeout',
     faults: workerSignalsFaults,
   },
   {

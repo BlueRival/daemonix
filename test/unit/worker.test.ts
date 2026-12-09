@@ -10,6 +10,7 @@ import {
 } from './mocks';
 import { create, start } from './setup';
 import { INIT_FINISHED, memoryProfile } from '../../src/messages';
+import { IGNORED_SIGNALS } from '../../src/system';
 
 const PROFILE_PERIOD = 2000;
 const FIRST_PROFILE = memoryProfile(FIRST_MEMORY);
@@ -134,17 +135,61 @@ describe.each(APP_STYLES)('a worker process with %s', (_style, makeApp) => {
     assert.equal(log.messages.at(-1), 'worker process ignored SIGINT signal');
   });
 
-  it('ignores SIGHUP, and waits for the SIGTERM of the primary', async () => {
-    const { system, app, log } = await start({
-      isPrimary: false,
-      app: makeApp(),
-    });
+  it.each(IGNORED_SIGNALS)(
+    'ignores %s, and waits for the SIGTERM of the primary',
+    async signal => {
+      const { system, app, log } = await start({
+        isPrimary: false,
+        app: makeApp(),
+      });
 
-    system.process.signal('SIGHUP');
+      system.process.signal(signal);
 
-    assert.deepEqual(app.calls, ['init']);
-    assert.deepEqual(system.process.exits, []);
-    assert.equal(log.messages.at(-1), 'worker process ignored SIGHUP signal');
+      assert.deepEqual(app.calls, ['init']);
+      assert.deepEqual(system.process.exits, []);
+      assert.equal(
+        log.messages.at(-1),
+        `worker process ignored ${signal} signal`,
+      );
+    },
+  );
+
+  it.each(IGNORED_SIGNALS)(
+    'ignores %s while app.dinit() runs',
+    async signal => {
+      const { system, app, log } = await start({
+        isPrimary: false,
+        app: makeApp({ dinit: 'never' }),
+      });
+      system.process.signal('SIGTERM');
+
+      system.process.signal(signal);
+
+      assert.deepEqual(app.calls, ['init', 'dinit']);
+      assert.deepEqual(system.process.exits, []);
+      assert.equal(
+        log.messages.at(-1),
+        `worker process ignored ${signal} signal`,
+      );
+    },
+  );
+
+  it('ignores every signal whose default action ends a process, except SIGTERM, and those Node.js uses itself', () => {
+    assert.deepEqual(IGNORED_SIGNALS, [
+      'SIGHUP',
+      'SIGQUIT',
+      'SIGABRT',
+      'SIGALRM',
+      'SIGUSR2',
+      'SIGVTALRM',
+      'SIGXCPU',
+      'SIGXFSZ',
+      'SIGSYS',
+      'SIGTRAP',
+      'SIGIO',
+      'SIGPWR',
+      'SIGSTKFLT',
+    ]);
   });
 
   it('exits with code 0 when the app fails to stop', async () => {

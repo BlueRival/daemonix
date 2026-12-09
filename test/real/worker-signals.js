@@ -6,8 +6,8 @@
 //   worker 2 calls stop() itself;
 //   worker 3 ends the run: the primary process prints the result and stops itself.
 //
-// Each worker sends itself SIGINT and SIGHUP in app.init(), and again in app.dinit(), during
-// its shutdown. A signal a process sends itself arrives before kill() returns, so a signal
+// Each worker sends itself SIGINT and every signal of IGNORED in app.init(), and again in
+// app.dinit(), during its shutdown. A signal a process sends itself arrives before kill() returns, so a signal
 // that is not ignored ends the worker by that signal, and the exits printed below show it.
 //
 //   node test/real/worker-signals.js <folder of the built daemonix package>
@@ -22,6 +22,7 @@
 
 const cluster = require('cluster');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { performance } = require('perf_hooks');
 
@@ -44,9 +45,30 @@ function log(level, message) {
   fs.writeSync(2, `${level} ${message}\n`);
 }
 
+// The signals the README says a worker ignores: every signal whose default action ends a
+// process, except SIGTERM and the ones Node.js reserves or uses itself. Each that this
+// system has.
+const IGNORED = [
+  'SIGINT',
+  'SIGHUP',
+  'SIGQUIT',
+  'SIGABRT',
+  'SIGALRM',
+  'SIGUSR2',
+  'SIGVTALRM',
+  'SIGXCPU',
+  'SIGXFSZ',
+  'SIGSYS',
+  'SIGTRAP',
+  'SIGIO',
+  'SIGPWR',
+  'SIGSTKFLT',
+].filter(signal => signal in os.constants.signals);
+
 function signalItself() {
-  process.kill(process.pid, 'SIGINT');
-  process.kill(process.pid, 'SIGHUP');
+  for (const signal of IGNORED) {
+    process.kill(process.pid, signal);
+  }
 }
 
 class App {

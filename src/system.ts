@@ -18,10 +18,33 @@ export type KillSignal = 'SIGKILL' | 'SIGTERM';
 export type StopSignal = 'SIGINT' | 'SIGTERM';
 
 /**
- * A signal a worker ignores without a word from its primary process: a hang-up of the
- * terminal reaches every process of its group, as Ctrl+C does.
+ * The signals a worker ignores without a word from its primary process: every signal whose
+ * default action ends a process, as signal(7) lists them, except the ones a worker handles,
+ * SIGTERM and SIGINT, and the ones Node.js reserves or uses itself. SIGKILL and SIGSTOP
+ * cannot be handled; after a real SIGBUS, SIGFPE, SIGSEGV or SIGILL no JavaScript may run;
+ * SIGUSR1 starts the inspector; V8 samples its CPU profiles with SIGPROF; Node.js ignores
+ * SIGPIPE. A terminal sends a hang-up (SIGHUP) and Ctrl+\ (SIGQUIT) to every process of its
+ * group, as it sends Ctrl+C. SIGPWR and SIGSTKFLT exist on Linux only: elsewhere Node.js
+ * takes a listener for them as a plain event.
  */
-export type IgnoredSignal = 'SIGHUP';
+export const IGNORED_SIGNALS = [
+  'SIGHUP',
+  'SIGQUIT',
+  'SIGABRT',
+  'SIGALRM',
+  'SIGUSR2',
+  'SIGVTALRM',
+  'SIGXCPU',
+  'SIGXFSZ',
+  'SIGSYS',
+  'SIGTRAP',
+  'SIGIO',
+  'SIGPWR',
+  'SIGSTKFLT',
+] as const;
+
+/** A signal a worker ignores. */
+export type IgnoredSignal = (typeof IGNORED_SIGNALS)[number];
 
 /** Stops a timer that has not fired yet. */
 export type Cancel = () => void;

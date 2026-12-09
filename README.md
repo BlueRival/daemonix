@@ -1138,9 +1138,17 @@ by itself.
 
 #### Worker Process
 
-Worker processes ignore all signals except SIGTERM. SIGINT can sometimes propagate from the OS or other places and break
-the graceful shutdown logic you worked so hard to implement. The solution is that the primary process will issue a
-SIGTERM signal to a worker process when it should stop.
+Worker processes ignore every signal that would end them, except SIGTERM and the ones Node.js reserves or uses
+itself. SIGINT can sometimes propagate from the OS or other places and break the graceful shutdown logic you worked so
+hard to implement. A terminal sends Ctrl+C (SIGINT), Ctrl+\ (SIGQUIT) and a hang-up (SIGHUP) to every process of its
+group, workers included. The solution is that the primary process will issue a SIGTERM signal to a worker process when
+it should stop.
+
+A worker ignores SIGINT, SIGHUP, SIGQUIT, SIGABRT, SIGALRM, SIGUSR2, SIGVTALRM, SIGXCPU, SIGXFSZ, SIGSYS, SIGTRAP and
+SIGIO, and on Linux SIGPWR and SIGSTKFLT. It logs each one at level `info`: `worker process ignored SIGQUIT signal`.
+These still end a worker: SIGKILL and SIGSTOP, which no process can handle; SIGBUS, SIGFPE, SIGSEGV and SIGILL, after
+which no JavaScript may run; SIGUSR1, with which Node.js starts its inspector; and SIGPROF, with which V8 samples its
+CPU profiles. Node.js itself ignores SIGPIPE.
 
 If a user sends a SIGTERM or SIGKILL signal to a worker process, it will shutdown according to that signal type, but the
 primary will not expect this. The primary will start a new worker after `workers.restartTimeout`. If a user sends a

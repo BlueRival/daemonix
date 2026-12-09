@@ -373,7 +373,7 @@ describe('the runs on this machine', () => {
         'the primary process kills a worker whose init() blocks its event loop when workers.initTimeout is up',
         'the primary process replaces a worker whose old space grows toward its limit, before it runs out',
         'a worker whose primary process is killed stops its app with app.dinit()',
-        'a worker ignores SIGINT and SIGHUP, also during its shutdown, and one that gets SIGTERM or calls stop() is replaced after workers.restartTimeout',
+        'a worker ignores every signal that would end it except SIGTERM, also during its shutdown, and one that gets SIGTERM or calls stop() is replaced after workers.restartTimeout',
         'Daemonix costs no more time, memory and CPU than its budgets',
         'an uncaught exception in the primary process stops its workers with app.dinit(), then ends it with exit code 1',
         'after an uncaught exception the primary process kills a worker whose app.dinit() does not finish within workers.shutdownTimeout, then exits with code 1',
