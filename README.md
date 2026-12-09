@@ -503,6 +503,10 @@ SIGKILL to every process in it when their grace period is up. Set that grace per
 Linux container, which is shorter than the default of this limit: set `--stop-timeout` on `docker run`, or `-t` on
 `docker stop`. Kubernetes waits 30 seconds by default: set `terminationGracePeriodSeconds` in the spec of the pod.
 
+OpenRC stops a service of `supervise-daemon` the same way: SIGTERM to the primary process, and SIGKILL 5 seconds later
+by default. Set `retry` in the service script to a time longer than `workers.shutdownTimeout`, for example
+`retry="SIGTERM/60"`.
+
 ### config.exitOnUncaughtException: default true
 
 With `true`, a process exits with code 1 on an uncaught exception, as [Uncaught Exceptions](#uncaught-exceptions)
@@ -660,7 +664,7 @@ code 1.
 
 Daemonix does not keep the primary process running: that is the job of whatever started Daemonix, such as systemd or
 a container runtime. Set it to start Daemonix again after a failure: `Restart=on-failure` for systemd,
-`--restart on-failure` for Docker. Both take exit code 1 as a failure.
+`--restart on-failure` for Docker, `supervisor=supervise-daemon` for OpenRC. Each takes exit code 1 as a failure.
 
 **A primary process that is killed.** A primary process killed with SIGKILL, for example by the kernel when the
 system runs out of memory, can do nothing more. Each worker sees its channel to the primary process close, logs it at
@@ -1175,7 +1179,10 @@ Things to do:
   containers of that image instead: under CPU and memory limits, and with an uncaught exception in a primary process
   that is PID 1, and stopped by `docker stop` within its grace period and past it. With `kubernetes` after the image, it
   runs the same in pods of the Kubernetes cluster that `kubectl` reaches, with the limits set as resources of the pod,
-  and stops an app by deleting its pod; CI makes that cluster with kind. What each run must show is in
+  and stops an app by deleting its pod; CI makes that cluster with kind. With `services` in place of the image, it
+  runs the package as a service of each service manager that `test/real/service-runs.mts` lists, in a container whose
+  process 1 the service manager is: it starts, stops and restarts the service, and crashes its primary process. What
+  each run must show is in
   `test/real/checks.mts`. Its tests are next to it, and `npm test` runs
   them.
 
