@@ -192,7 +192,9 @@ jobs:
         with:
           release: ${{ matrix.release }}
           copyback: false
-          prepare: pkg install -y git node${{ matrix.node }} npm-node${{ matrix.node }}
+          # PKG_RWHICH_DATABASE=NO: pkg leaves out the list of every file of every package,
+          # which only pkg rwhich reads, and which took about a minute to fetch. See pkg.conf(5).
+          prepare: env PKG_RWHICH_DATABASE=NO pkg install -y git node${{ matrix.node }} npm-node${{ matrix.node }}
           # The same steps as the real runs above, after the tests.
           run: |
             set -e
