@@ -147,9 +147,13 @@ describe('the service run under s6-overlay', () => {
   const args = serviceRuns(SETUP, 26).at(-1)?.args.slice(3) ?? [];
 
   it('boots s6-overlay of a fixed release, checked against its checksums, with the service defined', () => {
-    assert.match(
-      args[3] ?? '',
-      /https:\/\/github\.com\/just-containers\/s6-overlay\/releases\/download\/v3\.2\.3\.2/u,
+    assert.ok(
+      (args[3] ?? '')
+        .split('\n')
+        .map(line => line.trim())
+        .includes(
+          'base=https://github.com/just-containers/s6-overlay/releases/download/v3.2.3.2',
+        ),
     );
     assert.match(args[3] ?? '', /sha256sum -c/u);
     assert.match(
