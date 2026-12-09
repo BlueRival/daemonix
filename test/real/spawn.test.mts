@@ -2,12 +2,13 @@
 // behind, and what is reported when it does not run to its end.
 
 import assert from 'node:assert/strict';
-import { realpathSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'vitest';
 import type { Command } from './runs.mts';
-import { runToEnd } from './spawn.mts';
+import { runAllToEnd, runToEnd } from './spawn.mts';
 
 const HERE = realpathSync(fileURLToPath(new URL('.', import.meta.url)));
 const NODE = process.execPath;
@@ -80,6 +81,90 @@ describe('a command that does not run to its end', () => {
         `${NODE} was ended, because it had not finished after 100 ms: ` +
           `spawnSync ${NODE} ETIMEDOUT`,
       ],
+    });
+  });
+});
+
+describe('commands that are run side by side', () => {
+  it('return their outcomes in the order of the commands, and report each as it ends', async () => {
+    const ended: string[] = [];
+    const outcomes = await runAllToEnd(
+      [
+        node("console.log('one')"),
+        node("console.log('two')"),
+        node("console.log('three')"),
+      ],
+      {
+        hangLimitMs: NO_HANG_MS,
+        width: 2,
+        onEnd: (index, outcome) => {
+          ended.push(`${String(index)} ${outcome.ran.output}`);
+        },
+      },
+    );
+    assert.deepEqual(
+      outcomes.map(outcome => outcome.ran.output),
+      ['one', 'two', 'three'],
+    );
+    assert.deepEqual(
+      ended.toSorted((a, b) => a.localeCompare(b)),
+      ['0 one', '1 two', '2 three'],
+    );
+  });
+
+  it('run at the same time: each of two commands waits until the other has started', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'daemonix-spawn-'));
+    try {
+      // Each writes its own file, then waits until the file of the other exists. One at a
+      // time, the first would wait forever and the hang limit would end it.
+      const waitFor = (own: string, other: string) =>
+        node(
+          `const fs = require('node:fs');
+           fs.writeFileSync(${JSON.stringify(join(folder, own))}, '');
+           const timer = setInterval(() => {
+             if (fs.existsSync(${JSON.stringify(join(folder, other))})) {
+               clearInterval(timer);
+               console.log('${own} saw ${other}');
+             }
+           }, 10);`,
+        );
+      const outcomes = await runAllToEnd(
+        [waitFor('a', 'b'), waitFor('b', 'a')],
+        { hangLimitMs: NO_HANG_MS, width: 2 },
+      );
+      assert.deepEqual(outcomes, [
+        { ran: { exitCode: 0, output: 'a saw b', errors: '' }, faults: [] },
+        { ran: { exitCode: 0, output: 'b saw a', errors: '' }, faults: [] },
+      ]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('report a command that does not exist, one that writes too much, and one that hangs', async () => {
+    const missing = { command: 'no-such-command-here', args: [], cwd: HERE };
+    const tooMuch = node(
+      `process.stdout.write('a'.repeat(${String(2 * 1024 * 1024)}))`,
+    );
+    const hangs = node('setInterval(() => {}, 1000)');
+    const [first, second, third] = await runAllToEnd(
+      [missing, tooMuch, hangs],
+      { hangLimitMs: 100, width: 3 },
+    );
+    assert.deepEqual(first, {
+      ran: { output: '', errors: '' },
+      faults: [
+        'no-such-command-here could not be started, because the command or the folder to ' +
+          'run it in does not exist: spawn no-such-command-here ENOENT',
+      ],
+    });
+    assert.deepEqual(second?.faults, [
+      `${NODE} was ended, because it wrote more than 1048576 bytes to one stream: ` +
+        'stdout maxBuffer length exceeded',
+    ]);
+    assert.deepEqual(third, {
+      ran: { output: '', errors: '' },
+      faults: [`${NODE} was ended, because it had not finished after 100 ms`],
     });
   });
 });

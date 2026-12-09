@@ -1,7 +1,7 @@
-// Runs one command to its end and reads what it left behind. This is the only place that
-// starts a process.
+// Runs a command to its end, or several side by side, and reads what each left behind. This
+// is the only place that starts a process.
 
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { z } from 'zod';
 import type { Ran } from './checks.mts';
 import type { Command } from './runs.mts';
@@ -86,7 +86,12 @@ function faultsOf(
     return [];
   }
   const reason = reasonOf(spawned.error.code, hangLimitMs);
-  return [`${command.command} ${reason}: ${spawned.error.message}`];
+  const message = spawned.error.message;
+  return [
+    message === ''
+      ? `${command.command} ${reason}`
+      : `${command.command} ${reason}: ${message}`,
+  ];
 }
 
 function ranOf(spawned: Spawned): Ran {
@@ -115,4 +120,116 @@ export function runToEnd(command: Command, hangLimitMs: number): Outcome {
     ran: ranOf(spawned),
     faults: faultsOf(command, spawned, hangLimitMs),
   };
+}
+
+// What execFile reports, as spawnSync would have reported it. execFile ends a command at the
+// limit of its time or of its streams and says so in its own words: killed, and the code
+// ERR_CHILD_PROCESS_STDIO_MAXBUFFER. A command that ended by itself has its exit code as
+// the code of the error, or no error at all.
+const execErrorSchema = z
+  .object({
+    code: z.union([z.string().max(MAX_CODE_LENGTH), z.int()]).nullish(),
+    killed: z.boolean().optional(),
+    message: z.string().max(MAX_MESSAGE_LENGTH),
+  })
+  .readonly();
+
+type ExecError = z.infer<typeof execErrorSchema>;
+
+function spawnedOf(
+  error: ExecError | null,
+  stdout: string,
+  stderr: string,
+): Spawned {
+  const streams = { stdout, stderr };
+  if (error === null) {
+    return spawnedSchema.parse({ status: 0, ...streams });
+  }
+  if (typeof error.code === 'number') {
+    return spawnedSchema.parse({ status: error.code, ...streams });
+  }
+  const code =
+    error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+      ? 'ENOBUFS'
+      : error.killed === true
+        ? 'ETIMEDOUT'
+        : (error.code ?? 'unknown');
+  const message = code === 'ETIMEDOUT' ? '' : error.message;
+  return spawnedSchema.parse({
+    status: null,
+    error: { code, message },
+    ...streams,
+  });
+}
+
+// runToEnd without waiting: the same limits, and the same outcome.
+async function runToEndLater(
+  command: Command,
+  hangLimitMs: number,
+): Promise<Outcome> {
+  return await new Promise(resolve => {
+    execFile(
+      command.command,
+      command.args,
+      {
+        cwd: command.cwd,
+        encoding: 'utf8',
+        maxBuffer: MAX_STREAM_BYTES,
+        timeout: hangLimitMs,
+      },
+      (error, stdout, stderr) => {
+        const spawned = spawnedOf(
+          error === null ? null : execErrorSchema.parse(error),
+          stdout,
+          stderr,
+        );
+        resolve({
+          ran: ranOf(spawned),
+          faults: faultsOf(command, spawned, hangLimitMs),
+        });
+      },
+    );
+  });
+}
+
+/** How runAllToEnd runs its commands. */
+export interface SideBySide {
+  /** Ends a command that has not finished after this many milliseconds, as runToEnd does. */
+  readonly hangLimitMs: number;
+  /** The most commands that run at a time. */
+  readonly width: number;
+  /** Called as each command ends, with its place in the list. */
+  readonly onEnd?: (index: number, outcome: Outcome) => void;
+}
+
+/**
+ * Runs the commands to their ends, at most `width` at a time, each with the limits of
+ * runToEnd. Returns the outcomes in the order of the commands.
+ */
+export async function runAllToEnd(
+  commands: readonly Command[],
+  { hangLimitMs, width, onEnd }: SideBySide,
+): Promise<readonly Outcome[]> {
+  const ended: { readonly index: number; readonly outcome: Outcome }[] = [];
+  let next = 0;
+  // Each lane takes the next command as soon as its last one has ended.
+  const lane = async (): Promise<void> => {
+    while (next < commands.length) {
+      const index = next;
+      next += 1;
+      const command = commands[index];
+      if (command === undefined) {
+        return;
+      }
+      const outcome = await runToEndLater(command, hangLimitMs);
+      ended.push({ index, outcome });
+      onEnd?.(index, outcome);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(width, commands.length) }, lane),
+  );
+  return ended
+    .toSorted((a, b) => a.index - b.index)
+    .map(({ outcome }) => outcome);
 }
