@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import type { Ran } from './checks.mts';
-import { SERVICE_EVENTS, serviceFaults } from './service-checks.mts';
+import {
+  SERVICE_EVENTS,
+  serviceFaults,
+  serviceLimitsFaults,
+} from './service-checks.mts';
 import type { Setup } from './runs.mts';
-import { SERVICE_SCRIPT, serviceRuns } from './service-runs.mts';
+import {
+  SERVICE_SCRIPT,
+  serviceLimitsRuns,
+  serviceRuns,
+  systemdLimitCases,
+} from './service-runs.mts';
 
 const SETUP: Setup = {
   root: '/repository',
@@ -100,7 +109,8 @@ describe('the service runs', () => {
       '[ -x /sbin/openrc ] || apk add -q openrc nodejs\nsed -i "/^#*rc_sys=/d" /etc/rc.conf\necho "rc_sys=docker" >>/etc/rc.conf\nexec /sbin/init',
       'rc-status --runlevel',
       'default',
-      'openrc.sh',
+      '/app/test/real/services/scenario.sh',
+      '/app/test/real/services/openrc.sh',
       '.real/node_modules/daemonix',
     ]);
   });
@@ -108,15 +118,14 @@ describe('the service runs', () => {
   it('boot systemd with the options of Docker it needs, and Node.js of the line asked for from nodejs.org', () => {
     const args = runs[4]?.args.slice(3) ?? [];
     assert.deepEqual(
-      [args[0], args[1], args[2], args[4], args[5], args[6], args[7]],
+      [args[0], args[1], args[2], args[4], args[5], args[6]],
       [
         '/repository',
         'debian:13',
         '--privileged --cgroupns=host --tmpfs /run --tmpfs /run/lock --tmpfs /tmp --env container=docker',
         'case "$(systemctl is-system-running 2>/dev/null)" in running | degraded) echo booted ;; esac',
         'booted',
-        'systemd.sh',
-        '.real/node_modules/daemonix',
+        '/app/test/real/services/scenario.sh',
       ],
     );
     assert.ok(
@@ -185,5 +194,111 @@ describe('the service runs under systemd', () => {
     );
     assert.match(boot('amazonlinux:2023'), /dnf install/u);
     assert.match(boot('opensuse/leap:16.0'), /zypper .*install/u);
+  });
+});
+
+// The report of app.js, as limits.sh passes it on.
+interface Report {
+  readonly workers: number;
+  readonly source: string;
+  readonly memoryMiB: number;
+  readonly heapMiB: readonly number[];
+  readonly oldSpaceMiB: readonly number[];
+  readonly primaryHeapMiB: number;
+}
+
+const REPORT: Report = {
+  workers: 2,
+  source: 'cgroup quota',
+  memoryMiB: 8192,
+  heapMiB: [2096],
+  oldSpaceMiB: [2096],
+  primaryHeapMiB: 2096,
+};
+
+// What limits.sh printed for each set of limits: the limits, the exit code, the report.
+function limitsLine(limits: string, report: Readonly<typeof REPORT>): string {
+  return `${limits}\t0\t${JSON.stringify(report)}`;
+}
+
+const LIMITS_LINES = [
+  limitsLine('CPUQuota=50%', REPORT),
+  limitsLine('CPUQuota=150%', REPORT),
+  limitsLine('CPUQuota=250%', { ...REPORT, workers: 3 }),
+  limitsLine('MemoryMax=1G', {
+    ...REPORT,
+    workers: 4,
+    source: 'availableParallelism',
+    memoryMiB: 1024,
+    heapMiB: [536],
+    oldSpaceMiB: [536],
+    primaryHeapMiB: 536,
+  }),
+  limitsLine('MemoryMax=2G Environment=NODE_OPTIONS=--max-old-space-size=768', {
+    ...REPORT,
+    workers: 4,
+    source: 'availableParallelism',
+    memoryMiB: 2048,
+    heapMiB: [816],
+    oldSpaceMiB: [768],
+    primaryHeapMiB: 816,
+  }),
+];
+
+describe('the run of systemd limits', () => {
+  const runs = serviceLimitsRuns(SETUP, 26);
+
+  it('is one run on Debian 13 that runs limits.sh with each set of limits', () => {
+    assert.deepEqual(
+      runs.map(run => run.label),
+      [
+        'debian:13, systemd: a unit with CPUQuota= or MemoryMax= decides the workers and the heap limit',
+      ],
+    );
+    const args = runs.at(0)?.args ?? [];
+    assert.deepEqual(args.slice(3, 5), ['/repository', 'debian:13']);
+    assert.deepEqual(args.slice(8), [
+      'booted',
+      '/app/test/real/services/limits.sh',
+      '.real/node_modules/daemonix',
+      'CPUQuota=50%',
+      'CPUQuota=150%',
+      'CPUQuota=250%',
+      'MemoryMax=1G',
+      'MemoryMax=2G Environment=NODE_OPTIONS=--max-old-space-size=768',
+    ]);
+  });
+
+  it('has no fault when each report fits its limits', () => {
+    assert.deepEqual(
+      serviceLimitsFaults(systemdLimitCases(4))(notes(LIMITS_LINES)),
+      [],
+    );
+  });
+
+  it('names the limits of a report that does not fit them', () => {
+    const wrong = LIMITS_LINES.map(line =>
+      line.startsWith('CPUQuota=250%')
+        ? limitsLine('CPUQuota=250%', REPORT)
+        : line,
+    );
+    assert.deepEqual(serviceLimitsFaults(systemdLimitCases(4))(notes(wrong)), [
+      'CPUQuota=250%: expected 3 workers',
+    ]);
+  });
+
+  it('names the exit code of a service that failed, and limits with no report', () => {
+    const failedLine = 'CPUQuota=50%\t1\t';
+    assert.deepEqual(
+      serviceLimitsFaults(systemdLimitCases(4))(notes([failedLine])),
+      [
+        'CPUQuota=50%: exit code 1, expected exit code 0',
+        'CPUQuota=50%: expected the report of app.js on the output: it is not JSON',
+        'CPUQuota=150%: no report',
+        'CPUQuota=250%: no report',
+        'MemoryMax=1G: no report',
+        'MemoryMax=2G Environment=NODE_OPTIONS=--max-old-space-size=768: no report',
+      ],
+    );
   });
 });

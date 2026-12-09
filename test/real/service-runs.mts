@@ -1,7 +1,11 @@
 // The service runs: the app of service.js as a service of a real service manager, which is
 // process 1 of a container. Nothing here starts a process.
 
-import { serviceFaults } from './service-checks.mts';
+import {
+  serviceFaults,
+  serviceLimitsFaults,
+  type LimitCase,
+} from './service-checks.mts';
 import type { Run, Setup } from './runs.mts';
 
 // How to boot a service manager in a container, and how to see that it has booted.
@@ -118,10 +122,10 @@ function systems(nodeMajor: number): readonly ServiceSystem[] {
 
 /**
  * Starts a container of the image whose process 1 boots the service manager, waits until it
- * has booted, runs services/scenario.sh in it, and removes the container. Prints what the
- * scenario printed, and exits with its exit code. The arguments are the repository, the
- * image, the options of docker run, the boot command, the ready command and its word, the file of commands, and the
- * package folder. It waits for the ready word, not for time: once a second it looks, and it
+ * has booted, runs a script of services in it, and removes the container. Prints what the
+ * script printed, and exits with its exit code. The arguments are the repository, the image,
+ * the options of docker run, the boot command, the ready command and its word, and then the
+ * script with its arguments. It waits for the ready word, not for time: once a second it looks, and it
  * gives up after 120 seconds with the log of the container.
  */
 export const SERVICE_SCRIPT = [
@@ -134,8 +138,29 @@ export const SERVICE_SCRIPT = [
   '  if [ "$waited" -ge 120 ]; then docker logs --tail 30 "$container" >&2; exit 1; fi',
   '  sleep 1',
   'done',
-  'docker exec "$container" sh /app/test/real/services/scenario.sh "/app/test/real/services/$7" "$8"',
+  'shift 6',
+  'docker exec "$container" sh "$@"',
 ].join('\n');
+
+const SERVICES = '/app/test/real/services';
+
+// The arguments of SERVICE_SCRIPT that boot the system, before the script to run in it.
+function bootArgs(
+  setup: Setup,
+  { image, manager }: ServiceSystem,
+): readonly string[] {
+  return [
+    '-c',
+    SERVICE_SCRIPT,
+    'daemonix-service',
+    setup.root,
+    image,
+    manager.options,
+    manager.boot,
+    manager.ready,
+    manager.readyWord,
+  ];
+}
 
 /** The service runs, one for each system, with Node.js of the given line from nodejs.org. */
 export function serviceRuns(setup: Setup, nodeMajor: number): readonly Run[] {
@@ -143,19 +168,60 @@ export function serviceRuns(setup: Setup, nodeMajor: number): readonly Run[] {
     label: `${image}, ${manager.name}: the service starts, stops, restarts, and starts again after a crash of the primary process`,
     command: 'sh',
     args: [
-      '-c',
-      SERVICE_SCRIPT,
-      'daemonix-service',
-      setup.root,
-      image,
-      manager.options,
-      manager.boot,
-      manager.ready,
-      manager.readyWord,
-      manager.commands,
+      ...bootArgs(setup, { image, manager }),
+      `${SERVICES}/scenario.sh`,
+      `${SERVICES}/${manager.commands}`,
       setup.packageFolder,
     ],
     cwd: setup.root,
     faults: serviceFaults,
   }));
+}
+
+/**
+ * The cases of the systemd limits run: properties of the [Service] section, and what they
+ * decide for app.js on a machine with the given CPUs.
+ */
+export function systemdLimitCases(cores: number): readonly LimitCase[] {
+  return [
+    { properties: 'CPUQuota=50%', limits: { runnable: cores, cpuLimit: 0.5 } },
+    { properties: 'CPUQuota=150%', limits: { runnable: cores, cpuLimit: 1.5 } },
+    { properties: 'CPUQuota=250%', limits: { runnable: cores, cpuLimit: 2.5 } },
+    {
+      properties: 'MemoryMax=1G',
+      limits: { runnable: cores, memoryMiB: 1024 },
+    },
+    {
+      properties:
+        'MemoryMax=2G Environment=NODE_OPTIONS=--max-old-space-size=768',
+      limits: { runnable: cores, memoryMiB: 2048, heapOption: 768 },
+    },
+  ];
+}
+
+/** app.js as a oneshot service of systemd on Debian 13, once under each limit case. */
+export function serviceLimitsRuns(
+  setup: Setup,
+  nodeMajor: number,
+): readonly Run[] {
+  const system = {
+    image: 'debian:13',
+    manager: systemd(INSTALL.apt, nodeMajor),
+  };
+  const cases = systemdLimitCases(setup.cores);
+  return [
+    {
+      label:
+        'debian:13, systemd: a unit with CPUQuota= or MemoryMax= decides the workers and the heap limit',
+      command: 'sh',
+      args: [
+        ...bootArgs(setup, system),
+        `${SERVICES}/limits.sh`,
+        setup.packageFolder,
+        ...cases.map(({ properties }) => properties),
+      ],
+      cwd: setup.root,
+      faults: serviceLimitsFaults(cases),
+    },
+  ];
 }

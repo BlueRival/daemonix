@@ -351,9 +351,9 @@ The number of worker processes: `'auto'`, or a whole number from 1 to 4096.
 machine, and a container:
 
 1. If a CPU limit applies to the process, the limit is the count, rounded up. A limit of 2.5 CPUs counts as 3, and
-   a limit of 0.5 CPU counts as 1. This is the limit set by Docker `--cpus`, Kubernetes `resources.limits.cpu`, or an
-   ECS task. Daemonix reads it from the Linux cgroup files, at every level from the process's own cgroup up to the
-   root, and uses the smallest one.
+   a limit of 0.5 CPU counts as 1. This is the limit set by Docker `--cpus`, Kubernetes `resources.limits.cpu`, systemd
+   `CPUQuota=`, or an ECS task. Daemonix reads it from the Linux cgroup files, at every level from the process's own
+   cgroup up to the root, and uses the smallest one.
 2. If no limit applies, the count is the number of CPUs the process can run on, from
    [`os.availableParallelism()`](https://nodejs.org/api/os.html#osavailableparallelism).
 3. A count of 1 becomes 2.
