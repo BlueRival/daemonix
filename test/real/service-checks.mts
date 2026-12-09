@@ -1,6 +1,14 @@
 // What a service run must show. See service-runs.mts for the runs.
 
-import { exitCheck, failed, SUCCESS, type Check, type Ran } from './checks.mts';
+import {
+  appFaults,
+  exitCheck,
+  failed,
+  SUCCESS,
+  type Check,
+  type Limits,
+  type Ran,
+} from './checks.mts';
 
 /**
  * The events of a service run, in order, as services/scenario.sh notes them without their
@@ -87,4 +95,43 @@ export function serviceFaults(ran: Ran): readonly string[] {
     ...eventChecks(lines),
     ...primaryChecks(lines),
   ]);
+}
+
+/** One set of limits of a service unit, and what it decides for app.js. */
+export interface LimitCase {
+  /** Properties of the [Service] section, separated by spaces. */
+  readonly properties: string;
+  readonly limits: Limits;
+}
+
+// One line of limits.sh: the limits, the exit code of the service, the report of app.js.
+function readLine(line: string): readonly [string, Ran] {
+  const [properties = '', code = '', output = ''] = line.split('\t');
+  return [properties, { exitCode: Number(code), output, errors: '' }];
+}
+
+/**
+ * A limits run: each case must have a report of app.js that fits its limits, and the run must
+ * exit with 0.
+ */
+export function serviceLimitsFaults(
+  cases: readonly LimitCase[],
+): (ran: Ran) => readonly string[] {
+  return ran => {
+    const reports = new Map(
+      ran.output
+        .split('\n')
+        .filter(line => line !== '')
+        .map(readLine),
+    );
+    return [
+      ...failed([exitCheck(ran, SUCCESS)]),
+      ...cases.flatMap(({ properties, limits }) => {
+        const report = reports.get(properties);
+        return report === undefined
+          ? [`${properties}: no report`]
+          : appFaults(limits)(report).map(fault => `${properties}: ${fault}`);
+      }),
+    ];
+  };
 }

@@ -35,7 +35,8 @@
 //
 // As a service it checks, under each service manager of service-runs.mts, that the service
 // starts with its workers, stops with every worker finishing app.dinit(), restarts, and is
-// started again after a crash of the primary process.
+// started again after a crash of the primary process; and under systemd, that a unit with
+// CPUQuota= or MemoryMax= decides the number of workers and the heap limit.
 //
 // Exits with 1 when any run differs from what is expected. checks.mts holds what is
 // expected of each run, runs.mts and stop-runs.mts the command of each run, and spawn.mts
@@ -55,7 +56,7 @@ import {
   type Run,
   type Setup,
 } from './runs.mts';
-import { serviceRuns } from './service-runs.mts';
+import { serviceLimitsRuns, serviceRuns } from './service-runs.mts';
 import { runToEnd } from './spawn.mts';
 import { dockerStopRuns, podStopRuns } from './stop-runs.mts';
 
@@ -159,7 +160,10 @@ function main(argv: readonly string[]): number {
     image === undefined
       ? checkOnThisMachine(setup)
       : image === 'services'
-        ? checkAll(serviceRuns(setup, nodeMajor()))
+        ? checkAll([
+            ...serviceRuns(setup, nodeMajor()),
+            ...serviceLimitsRuns(setup, nodeMajor()),
+          ])
         : containerChecks(setup, image, inPods !== undefined);
   return pass ? 0 : 1;
 }
