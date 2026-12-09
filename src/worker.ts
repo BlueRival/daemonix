@@ -5,7 +5,7 @@ import { exitFailed, logUncaughtException, onBrokenContract } from './fatal';
 import { INIT_FINISHED, memoryProfile } from './messages';
 import type { Unchecked } from './parse';
 import { finishAndExit, type Context, type Role } from './role';
-import type { StopSignal } from './system';
+import { IGNORED_SIGNALS, type StopSignal } from './system';
 import { describeThrown } from './thrown';
 import { sendToPrimary } from './to-primary';
 
@@ -42,11 +42,13 @@ export class WorkerRole implements Role {
 
   async start(): Promise<void> {
     const { app, config, system } = this.#context;
-    // Without a listener, SIGHUP would end the worker. Like SIGINT, it leaves the shutdown to
-    // the primary process.
-    system.process.on('SIGHUP', () => {
-      config.log('info', 'worker process ignored SIGHUP signal');
-    });
+    // Without a listener, each of these would end the worker. Like SIGINT, they leave the
+    // shutdown to the primary process.
+    for (const signal of IGNORED_SIGNALS) {
+      system.process.on(signal, () => {
+        config.log('info', `worker process ignored ${signal} signal`);
+      });
+    }
     // Started before app.init(), so the primary process learns the heap limit of a worker
     // also when its init() never finishes.
     this.#sendMemoryProfile();
