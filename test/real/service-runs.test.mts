@@ -89,6 +89,7 @@ describe('the service runs', () => {
         'amazonlinux:2023, systemd',
         'opensuse/leap:16.0, systemd',
         'alpine:3.25, s6-overlay',
+        'alpine:3.25, supervisord',
       ].map(
         system =>
           `${system}: the service starts, stops, restarts, and starts again after a crash of the primary process`,
@@ -144,7 +145,7 @@ describe('the service runs', () => {
 });
 
 describe('the service run under s6-overlay', () => {
-  const args = serviceRuns(SETUP, 26).at(-1)?.args.slice(3) ?? [];
+  const args = serviceRuns(SETUP, 26).at(-2)?.args.slice(3) ?? [];
 
   it('boots s6-overlay of a fixed release, checked against its checksums, with the service defined', () => {
     assert.ok(
@@ -169,6 +170,20 @@ describe('the service run under s6-overlay', () => {
       'booted',
       '/app/test/real/services/scenario.sh',
       '/app/test/real/services/s6.sh',
+      '.real/node_modules/daemonix',
+    ]);
+  });
+});
+
+describe('the service run under supervisord', () => {
+  it('boots supervisord with the configuration of the service runs, and runs the scenario with its commands', () => {
+    assert.deepEqual(serviceRuns(SETUP, 26).at(-1)?.args.slice(5), [
+      '',
+      'apk add -q nodejs supervisor || exit 1\nexec supervisord -c /app/test/real/services/supervisord.conf',
+      "supervisorctl -c /app/test/real/services/supervisord.conf pid 2>/dev/null | grep -q '^[0-9]' && echo booted",
+      'booted',
+      '/app/test/real/services/scenario.sh',
+      '/app/test/real/services/supervisord.sh',
       '.real/node_modules/daemonix',
     ]);
   });

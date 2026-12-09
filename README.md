@@ -514,6 +514,9 @@ the default only as "system-defined". Set `ExitTimeOut` in the property list to 
 s6-rc of s6-overlay stops a longrun with SIGTERM, and sends SIGKILL only when the service has a `timeout-kill` file.
 Set it longer than `workers.shutdownTimeout`, or leave it out.
 
+supervisord stops a program with its `stopsignal`, SIGTERM by default, and sends SIGKILL `stopwaitsecs` seconds later,
+10 by default. Set `stopwaitsecs` longer than `workers.shutdownTimeout`, for example 60.
+
 ### config.exitOnUncaughtException: default true
 
 With `true`, a process exits with code 1 on an uncaught exception, as [Uncaught Exceptions](#uncaught-exceptions)
@@ -673,7 +676,8 @@ Daemonix does not keep the primary process running: that is the job of whatever 
 a container runtime. Set it to start Daemonix again after a failure: `Restart=on-failure` for systemd,
 `--restart on-failure` for Docker, `supervisor=supervise-daemon` for OpenRC, `daemon -r` in the rc.d script on
 FreeBSD, `KeepAlive` with `SuccessfulExit` false for launchd. Each takes exit code 1 as a failure. A longrun of
-s6-overlay needs no setting: s6 starts it again after every exit.
+s6-overlay needs no setting: s6 starts it again after every exit. Nor does a program of supervisord: its default
+`autorestart=unexpected` with `exitcodes=0` starts it again after exit code 1.
 
 **A primary process that is killed.** A primary process killed with SIGKILL, for example by the kernel when the
 system runs out of memory, can do nothing more. Each worker sees its channel to the primary process close, logs it at
