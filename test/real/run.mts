@@ -8,6 +8,8 @@
 //   node test/real/run.mts <package folder> launchd         as a daemon of launchd, on macOS, through sudo
 //   node test/real/run.mts <package folder> node:22-slim kubernetes
 //                                                            in pods of that image, in the cluster kubectl reaches
+//   node test/real/run.mts <package folder> docker.io/library/node:22-slim podman
+//                                                            in containers of Podman, rootless and rootful (sudo)
 //
 // <package folder> is the folder of a built daemonix package inside this repository: `.`
 // after `npm run build`, or the folder that a packed daemonix was installed into.
@@ -33,7 +35,8 @@
 // code 0; past it Docker kills the container. In pods it checks the same in Kubernetes,
 // which sets the limits through the resources of the pod, and stops the app when the pod is
 // deleted. The node of the cluster must have this
-// repository at /repository.
+// repository at /repository. In containers of Podman, rootless and rootful, it checks the
+// number of workers and the heap limit under each CPU and memory limit.
 //
 // As a service it checks, under each service manager of service-runs.mts, that the service
 // starts with its workers, stops with every worker finishing app.dinit(), restarts, and is
@@ -56,6 +59,8 @@ import {
   kubernetesRuns,
   DUMB_INIT,
   pidOneRuns,
+  PODMAN_ROOTFUL,
+  PODMAN_ROOTLESS,
   TINI,
   type Run,
   type Setup,
@@ -79,8 +84,9 @@ const MAX_ARGUMENT_LENGTH = 1000;
 
 const argumentSchema = z.string().min(1).max(MAX_ARGUMENT_LENGTH);
 
-// The package folder; then 'services' for the service runs, or the image when the runs are
-// in containers, and 'kubernetes' when the containers are pods.
+// The package folder; then a word of SERVICE_MODES, or the image when the runs are in
+// containers, and 'kubernetes' when the containers are pods, or 'podman' when Podman runs
+// them.
 const commandLineSchema = z
   .union([
     z.tuple([argumentSchema]),
@@ -88,29 +94,42 @@ const commandLineSchema = z
     z.tuple([argumentSchema, z.literal('rc.d')]),
     z.tuple([argumentSchema, z.literal('launchd')]),
     z.tuple([argumentSchema, argumentSchema]),
-    z.tuple([argumentSchema, argumentSchema, z.literal('kubernetes')]),
+    z.tuple([
+      argumentSchema,
+      argumentSchema,
+      z.union([z.literal('kubernetes'), z.literal('podman')]),
+    ]),
   ])
   .readonly();
 
-// The runs in containers of the image: of Docker, or pods of Kubernetes.
+// The runs in containers of the image, by what runs the containers.
+const CONTAINER_MODES = {
+  docker: (setup: Setup, image: string): readonly Run[] => [
+    ...containerRuns(setup, image),
+    ...pidOneRuns(setup, image),
+    ...dockerStopRuns(setup, image),
+    ...pidOneRuns(setup, image, TINI),
+    ...dockerStopRuns(setup, image, TINI),
+    ...pidOneRuns(setup, image, DUMB_INIT),
+    ...dockerStopRuns(setup, image, DUMB_INIT),
+  ],
+  kubernetes: (setup: Setup, image: string): readonly Run[] => [
+    ...kubernetesRuns(setup, image),
+    ...podStopRuns(setup, image),
+  ],
+  podman: (setup: Setup, image: string): readonly Run[] => [
+    ...containerRuns(setup, image, PODMAN_ROOTLESS),
+    ...containerRuns(setup, image, PODMAN_ROOTFUL),
+  ],
+} as const;
+
+// The runs in containers of the image: of Docker, pods of Kubernetes, or Podman.
 function containerChecks(
   setup: Setup,
   image: string,
-  inPods: boolean,
+  runtime: keyof typeof CONTAINER_MODES,
 ): boolean {
-  return checkAll(
-    inPods
-      ? [...kubernetesRuns(setup, image), ...podStopRuns(setup, image)]
-      : [
-          ...containerRuns(setup, image),
-          ...pidOneRuns(setup, image),
-          ...dockerStopRuns(setup, image),
-          ...pidOneRuns(setup, image, TINI),
-          ...dockerStopRuns(setup, image, TINI),
-          ...pidOneRuns(setup, image, DUMB_INIT),
-          ...dockerStopRuns(setup, image, DUMB_INIT),
-        ],
-  );
+  return checkAll(CONTAINER_MODES[runtime](setup, image));
 }
 
 // Runs one case and reports it. Returns true when it did what is wanted.
@@ -176,11 +195,11 @@ function main(argv: readonly string[]): number {
   const commandLine = commandLineSchema.safeParse(argv);
   if (!commandLine.success) {
     console.error(
-      'usage: node test/real/run.mts <package folder> [services | rc.d | launchd | image [kubernetes]]',
+      'usage: node test/real/run.mts <package folder> [services | rc.d | launchd | image [kubernetes | podman]]',
     );
     return 1;
   }
-  const [packageFolder, image, inPods] = commandLine.data;
+  const [packageFolder, image, runtime] = commandLine.data;
   const cores = availableParallelism();
   const setup = { root, cores, node: process.execPath, packageFolder };
   console.log(`${String(cores)} CPUs on this machine`);
@@ -189,7 +208,7 @@ function main(argv: readonly string[]): number {
     image === undefined
       ? checkOnThisMachine(setup)
       : serviceRunsOf === undefined
-        ? containerChecks(setup, image, inPods !== undefined)
+        ? containerChecks(setup, image, runtime ?? 'docker')
         : checkAll(serviceRunsOf(setup));
   return pass ? 0 : 1;
 }
