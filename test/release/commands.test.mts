@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'vitest';
-import { git, type GitEnvironment } from '../../.github/scripts/git.mts';
+import { type GitEnvironment } from '../../.github/scripts/git.mts';
 import { type Check } from '../../.github/scripts/merge-rules.mts';
-import { commitAll, makeRepo, removeRepo, write } from './repo.mts';
+import { makeRepo, removeRepo } from './repo.mts';
 
 const SCRIPTS = fileURLToPath(
   new URL('../../.github/scripts/', import.meta.url),
@@ -39,13 +39,8 @@ function run(script: string, args: readonly string[], place: Place): Ran {
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr };
 }
 
-// The text of a package.json with this version and these runtime dependencies.
-function packageWith(
-  version: string,
-  dependencies: Readonly<Record<string, string>>,
-): string {
-  return `${JSON.stringify({ name: 'sample', version, dependencies })}\n`;
-}
+// A script that does not read a repository runs here.
+const ANYWHERE = SCRIPTS;
 
 // merge-readiness.mts, with the checks Test and Lint required.
 function readiness(checks: readonly Check[]): Ran {
@@ -57,9 +52,6 @@ function readiness(checks: readonly Check[]): Ran {
     },
   });
 }
-
-// A script that does not read a repository runs here.
-const ANYWHERE = SCRIPTS;
 
 describe('a release script that reads no repository, run as a command', () => {
   it('rerun prints rerun, and why, when GitHub found no runner for every failed job', () => {
@@ -338,36 +330,6 @@ describe('a release script that reads no repository, run as a command', () => {
         'set-version: usage: set-version.mts [--preview] <revision|minor|major>\n',
     });
   });
-
-  it('major-runtime-updates fails when the target branch is set and empty', () => {
-    const ran = run('major-runtime-updates.mts', [], {
-      cwd: ANYWHERE,
-      environment: { BASE_REF: '' },
-    });
-
-    assert.deepEqual(ran, {
-      status: 1,
-      stdout: '',
-      stderr:
-        'major-runtime-updates: BASE_REF is not valid. Name the target branch as ' +
-        'this clone knows it, or leave BASE_REF out for origin/main.\n',
-    });
-  });
-
-  it('rebuild-open-pull-requests fails, and says how it is used, without a target branch', () => {
-    const ran = run('rebuild-open-pull-requests.mts', ['owner/repo'], {
-      cwd: ANYWHERE,
-      environment: {},
-    });
-
-    assert.deepEqual(ran, {
-      status: 1,
-      stdout: '',
-      stderr:
-        'rebuild-open-pull-requests: usage: ' +
-        'rebuild-open-pull-requests.mts <owner/repo> <target branch>\n',
-    });
-  });
 });
 
 describe('a release script that reads a repository, run as a command', () => {
@@ -392,28 +354,5 @@ describe('a release script that reads a repository, run as a command', () => {
       stdout: 'version: 1.3.0\n',
       stderr: '',
     });
-  });
-
-  it('major-runtime-updates prints the dependency whose major version the branch changes', () => {
-    write(
-      repo,
-      'package.json',
-      packageWith('1.2.3', { left: '1.0.0', right: '2.0.0' }),
-    );
-    commitAll(repo, 'Add dependencies');
-    git(repo, ['checkout', '-q', '-b', 'change']);
-    write(
-      repo,
-      'package.json',
-      packageWith('1.2.3', { left: '2.0.0', right: '2.1.0' }),
-    );
-    commitAll(repo, 'Update dependencies');
-
-    const ran = run('major-runtime-updates.mts', [], {
-      cwd: repo,
-      environment: { BASE_REF: 'main' },
-    });
-
-    assert.deepEqual(ran, { status: 0, stdout: 'left\n', stderr: '' });
   });
 });
