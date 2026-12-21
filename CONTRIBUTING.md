@@ -34,6 +34,9 @@ against `main`. A fix for version 3 goes to `main_v3` instead: see
   `vitest.config.mts`. The tests in `test/unit` run Daemonix on mocks of the Node.js cluster, process and timers,
   so no test of Daemonix waits for time to pass. Only the tests of `src/system.ts`, the one file that calls Node.js
   itself, use real timers of at most 1 ms and real processes.
+- CI fails when the package is larger than the ceiling in `.github/metrics.json`: 125 percent of the median of the
+  comparable packages the file names. Below the ceiling the package may grow freely. `npm run metrics` measures the
+  package and records its size.
 - A change that adds or changes a promise of the README or of this file adds or changes its line in
   `test/FEATURES.md`, with the test that checks it.
 - `npm run test:real` builds the package and runs it for real on your machine:

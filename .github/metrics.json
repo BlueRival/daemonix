@@ -1,0 +1,38 @@
+{
+  "size": {
+    "bytes": 198106,
+    "ceiling": 200281,
+    "comparables": [
+      {
+        "name": "@goopil/clusterkit",
+        "version": "2.3.0",
+        "bytes": 653271,
+        "why": "A library that runs a worker for each CPU, restarts with a growing delay, stops with a time limit and replaces a worker that uses too much memory."
+      },
+      {
+        "name": "pm2",
+        "version": "7.1.4",
+        "bytes": 1868390,
+        "why": "Runs a worker for each CPU, restarts it when it stops or uses too much memory, and stops it with a time limit; the first tool the README compares."
+      },
+      {
+        "name": "cluster-service",
+        "version": "2.1.4",
+        "bytes": 160225,
+        "why": "Runs a worker for each CPU, restarts it when it stops or uses too much memory, and stops it with a time limit."
+      },
+      {
+        "name": "strong-cluster-control",
+        "version": "2.2.4",
+        "bytes": 49426,
+        "why": "A library that keeps a number of workers running, delays the restart of one that fails, and stops them with a time limit."
+      },
+      {
+        "name": "recluster",
+        "version": "1.0.0",
+        "bytes": 30564,
+        "why": "A library that runs a worker for each CPU, restarts with a growing delay and stops old workers with a time limit."
+      }
+    ]
+  }
+}
