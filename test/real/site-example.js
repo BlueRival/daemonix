@@ -69,12 +69,13 @@ function pause(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// The processes the primary process started: its workers.
+// The processes the primary process started: its workers. ps is named by its full path, which
+// is the same on Linux, macOS and FreeBSD, so no command is looked up through PATH.
 function workersOf(pid) {
-  const listed = execFileSync('pgrep', ['-P', String(pid)], {
+  const parents = execFileSync('/bin/ps', ['-A', '-o', 'ppid='], {
     encoding: 'utf8',
   });
-  return listed.split('\n').filter(line => line.trim() !== '').length;
+  return parents.split('\n').filter(line => line.trim() === String(pid)).length;
 }
 
 async function main() {
