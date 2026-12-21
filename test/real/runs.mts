@@ -388,7 +388,9 @@ export const TINI: ContainerInit = {
 
 /**
  * dumb-init, from the packages of Debian, which the Node.js images are built on. The shell
- * installs it, then becomes it: dumb-init is PID 1 and starts the command of the app.
+ * installs it, then becomes it: dumb-init is PID 1 and starts the command of the app. The
+ * install downloads from the Debian mirrors and can stall, so it gets 300 s, well inside
+ * HANG_LIMIT_MS, and a run whose install fails says so.
  */
 export const DUMB_INIT: ContainerInit = {
   label: 'under dumb-init',
@@ -396,7 +398,7 @@ export const DUMB_INIT: ContainerInit = {
   command: [
     'sh',
     '-c',
-    'apt-get update -qq && apt-get install -y -qq --no-install-recommends dumb-init >/dev/null && exec dumb-init "$@"',
+    'timeout 300 sh -c "apt-get update -qq && apt-get install -y -qq --no-install-recommends dumb-init >/dev/null" || { echo "dumb-init was not installed: the install failed, or took more than 300 s" >&2; exit 1; }; exec dumb-init "$@"',
     'dumb-init',
   ],
 };
