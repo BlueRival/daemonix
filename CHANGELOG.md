@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.75 - 2026-12-21
+
+- Internal: CI fails on a file Prettier would change.
+
 ## 4.1.74 - 2026-12-21
 
 - Internal: `socket.yml` for Socket, which scans the dependency changes of pull requests.

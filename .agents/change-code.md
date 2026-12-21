@@ -15,6 +15,6 @@
    run must show.
 7. A change to a promise of the README: update its section, and its line in `test/FEATURES.md` with the test that
    checks it. Update the example in `site/pages/overview/examples` when it no longer shows the change right.
-8. Run `npm run lint`, `npm run typecheck`, `npm test`, `npm run typecheck:package` and `npm run test:real`. Coverage
+8. Run `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run typecheck:package` and `npm run test:real`. Coverage
    stays at 100%.
 9. Open the pull request. Scope: `minor` for a new feature, `major` when existing code can break.
