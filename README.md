@@ -1244,6 +1244,11 @@ workflow built it, from which commit. To check that a package was built by the r
    - `change_scope: revision` for a fix, or a change users do not notice. 3.1.4 becomes 3.1.5.
    - `change_scope: minor` for a new feature that keeps existing code working. 3.1.4 becomes 3.2.0.
    - `change_scope: major` for a change that can break existing code. 3.1.4 becomes 4.0.0.
+
+   It also has a section `## Change log`: a list with one item for each thing a user of daemonix would notice. A
+   change with nothing for users has one item that starts with `Internal:`. A description without that section, or
+   with an empty one, fails the check `Change log`, which also shows the version a merge now would get.
+
 2. A pull request enters the release queue only when an admin approves its current head commit. Passing checks alone
    never merge anything. An admin approves a pull request in one of three ways:
    - an approving review on GitHub;
@@ -1253,9 +1258,10 @@ workflow built it, from which commit. To check that a package was built by the r
 
    A push after the approval needs a new approval. Pull requests are merged one at a time, in the order they were
    approved. At its turn, the queue puts the branch on top of `main` as it is then, and adds one commit last that
-   sets the version in `package.json` and `package-lock.json`. Do not set the version by hand. The check
-   `Next version` shows the version a merge now would get. When the branch does not apply on `main`, the queue says
-   so on the pull request and moves on: rebase the branch on `main`, push, and approve it again.
+   sets the version in `package.json` and `package-lock.json`, and writes the version, the day and the change log
+   items at the top of `CHANGELOG.md`. Do not set the version or edit `CHANGELOG.md` by hand. When the branch does
+   not apply on `main`, the queue says so on the pull request and moves on: rebase the branch on `main`, push, and
+   approve it again.
 
 3. Lint and the type check run on the latest LTS version of Node.js. The tests run on each supported version. So
    does a real run: the package is built and packed once, on the latest LTS version, as it is published. That one
@@ -1291,5 +1297,5 @@ workflow built it, from which commit. To check that a package was built by the r
    Actions, Release, Run workflow, or `gh workflow run release.yml -f tag=v<version>`. If a higher version reached npm in
    the meantime, the release is published under the npm tag `previous`, and `latest` stays on the higher version.
 
-A pull request from Dependabot needs no scope line. It counts as a revision. Like every pull request, it waits for an
-admin's approval.
+A pull request from Dependabot needs no scope line and no change log. It counts as a revision, and its one change log
+item is `Internal:` followed by its title. Like every pull request, it waits for an admin's approval.

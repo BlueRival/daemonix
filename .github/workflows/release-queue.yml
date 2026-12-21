@@ -212,8 +212,8 @@ jobs:
           path: pull-request
           fetch-depth: 0
           token: ${{ steps.bot.outputs.token }}
-      # The description is text that anyone can write, so it reaches the scripts in the
-      # environment and never in a command line.
+      # The description and the title are text that anyone can write, so they reach the
+      # scripts in the environment and never in a command line.
       - name: Put the branch on main, with its version commit last
         id: version
         if: steps.approved.outputs.by
@@ -234,9 +234,11 @@ jobs:
           export BASE_REF="origin/$BASE_BRANCH"
           BODY="$(jq -r '.body' "$RUNNER_TEMP/pull-request.json")"
           export BODY
-          # A dependency bot cannot fill in the field. Its update is a revision.
+          # A dependency bot cannot fill in the fields. Its update is a revision, with one
+          # entry made of its title.
           if [ "$(jq -r .author.login "$RUNNER_TEMP/pull-request.json")" = app/dependabot ]; then
-            export DEFAULT_SCOPE=revision
+            DEFAULT_ENTRY="Internal: $(jq -r .title "$RUNNER_TEMP/pull-request.json")"
+            export DEFAULT_SCOPE=revision DEFAULT_ENTRY
           fi
           git fetch -q --tags origin
           # The fork's pull request may have moved since it was read: only the approved
