@@ -1,3 +1,7 @@
+## 4.1.71 - 2026-12-21
+
+- Internal: SonarQube Cloud analyzes `src` as code and `test` as tests, and the README shows its quality gate.
+
 ## 4.1.70 - 2026-12-21
 
 - Internal: the real runs end a command that hangs at the limit, also one that ignores SIGTERM.
