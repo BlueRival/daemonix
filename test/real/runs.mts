@@ -1,7 +1,7 @@
 // The real runs: the command of each, what it shows, and how its result is judged. Nothing
 // here starts a process.
 
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import {
   appFaults,
   contractFaults,
@@ -15,6 +15,7 @@ import {
   budgetFaults,
   budgetSummary,
   primaryKilledFaults,
+  siteExampleFaults,
   stuckWorkerFaults,
   uncaughtFaults,
   waitFaults,
@@ -222,9 +223,21 @@ function appRun(setup: Setup, app: App): Run {
   };
 }
 
+// The example of the project's page on bluerival.com, run from files in `folder`, an empty
+// folder.
+function siteExampleRun(setup: Setup, folder: string): Run {
+  return {
+    ...onThisMachine(setup, 'site-example.js', [folder]),
+    label:
+      'the example of the page on bluerival.com answers with two workers, and stops with exit code 0',
+    faults: siteExampleFaults,
+  };
+}
+
 /**
  * The runs on this machine. `notesFile` is a file that does not exist, in a folder that
- * does: the app of the last run keeps its notes there.
+ * does and is otherwise empty: the app of the last run keeps its notes there, and the run of
+ * the website's example puts its files beside it.
  */
 export function hostRuns(setup: Setup, notesFile: string): readonly Run[] {
   return [
@@ -236,6 +249,7 @@ export function hostRuns(setup: Setup, notesFile: string): readonly Run[] {
       faults: appFaults({ runnable: setup.cores }),
     },
     ...APPS.map(app => appRun(setup, app)),
+    siteExampleRun(setup, dirname(notesFile)),
     ...FAILING_PRIMARY.map(app => ({
       ...onThisMachine(setup, app.file, [
         ...(app.args ?? []),
