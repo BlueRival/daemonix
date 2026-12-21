@@ -346,7 +346,7 @@ describe('a release script that reads a repository, run as a command', () => {
   it('set-version --preview prints the version a merge now would get', () => {
     const ran = run('set-version.mts', ['--preview', 'minor'], {
       cwd: repo,
-      environment: { BASE_REF: 'main' },
+      environment: { BASE_REF: 'main', BODY: '## Change log\n- Fixed: a.' },
     });
 
     assert.deepEqual(ran, {
