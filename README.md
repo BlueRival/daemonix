@@ -1232,9 +1232,9 @@ workflow built it, from which commit. To check that a package was built by the r
    - `change_scope: revision` for a fix, or a change users do not notice. 3.1.4 becomes 3.1.5.
    - `change_scope: minor` for a new feature that keeps existing code working. 3.1.4 becomes 3.2.0.
    - `change_scope: major` for a change that can break existing code. 3.1.4 becomes 4.0.0.
-2. The release bot adds a commit to the branch that sets that version in `package.json` and `package-lock.json`. Do
-   not set the version by hand. In a pull request from a fork the bot cannot push, so there the author sets it, and
-   a check says which version it must be.
+2. The release bot puts the branch on top of `main` and adds one commit last that sets that version in
+   `package.json` and `package-lock.json`. Do not set the version by hand. In a pull request from a fork the bot
+   cannot push, so there a check shows the version a merge now would get.
 3. Lint and the type check run on the latest LTS version of Node.js. The tests run on each supported version. So
    does a real run: the package is built and packed once, on the latest LTS version, as it is published. That one
    package is then installed and started on each supported version, on a virtual machine and in containers with

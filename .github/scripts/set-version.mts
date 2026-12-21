@@ -1,15 +1,16 @@
-// Makes a pull request branch hold the version that follows the version of its target
-// branch, as a commit of its own. It commits and never pushes, so the caller decides when
-// the result is published.
+// Makes the checked out pull request branch ready to merge: it puts the branch on top of
+// its target branch as it is now, without the version commits it held, and adds one commit
+// last that sets the version that follows the version of the target. The release queue runs
+// it right before the merge, one pull request at a time. It commits and never pushes, so the
+// caller decides when the result is published. It resets the working tree, so run it in a
+// clean clone.
 //
-//   node set-version.mts <scope>           set the version (needs BOT_NAME and BOT_EMAIL)
-//   node set-version.mts --check <scope>   only fail when the branch holds another version
+//   node set-version.mts <scope>             set the version (needs BOT_NAME and BOT_EMAIL)
+//   node set-version.mts --preview <scope>   only print the version a merge now would get
 //
 // BASE_REF names the target branch as this clone knows it. Run inside the repository.
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import {
   baseRefOf,
   botOf,
@@ -26,10 +27,11 @@ import {
   parseScope,
   type Scope,
 } from './release-rules.mts';
+import { rebuildBranch } from './rebuild-branch.mts';
 
 const FILES = ['package.json', 'package-lock.json'];
 
-const USAGE = 'usage: set-version.mts [--check] <revision|minor|major>';
+const USAGE = 'usage: set-version.mts [--preview] <revision|minor|major>';
 
 /** What setVersion works on: a repository, its target branch, the scope, and the bot. */
 export interface VersionChange {
@@ -66,11 +68,6 @@ export function wantedVersion(
   scope: Scope,
 ): string {
   return nextVersion(baseVersion(repo, baseRef), scope);
-}
-
-function currentVersion(repo: string): string {
-  return parseManifest(readFileSync(join(repo, 'package.json'), 'utf8'))
-    .version;
 }
 
 // Writes the version into both package files. npm owns their format, so npm writes them.
@@ -112,18 +109,32 @@ export function setVersion({
   return { version, committed: true };
 }
 
-// Fails when the branch holds another version than the one it must hold.
-function checkVersion(repo: string, baseRef: string, scope: Scope): string {
-  const wanted = wantedVersion(repo, baseRef, scope);
-  const have = currentVersion(repo);
-  if (have !== wanted) {
-    throw new Error(
-      `package.json and package-lock.json must hold version ${wanted} ` +
-        `(change_scope is ${scope}); the branch holds ${have}. ` +
-        `Run: npm version ${wanted} --no-git-tag-version`,
-    );
+// Whether the commit holds the same files as HEAD, and sits on top of the target branch.
+function sameAs(repo: string, commit: string, baseRef: string): boolean {
+  return (
+    gitSucceeds(repo, ['diff', '--quiet', commit, 'HEAD']) &&
+    gitSucceeds(repo, ['merge-base', '--is-ancestor', baseRef, commit])
+  );
+}
+
+// Puts the checked out branch on its target without its version commits, then sets the
+// version. A branch that held the same result already is left as it was, so a run that
+// changes nothing pushes nothing.
+function rebuildAndSet(change: VersionChange): string {
+  const { repo, baseRef, bot } = change;
+  const branch = git(repo, ['symbolic-ref', '--short', 'HEAD']);
+  const old = git(repo, ['rev-parse', 'HEAD']);
+  const rebuilt = rebuildBranch({ repo, branch, onto: baseRef, bot });
+  if (rebuilt.status === 'needs hands') {
+    return `needs hands: ${rebuilt.reason}`;
   }
-  return `version: ${wanted}`;
+  git(repo, ['reset', '-q', '--hard', branch]);
+  const { version } = setVersion(change);
+  if (sameAs(repo, old, baseRef)) {
+    git(repo, ['reset', '-q', '--hard', old]);
+    return `version: ${version} (unchanged)`;
+  }
+  return `version: ${version} (committed)`;
 }
 
 // The scope the command line names.
@@ -142,13 +153,12 @@ export function main(
 ): string {
   const [first, second] = args;
   const baseRef = baseRefOf(environment);
-  if (first === '--check') {
-    return checkVersion(repo, baseRef, scopeOf(second));
+  if (first === '--preview') {
+    return `version: ${wantedVersion(repo, baseRef, scopeOf(second))}`;
   }
   const scope = scopeOf(first);
   const bot = botOf(environment);
-  const result = setVersion({ repo, baseRef, scope, bot });
-  return `version: ${result.version} (${result.committed ? 'committed' : 'unchanged'})`;
+  return rebuildAndSet({ repo, baseRef, scope, bot });
 }
 
 if (import.meta.main) {
