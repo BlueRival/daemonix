@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.63 - 2026-12-21
+
+- Internal: the release history on https://bluerival.com/oss/daemonix lists 4.1.61 and 4.1.62.
+
 ## 4.1.62 - 2026-12-21
 
 - Internal: the page https://bluerival.com/oss/daemonix is published from this repository and shows each release within minutes.
