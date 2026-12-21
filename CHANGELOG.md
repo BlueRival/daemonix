@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.64 - 2026-12-21
+
+- Internal: the release queue runs again a required check that failed before its turn, instead of ending the turn.
+
 ## 4.1.63 - 2026-12-21
 
 - Internal: the release history on https://bluerival.com/oss/daemonix lists 4.1.61 and 4.1.62.
