@@ -11,6 +11,10 @@ import type { Command } from './runs.mts';
 // wait inside a run, so each of those can still say why it gave up.
 export const HANG_LIMIT_MS = 15 * 60 * 1000;
 
+// The signal that ends a command at the hang limit. SIGTERM may not end it: `sh` as PID 1 of a
+// container ignores SIGTERM, and the docker client hands SIGTERM on to its container.
+const HANG_KILL_SIGNAL = 'SIGKILL';
+
 /** What a command left behind, and the reasons it did not run to its end. */
 export interface Outcome {
   readonly ran: Ran;
@@ -114,6 +118,7 @@ export function runToEnd(command: Command, hangLimitMs: number): Outcome {
       encoding: 'utf8',
       maxBuffer: MAX_STREAM_BYTES,
       timeout: hangLimitMs,
+      killSignal: HANG_KILL_SIGNAL,
     }),
   );
   return {
@@ -176,6 +181,7 @@ async function runToEndLater(
         encoding: 'utf8',
         maxBuffer: MAX_STREAM_BYTES,
         timeout: hangLimitMs,
+        killSignal: HANG_KILL_SIGNAL,
       },
       (error, stdout, stderr) => {
         const spawned = spawnedOf(
