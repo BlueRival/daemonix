@@ -1,3 +1,7 @@
+## 4.1.65 - 2026-12-21
+
+- Internal: `AGENTS.md` tells agents how to work on Daemonix.
+
 ## 4.1.64 - 2026-12-21
 
 - Internal: the release queue runs again a required check that failed before its turn, instead of ending the turn.
