@@ -1,3 +1,7 @@
+## 4.1.67 - 2026-12-21
+
+- Internal: CONTRIBUTING.md, a code of conduct, issue forms, Dependabot and .editorconfig.
+
 ## 4.1.66 - 2026-12-21
 
 - Internal: `.agents/` holds the procedures for developing and releasing Daemonix.

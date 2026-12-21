@@ -3,8 +3,8 @@
 Daemonix is an open-source npm package that runs a Node.js app as a well-behaved process tree: workers, graceful
 shutdown and crash recovery. Its home page is https://bluerival.com/oss/daemonix.
 
-- README.md says how to work on Daemonix: "Contribute" for the toolchain and the checks, "Releases" for how a change
-  reaches npm. Follow both.
+- `CONTRIBUTING.md` says how to work on Daemonix: "Build and test" for the toolchain and the checks, "Releases" for
+  how a change reaches npm. Follow both.
 - Work on Node.js 26, as `.nvmrc` says. `engines` in `package.json` names the oldest version Daemonix runs on.
 - Before a commit, run `npm run lint`, `npm run typecheck` and `npm test`. A change to a public type also needs
   `npm run typecheck:package`, and a change to what runs across processes needs `npm run test:real`. The pre-commit

@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # CodeQL refuses to run when its steps in one workflow are on different versions.
+      codeql-action:
+        patterns:
+          - github/codeql-action*

@@ -1,0 +1,19 @@
+name: Feature request
+description: Something Daemonix should do and does not.
+type: Feature
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: The problem you want to solve, in your own app.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: How you would use it
+      description: The code or the config you would like to write.
+      render: javascript
+    validations:
+      required: false

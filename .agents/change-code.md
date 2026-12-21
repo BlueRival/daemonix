@@ -7,8 +7,8 @@
 3. Write the test first, in the file of `test/unit` that covers the part, and see it fail. The tests run Daemonix on
    the mocks in `test/unit/mocks.ts`, so no test waits for time to pass. Only `src/system.ts` calls Node.js itself.
    Add a property to `test/unit/properties.test.ts` when the change takes arbitrary config or input.
-4. Change the code in `src`. The rules in README.md, "Contribute", hold: no `any`, no `unknown`, no type assertion,
-   no `!` after a value, no function that calls itself, and no comment that switches a lint rule off.
+4. Change the code in `src`. The rules in `CONTRIBUTING.md`, "Build and test", hold: no `any`, no `unknown`, no type
+   assertion, no `!` after a value, no function that calls itself, and no comment that switches a lint rule off.
 5. A change to a public type: add a use to `test/consumer/use.cts` and `test/consumer/use.mts`, and a wrong use that
    must not compile to `test/consumer/misuse/misuse.mts`, marked `// does not compile:`.
 6. A change to what processes, signals or exits do: extend `test/real`, and say in `test/real/checks.mts` what the

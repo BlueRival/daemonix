@@ -10,7 +10,8 @@ Every place that lists the lines changes in the same pull request:
    of each line that the development scripts run on, and its latest release.
 3. `.github/workflows/real.yml`: every `node` list. Test the oldest supported release of each line and its latest
    release.
-4. README.md: the Node.js versions under "Contribute" and in the other sections that name them.
+4. README.md: the Node.js versions in each section that names them. `CONTRIBUTING.md`: the versions under "Build
+   and test".
 5. `site/project.yaml`: the Node.js line under facts.
 6. `.nvmrc`, when the newest line becomes the latest LTS.
 
