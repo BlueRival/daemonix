@@ -127,7 +127,7 @@ describe('the runs in containers', () => {
 });
 
 describe('the runs in containers under dumb-init', () => {
-  it('start the app with the command that installs dumb-init and starts it as PID 1', () => {
+  it('start the app with the command that installs dumb-init within 300 s and starts it as PID 1', () => {
     const runs = pidOneRuns(SETUP, 'node:22-slim', DUMB_INIT);
     assert.deepEqual(
       runs.map(run => run.args.slice(6, 11)),
@@ -135,7 +135,7 @@ describe('the runs in containers under dumb-init', () => {
         'node:22-slim',
         'sh',
         '-c',
-        'apt-get update -qq && apt-get install -y -qq --no-install-recommends dumb-init >/dev/null && exec dumb-init "$@"',
+        'timeout 300 sh -c "apt-get update -qq && apt-get install -y -qq --no-install-recommends dumb-init >/dev/null" || { echo "dumb-init was not installed: the install failed, or took more than 300 s" >&2; exit 1; }; exec dumb-init "$@"',
         'dumb-init',
       ]),
     );

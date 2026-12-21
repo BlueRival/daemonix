@@ -85,6 +85,35 @@ describe('a command that does not run to its end', () => {
   });
 });
 
+// A command that ignores SIGTERM, as `sh` does when it is PID 1 of a container, and as the
+// docker client does when it hands the signal on to such a container.
+const IGNORES_SIGTERM =
+  "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)";
+
+describe('a command that ignores SIGTERM', () => {
+  it('is still ended and reported at the hang limit', () => {
+    const outcome = runToEnd(node(IGNORES_SIGTERM), 500);
+    assert.deepEqual(outcome, {
+      ran: { output: '', errors: '' },
+      faults: [
+        `${NODE} was ended, because it had not finished after 500 ms: ` +
+          `spawnSync ${NODE} ETIMEDOUT`,
+      ],
+    });
+  });
+
+  it('is still ended and reported at the hang limit when run side by side', async () => {
+    const [outcome] = await runAllToEnd([node(IGNORES_SIGTERM)], {
+      hangLimitMs: 500,
+      width: 1,
+    });
+    assert.deepEqual(outcome, {
+      ran: { output: '', errors: '' },
+      faults: [`${NODE} was ended, because it had not finished after 500 ms`],
+    });
+  });
+});
+
 describe('commands that are run side by side', () => {
   it('return their outcomes in the order of the commands, and report each as it ends', async () => {
     const ended: string[] = [];

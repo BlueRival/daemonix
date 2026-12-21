@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.70 - 2026-12-21
+
+- Internal: the real runs end a command that hangs at the limit, also one that ignores SIGTERM.
+
 ## 4.1.69 - 2026-12-21
 
 - The README shows the Socket badge.
