@@ -1298,6 +1298,10 @@ workflow built it, from which commit. To check that a package was built by the r
    jobs again, up to 3 attempts of the run in all. A release that fails for any other reason is run again by hand:
    Actions, Release, Run workflow, or `gh workflow run release.yml -f tag=v<version>`. If a higher version reached npm in
    the meantime, the release is published under the npm tag `previous`, and `latest` stays on the higher version.
+6. Once the package is published, the release asks bluerival.com to deploy. The website then reads `site/` from
+   `main`, checks it, and publishes https://bluerival.com/oss/daemonix with the new version within minutes. When the
+   folder does not pass the website's checks, the page stays as it was, and the website opens the issue
+   `bluerival.com cannot import site/` here, with every problem it found.
 
 A pull request from Dependabot needs no scope line and no change log. It counts as a revision, and its one change log
 item is `Internal:` followed by its title. Like every pull request, it waits for an admin's approval.
