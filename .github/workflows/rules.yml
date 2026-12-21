@@ -3,7 +3,7 @@ name: Rules
 # Every pull request states the scope of its change and its change log entries in its
 # description. These checks read both. An admin's approval then puts the pull request in
 # the release queue (release-queue.yml), which sets the version and merges, one pull request
-# at a time. See "Releases" in README.md.
+# at a time. See "Releases" in CONTRIBUTING.md.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review]
