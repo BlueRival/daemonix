@@ -8,11 +8,16 @@ name: CI
 # From the day a newer LTS version exists than the one .nvmrc names, the Pack job of the
 # real runs fails, and every real run with it. To move to the new version:
 #   1. Set .nvmrc to it.
-#   2. Add it to the list of versions here and in real.yml, and move "latest_lts" to it.
+#   2. Add it to the list of versions here and in real.yml, and change the 26 of LATEST_LTS to it.
 #   3. In the rule set of the main branch on GitHub, add its two checks to the required
 #      checks: "Test (Node <version>)" and "Real run / Node <version>".
+#
+# A draft pull request runs on Linux only: GitHub's macOS runners are few and shared by every
+# repository of the organization. Marking it ready for review runs everything, macOS included,
+# and so does every push to a pull request that is not a draft.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # Also by hand, for a branch that has no pull request.
   workflow_dispatch:
 
@@ -62,30 +67,30 @@ jobs:
     if: needs.gate.outputs.run == 'true'
     # The jobs on Linux keep their names without the system: the rule set of the main branch
     # requires them by those names.
-    name: Test (${{ matrix.system }}Node ${{ matrix.node }})
-    runs-on: ${{ matrix.runner }}
+    name: Test (${{ matrix.system.name }}Node ${{ matrix.node }})
+    runs-on: ${{ matrix.system.runner }}
+    env:
+      # The work on Daemonix itself (lint, type check, build) runs on this job only.
+      LATEST_LTS: ${{ matrix.system.runner == 'ubuntu-latest' && matrix.node == 26 }}
     strategy:
       fail-fast: false
       matrix:
         # macOS on Apple silicon (macos-latest) and on Intel (macos-15-intel), as GitHub
-        # hosts both for public repositories.
-        runner: [ubuntu-latest, macos-latest, macos-15-intel]
+        # hosts both for public repositories. Not for a draft pull request.
+        system: >-
+          ${{ fromJSON(github.event.pull_request.draft && '[
+            {"runner": "ubuntu-latest", "name": ""}
+          ]' || '[
+            {"runner": "ubuntu-latest", "name": ""},
+            {"runner": "macos-latest", "name": "macOS arm64, "},
+            {"runner": "macos-15-intel", "name": "macOS Intel, "}
+          ]') }}
         # 22.18.0: the oldest version package.json allows, so that claim is tested. The
         # real runs test the library on 24.0.0. The tests here also run the development
         # scripts, and Node.js before 24.3.0 prints a warning when it runs a TypeScript
         # file, which the tests of those scripts count as a fault. So the 24 line is tested
         # here from 24.3.0.
         node: ['22.18.0', 22, '24.3.0', 24, 26]
-        include:
-          - runner: ubuntu-latest
-            system: ''
-          - runner: macos-latest
-            system: 'macOS arm64, '
-          - runner: macos-15-intel
-            system: 'macOS Intel, '
-          - runner: ubuntu-latest
-            node: 26
-            latest_lts: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,17 +102,17 @@ jobs:
       # The steps marked "if" are the work on Daemonix itself, so they run on the latest LTS
       # version only. The older versions only prove that Daemonix runs on them.
       - name: .nvmrc names this version
-        if: matrix.latest_lts
+        if: env.LATEST_LTS == 'true'
         env:
           NODE: ${{ matrix.node }}
         run: test "$(cat .nvmrc)" = "$NODE"
-      - if: matrix.latest_lts
+      - if: env.LATEST_LTS == 'true'
         run: npm run lint
-      - if: matrix.latest_lts
+      - if: env.LATEST_LTS == 'true'
         run: npm run typecheck
       - run: npm test
       # Builds the package, then checks its types as a user of the package sees them.
-      - if: matrix.latest_lts
+      - if: env.LATEST_LTS == 'true'
         run: npm run typecheck:package
 
   real:
@@ -115,6 +120,8 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     uses: ./.github/workflows/real.yml
+    with:
+      macos: ${{ !github.event.pull_request.draft }}
 
   # The test time ratchet: how long this run took against the limit of .github/test-time.json,
   # in the summary of the run. Over the limit is a warning, never a failure.
