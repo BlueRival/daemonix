@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.72 - 2026-12-21
+
+- Internal: the CI workflow says which platforms are tested, and why.
+
 ## 4.1.71 - 2026-12-21
 
 - Internal: SonarQube Cloud analyzes `src` as code and `test` as tests, and the README shows its quality gate.

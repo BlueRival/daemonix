@@ -5,6 +5,19 @@ name: CI
 # on that version, on each older version that Node.js still supports, and on the oldest
 # version of each line that package.json allows, on Linux and on macOS (Apple silicon and Intel).
 #
+# Which platforms are tested, and why (checklist F6). Each variation was asked: could it
+# change whether Daemonix works correctly?
+#   - Operating system and processor: yes. Daemonix starts and signals processes, reads the
+#     CPU and memory limits of cgroups, and runs under service managers, and each differs
+#     between systems. So every supported one is tested: Linux x64 and arm64, macOS arm64
+#     and Intel (here and in real.yml), and FreeBSD (real.yml, which runs these tests there
+#     too). Windows is not supported and not tested.
+#   - Linux distribution: yes, as each ships its own service manager. The real runs use
+#     Ubuntu (the runners), Debian (the node:*-slim images), and Alpine, Debian, Ubuntu,
+#     Red Hat UBI, Amazon Linux and openSUSE (the service runs in test/real/service-runs.mts).
+#   - Browser: no. Daemonix runs only on Node.js, so no browser is tested.
+#   - The Node.js lines are checklist F5: the list below.
+#
 # From the day a newer LTS version exists than the one .nvmrc names, the Pack job of the
 # real runs fails, and every real run with it. To move to the new version:
 #   1. Set .nvmrc to it.
