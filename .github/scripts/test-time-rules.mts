@@ -1,14 +1,13 @@
 // The test time ratchet. CI measures how long its own run took, from the first job created to
-// the last job completed, and compares that with the limit in .github/test-time.json. The
+// the last job completed, and compares that with the limit testTimeMinutes in .github/metrics.json. The
 // limit only comes down: when the tests take a whole minute less than it, the report says
 // how far. Over the limit is a warning and never a failure: how long a run waits for runners
 // depends on GitHub and on the other runs of the account, not on the code, and a clock may
 // only end a step that hangs.
 
-const SECONDS_PER_MINUTE = 60;
+import { METRICS_FILE } from './metrics-rules.mts';
 
-/** The file that holds the limit, named in every report. */
-export const LIMIT_FILE = '.github/test-time.json';
+const SECONDS_PER_MINUTE = 60;
 
 /** A job of the run that has completed, with GitHub's times of it. */
 export interface TimedJob {
@@ -71,18 +70,18 @@ export function ratchetReport(
   if (time.wallSeconds > limitSeconds) {
     return {
       level: 'warning',
-      text: `${took}, over the limit of ${String(limitMinutes)} minutes in ${LIMIT_FILE}.`,
+      text: `${took}, over the limit of ${String(limitMinutes)} minutes in ${METRICS_FILE}.`,
     };
   }
   const lower = Math.ceil(time.wallSeconds / SECONDS_PER_MINUTE);
   if (lower < limitMinutes) {
     return {
       level: 'notice',
-      text: `${took}. The limit in ${LIMIT_FILE} can come down from ${String(limitMinutes)} to ${String(lower)} minutes.`,
+      text: `${took}. The limit in ${METRICS_FILE} can come down from ${String(limitMinutes)} to ${String(lower)} minutes.`,
     };
   }
   return {
     level: 'notice',
-    text: `${took}, within the limit of ${String(limitMinutes)} minutes in ${LIMIT_FILE}.`,
+    text: `${took}, within the limit of ${String(limitMinutes)} minutes in ${METRICS_FILE}.`,
   };
 }

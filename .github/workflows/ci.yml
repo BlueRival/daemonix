@@ -128,11 +128,12 @@ jobs:
       - if: env.LATEST_LTS == 'true'
         run: npm run typecheck
       - run: npm test
-      # The package must be no larger than the ceiling in .github/metrics.json. Packing builds the
-      # package first (prepack).
+      # The health metrics against .github/metrics.json. It reads the coverage and the count of the
+      # tests that npm test wrote.
       - if: env.LATEST_LTS == 'true'
-        shell: bash
-        run: npm pack --dry-run --json | node .github/scripts/metrics.mts check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run metrics
       # Builds the package, then checks its types as a user of the package sees them.
       - if: env.LATEST_LTS == 'true'
         run: npm run typecheck:package
@@ -145,7 +146,7 @@ jobs:
     with:
       macos: ${{ !github.event.pull_request.draft }}
 
-  # The test time ratchet: how long this run took against the limit of .github/test-time.json,
+  # The test time ratchet: how long this run took against the limit of .github/metrics.json,
   # in the summary of the run. Over the limit is a warning, never a failure.
   time:
     name: Test time
