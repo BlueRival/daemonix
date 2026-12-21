@@ -93,8 +93,12 @@ jobs:
           echo "$result"
           case "$result" in
             *"(committed)")
-              # This push starts the checks again on the commit that will be merged.
-              git push origin "HEAD:refs/heads/$HEAD_BRANCH"
+              # The branch now sits on the target as it is, so the push replaces it. This
+              # push starts the checks again on the commit that will be merged.
+              git push --force-with-lease origin "HEAD:refs/heads/$HEAD_BRANCH"
+              ;;
+            "needs hands:"*)
+              exit 1
               ;;
           esac
       # A dependency update needs no person, except a major update of a runtime dependency.
@@ -114,10 +118,10 @@ jobs:
             echo "::notice::Not merged automatically: this is a major update of $held."
             gh pr merge --disable-auto "$PULL_REQUEST"
           fi
-      # The bot cannot push to a fork. There the author sets the version, and this checks it.
-      - name: Check the version of a fork
+      # The bot cannot push to a fork. This shows the version a merge now would get.
+      - name: Version of a fork
         if: ${{ !steps.bot.outputs.token }}
-        run: node .github/scripts/set-version.mts --check "$SCOPE"
+        run: node .github/scripts/set-version.mts --preview "$SCOPE"
 
   # The bot approves and merges every pull request from a branch of this repository: only a
   # maintainer can push one. A draft waits until it is marked ready.
