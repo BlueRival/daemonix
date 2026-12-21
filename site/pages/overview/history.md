@@ -1,3 +1,7 @@
+## 4.1.76 - 2026-12-21
+
+- Internal: one file holds every health metric, and `npm run metrics` measures them.
+
 ## 4.1.75 - 2026-12-21
 
 - Internal: CI fails on a file Prettier would change.
