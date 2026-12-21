@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { git, gitSucceeds } from '../../.github/scripts/git.mts';
 import { parseManifest } from '../../.github/scripts/release-rules.mts';
@@ -12,6 +12,7 @@ import {
 import { BOT, commitAll, makeRepo, removeRepo, write } from './repo.mts';
 
 const CHANGE_LOG = 'CHANGELOG.md';
+const HISTORY = 'site/pages/overview/history.md';
 
 // The change log entries and the day that every call of setVersion here gets.
 const RELEASE = { entries: ['Fixed: a.'], today: '2026-01-02' };
@@ -80,7 +81,7 @@ describe('setVersion', () => {
     assert.equal(git(repo, ['rev-parse', 'HEAD']), before);
   });
 
-  it('writes the release into the change log, in the commit of the version', () => {
+  it('writes the release into both change logs, in the commit of the version', () => {
     setVersion({ repo, baseRef: 'main', scope: 'minor', bot: BOT, ...RELEASE });
 
     const section = '## 1.3.0 - 2026-01-02\n\n- Fixed: a.\n';
@@ -88,17 +89,20 @@ describe('setVersion', () => {
       readFileSync(join(repo, CHANGE_LOG), 'utf8'),
       `# Change log\n\n${section}`,
     );
+    assert.equal(readFileSync(join(repo, HISTORY), 'utf8'), section);
     assert.deepEqual(
       git(repo, ['show', '--name-only', '--format=', 'HEAD']).split('\n'),
-      [CHANGE_LOG, 'package-lock.json', 'package.json'],
+      [CHANGE_LOG, 'package-lock.json', 'package.json', HISTORY],
     );
     assert.equal(git(repo, ['status', '--porcelain']), '');
   });
 
-  it('puts the release above the releases the change log already has', () => {
+  it('puts the release above the releases the change logs already have', () => {
     const older = '## 1.2.3 - 2025-12-01\n\n- Fixed: c.\n';
+    mkdirSync(dirname(join(repo, HISTORY)), { recursive: true });
     write(repo, CHANGE_LOG, `# Change log\n\n${older}`);
-    commitAll(repo, 'Change log');
+    write(repo, HISTORY, older);
+    commitAll(repo, 'Change logs');
 
     setVersion({ repo, baseRef: 'main', scope: 'minor', bot: BOT, ...RELEASE });
 
@@ -106,6 +110,10 @@ describe('setVersion', () => {
     assert.equal(
       readFileSync(join(repo, CHANGE_LOG), 'utf8'),
       `# Change log\n\n${section}\n${older}`,
+    );
+    assert.equal(
+      readFileSync(join(repo, HISTORY), 'utf8'),
+      `${section}\n${older}`,
     );
   });
 
@@ -123,8 +131,8 @@ describe('setVersion', () => {
 
     assert.deepEqual(result, { version: '1.3.0', committed: true });
     assert.equal(
-      readFileSync(join(repo, CHANGE_LOG), 'utf8'),
-      '# Change log\n\n## 1.3.0 - 2026-01-03\n\n- Fixed: b.\n- Added: c.\n',
+      readFileSync(join(repo, HISTORY), 'utf8'),
+      '## 1.3.0 - 2026-01-03\n\n- Fixed: b.\n- Added: c.\n',
     );
   });
 });
@@ -260,8 +268,8 @@ describe('set-version command line', () => {
     main(['minor'], env, { repo, now });
 
     assert.equal(
-      readFileSync(join(repo, CHANGE_LOG), 'utf8'),
-      '# Change log\n\n## 1.3.0 - 2026-01-02\n\n- Fixed: a.\n',
+      readFileSync(join(repo, HISTORY), 'utf8'),
+      '## 1.3.0 - 2026-01-02\n\n- Fixed: a.\n',
     );
   });
 
@@ -275,8 +283,8 @@ describe('set-version command line', () => {
     main(['revision'], dependencyBot, { repo, now });
 
     assert.equal(
-      readFileSync(join(repo, CHANGE_LOG), 'utf8'),
-      '# Change log\n\n## 1.2.4 - 2026-01-02\n\n- Internal: Bump a from 1 to 2\n',
+      readFileSync(join(repo, HISTORY), 'utf8'),
+      '## 1.2.4 - 2026-01-02\n\n- Internal: Bump a from 1 to 2\n',
     );
   });
 

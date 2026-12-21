@@ -41,12 +41,12 @@ import { rebuildBranch } from './rebuild-branch.mts';
 
 const PACKAGE_FILES = ['package.json', 'package-lock.json'];
 
-// The files that list the releases, newest first, and what each starts with. Only this
-// script writes them. CHANGELOG.md is for a reader of the repository. The release history of
-// the project's page on the website joins it when this repository has the folder site/
-// (issue #141): a site/ without its other files would fail the website's import.
+// The two files that list the releases, newest first, and what each starts with. They hold
+// the same entries: CHANGELOG.md for a reader of the repository, and the release history of
+// the project's page on the website. Only this script writes them.
 const CHANGE_LOGS = [
   { file: 'CHANGELOG.md', start: '# Change log\n' },
+  { file: 'site/pages/overview/history.md', start: '' },
 ] as const;
 
 const FILES = [...PACKAGE_FILES, ...CHANGE_LOGS.map(each => each.file)];
@@ -125,7 +125,7 @@ function changeLogText(repo: string, file: string, start: string): string {
   return existsSync(path) ? readFileSync(path, 'utf8') : start;
 }
 
-// Writes the release into each change log, as its newest release. A change log the
+// Writes the release into both change logs, as their newest release. A change log the
 // branch does not have yet is started.
 function writeChangeLogs(repo: string, release: Release): void {
   for (const { file, start } of CHANGE_LOGS) {
@@ -136,7 +136,7 @@ function writeChangeLogs(repo: string, release: Release): void {
 }
 
 /**
- * Sets the version in both package files, writes the release into each change log, and
+ * Sets the version in both package files, writes the release into both change logs, and
  * commits them as the bot.
  */
 export function setVersion({

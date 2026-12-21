@@ -1259,9 +1259,10 @@ workflow built it, from which commit. To check that a package was built by the r
    A push after the approval needs a new approval. Pull requests are merged one at a time, in the order they were
    approved. At its turn, the queue puts the branch on top of `main` as it is then, and adds one commit last that
    sets the version in `package.json` and `package-lock.json`, and writes the version, the day and the change log
-   items at the top of `CHANGELOG.md`. Do not set the version or edit `CHANGELOG.md` by hand. When the branch does
-   not apply on `main`, the queue says so on the pull request and moves on: rebase the branch on `main`, push, and
-   approve it again.
+   items at the top of `CHANGELOG.md` and of `site/pages/overview/history.md`, the release history of the project's
+   page on bluerival.com. Do not set the version or edit those two files by hand. When the branch does not apply on
+   `main`, the queue says so on the pull request and moves on: rebase the branch on `main`, push, and approve it
+   again.
 
 3. Lint and the type check run on the latest LTS version of Node.js. The tests run on each supported version. So
    does a real run: the package is built and packed once, on the latest LTS version, as it is published. That one
