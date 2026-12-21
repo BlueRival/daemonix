@@ -1,7 +1,7 @@
 {
   "name": "daemonix",
   "description": "Runs a Node.js app as a cluster of worker processes on Linux and Unix, keeps the workers running, and shuts them down in order on SIGINT and SIGTERM.",
-  "version": "4.1.72",
+  "version": "4.1.73",
   "author": "Anthony Hildoer <anthony@bluerival.com>",
   "repository": {
     "type": "git",
@@ -56,6 +56,7 @@
     "test-watch": "vitest",
     "test": "vitest run --coverage",
     "test:real": "npm run build && node test/real/run.mts .",
+    "metrics": "npm pack --dry-run --json | node .github/scripts/metrics.mts write",
     "prepack": "npm run build",
     "prepare": "husky"
   },

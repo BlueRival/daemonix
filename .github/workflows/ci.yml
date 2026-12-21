@@ -124,6 +124,11 @@ jobs:
       - if: env.LATEST_LTS == 'true'
         run: npm run typecheck
       - run: npm test
+      # The package must be no larger than the ceiling in .github/metrics.json. Packing builds the
+      # package first (prepack).
+      - if: env.LATEST_LTS == 'true'
+        shell: bash
+        run: npm pack --dry-run --json | node .github/scripts/metrics.mts check
       # Builds the package, then checks its types as a user of the package sees them.
       - if: env.LATEST_LTS == 'true'
         run: npm run typecheck:package
