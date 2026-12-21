@@ -1281,6 +1281,8 @@ workflow built it, from which commit. To check that a package was built by the r
    from a fork it pushes the approved commit, with its version commit, to the branch `fork/<number>` of this
    repository, merges a pull request from that branch, and closes the fork's pull request with a link to it.
 5. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
+   Only the release bot can create, move or delete a `v*` tag, and a release goes ahead only for a tag on the merge
+   commit of a pull request into `main`, or into `main_v<major>` for an older major line.
    Releases run one at a time, in the order of their tags: each waits until the one before it has finished, and a
    release finishes only once npm shows its version. Before it starts, a release checks that the version below it
    is on npm, and stops if it is not.
