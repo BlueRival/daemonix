@@ -16,3 +16,7 @@ shutdown and crash recovery. Its home page is https://bluerival.com/oss/daemonix
 - `site` is the folder of the home page. Its example runs in `npm run test:real`.
 - Every change has a GitHub issue, and one pull request per issue. The description says `Closes #<number>`.
 - A fix for version 3 goes to the branch `main_v3`.
+
+## Procedures
+
+Read the file in `.agents/` that matches the work before starting it. `.agents/index.md` lists them.
