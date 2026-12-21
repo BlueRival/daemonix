@@ -1,5 +1,13 @@
 # Change log
 
+## 4.1.75 - 2026-12-21
+
+- Internal: CI fails on a file Prettier would change.
+
+## 4.1.74 - 2026-12-21
+
+- Internal: `socket.yml` for Socket, which scans the dependency changes of pull requests.
+
 ## 4.1.73 - 2026-12-21
 
 - The package is 4 percent smaller: the README no longer repeats the address of each badge.
