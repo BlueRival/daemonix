@@ -186,7 +186,7 @@ function rebuildAndSet(change: VersionChange): string {
   if (rebuilt.status === 'needs hands') {
     return `needs hands: ${rebuilt.reason}`;
   }
-  git(repo, ['reset', '-q', '--hard', branch]);
+  git(repo, ['reset', '-q', '--hard', `refs/heads/${branch}`]);
   const { version } = setVersion(change);
   if (sameAs(repo, old, baseRef)) {
     git(repo, ['reset', '-q', '--hard', old]);

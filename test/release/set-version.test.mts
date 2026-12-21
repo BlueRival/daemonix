@@ -209,6 +209,18 @@ describe('set-version command line', () => {
     assert.equal(git(repo, ['rev-parse', 'HEAD']), tip);
   });
 
+  it('sets the version of a branch named like a file it holds', () => {
+    git(repo, ['checkout', '-q', '-b', 'site']);
+    write(repo, 'site', 'a\n');
+    commitAll(repo, 'Add site');
+
+    assert.equal(
+      main(['minor'], env, { repo, now }),
+      'version: 1.3.0 (committed)',
+    );
+    assert.deepEqual(onTop(), ['Set version to 1.3.0', 'Add site', 'Add a']);
+  });
+
   it('puts the version commit last, on top of the target branch as it is now', () => {
     moveMain('b.txt', 'b\n');
 
