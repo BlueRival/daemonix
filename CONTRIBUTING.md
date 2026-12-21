@@ -31,12 +31,14 @@ against `main`. A fix for version 3 goes to `main_v3` instead: see
   supports, and on the oldest version of each that the development scripts run on: 22.18.0 and 24.3.0. The real runs
   test the package on 22.18.0 and 24.0.0, the oldest versions it supports.
 - Add tests with your change. `npm test` fails when coverage drops below its limits, which are set in
-  `vitest.config.mts`. The tests in `test/unit` run Daemonix on mocks of the Node.js cluster, process and timers,
+  `.github/metrics.json`. The tests in `test/unit` run Daemonix on mocks of the Node.js cluster, process and timers,
   so no test of Daemonix waits for time to pass. Only the tests of `src/system.ts`, the one file that calls Node.js
   itself, use real timers of at most 1 ms and real processes.
-- CI fails when the package is larger than the ceiling in `.github/metrics.json`: 125 percent of the median of the
-  comparable packages the file names. Below the ceiling the package may grow freely. `npm run metrics` measures the
-  package and records its size.
+- `.github/metrics.json` holds the health metrics. After `npm test`, `npm run metrics` measures each one and compares
+  it with the file. CI fails when coverage, lint warnings or known vulnerabilities get worse, or when the package is
+  larger than its ceiling: 125 percent of the median of the comparable packages the file names. Below the ceiling the
+  package may grow freely. The OpenSSF Scorecard score, the Best Practices level and the time from the merge to npm
+  only warn. `npm run metrics -- --write` records what got better.
 - A change that adds or changes a promise of the README or of this file adds or changes its line in
   `test/FEATURES.md`, with the test that checks it.
 - `npm run test:real` builds the package and runs it for real on your machine:
@@ -151,7 +153,7 @@ workflow built it, from which commit. To check that a package was built by the r
    package is the same, byte for byte, as the one those real runs installed, that package is published. Otherwise
    the real runs on Linux and FreeBSD are repeated with the package built from the tag.
    The last job of CI writes into the summary of the run how long the run took, against the limit in
-   `.github/test-time.json`. Over the limit is a warning, not a failure: the time depends on how long GitHub takes to
+   `testTimeMinutes` in `.github/metrics.json`. Over the limit is a warning, not a failure: the time depends on how long GitHub takes to
    find runners. When a run is a whole minute or more under the limit, the job says how far the limit could come down.
 4. The queue marks that commit with the check `Version`, waits until the required checks pass, and the release bot
    merges the pull request. Only then does the next pull request get its turn. Two rule sets guard `main`. The rule

@@ -1,6 +1,20 @@
 {
+  "coverage": {
+    "lines": 100,
+    "branches": 100,
+    "functions": 100,
+    "statements": 100
+  },
+  "tests": 769,
+  "testTimeMinutes": 15,
+  "releaseMinutes": 5,
+  "lintWarnings": 0,
+  "vulnerabilities": 0,
+  "scorecard": 9.5,
+  "bestPracticesLevel": "passing",
+  "bestPracticesProject": 17717,
   "size": {
-    "bytes": 198106,
+    "bytes": 198114,
     "ceiling": 200281,
     "comparables": [
       {

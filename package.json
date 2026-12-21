@@ -57,7 +57,7 @@
     "test-watch": "vitest",
     "test": "vitest run --coverage",
     "test:real": "npm run build && node test/real/run.mts .",
-    "metrics": "npm pack --dry-run --json | node .github/scripts/metrics.mts write",
+    "metrics": "node .github/scripts/metrics.mts",
     "prepack": "npm run build",
     "prepare": "husky"
   },

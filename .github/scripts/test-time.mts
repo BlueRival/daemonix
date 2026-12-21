@@ -1,16 +1,16 @@
 // Writes how long a CI run took into the summary of the run, and a warning or a notice with
-// the limit of .github/test-time.json. JOBS is a JSON list of the completed jobs of the run,
-// each with its name and GitHub's times of it. See test-time-rules.mts.
+// the limit testTimeMinutes of .github/metrics.json. JOBS is a JSON list of the completed jobs
+// of the run, each with its name and GitHub's times of it. See test-time-rules.mts.
 
 import { appendFileSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { METRICS_FILE, metricsFileSchema } from './metrics-rules.mts';
 import { parseWith } from './parse.mts';
-import { LIMIT_FILE, ratchetReport, testTime } from './test-time-rules.mts';
+import { ratchetReport, testTime } from './test-time-rules.mts';
 
 const MAX_TEXT = 1000;
 const MAX_JOBS = 256;
 const MAX_INPUT = 1_000_000;
-const MAX_LIMIT_MINUTES = 600;
 
 const environmentSchema = z.object({
   JOBS: z.string().max(MAX_INPUT),
@@ -27,10 +27,6 @@ const jobsSchema = z
     }),
   )
   .max(MAX_JOBS);
-
-const limitSchema = z.object({
-  limitMinutes: z.number().int().min(1).max(MAX_LIMIT_MINUTES),
-});
 
 const minutes = (seconds: number): string => (seconds / 60).toFixed(1);
 
@@ -49,13 +45,13 @@ try {
     JSON.parse(input.JOBS),
     'JOBS is not a list of jobs',
   );
-  const { limitMinutes } = parseWith(
-    limitSchema,
-    JSON.parse(readFileSync(LIMIT_FILE, 'utf8')),
-    `${LIMIT_FILE} is not valid`,
+  const { testTimeMinutes } = parseWith(
+    metricsFileSchema,
+    JSON.parse(readFileSync(METRICS_FILE, 'utf8')),
+    `${METRICS_FILE} is not valid`,
   );
   const time = testTime(jobs);
-  const report = ratchetReport(time, limitMinutes);
+  const report = ratchetReport(time, testTimeMinutes);
   console.log(`::${report.level}::${report.text}`);
   if (input.GITHUB_STEP_SUMMARY !== undefined) {
     appendFileSync(
