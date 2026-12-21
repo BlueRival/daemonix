@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.66 - 2026-12-21
+
+- Internal: `.agents/` holds the procedures for developing and releasing Daemonix.
+
 ## 4.1.65 - 2026-12-21
 
 - Internal: `AGENTS.md` tells agents how to work on Daemonix.
