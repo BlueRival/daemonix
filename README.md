@@ -1224,6 +1224,18 @@ Things to do:
 Every change reaches `main` through a pull request, and every merged pull request is a release on npm, under the tag
 `latest`.
 
+Who may merge: anyone may clone or fork this repository, open a pull request, and review one. Only an organization
+admin decides what merges into `main`, and the release bot does the merging.
+
+- A pull request from anyone outside the `owners` team merges only after an admin approves its current head commit,
+  in person. An agent may review it and comment; it never approves it.
+- GitHub does not let an author approve their own pull request. An admin puts their own pull request in the release
+  queue with the label `release`, or by running the queue by hand.
+- The release queue admits a pull request only on one of those approvals, checked against the admin role at that
+  moment. The write role is not enough, and the bot never admits its own work.
+- The bot merges through a bypass that works only on pull requests: it never pushes to `main`, and it never merges
+  past a failing or missing check.
+
 Each GitHub release has the package exactly as npm has it, with its build provenance signed through Sigstore: which
 workflow built it, from which commit. To check that a package was built by the release workflow of this repository:
 `gh attestation verify daemonix-<version>.tgz --repo BlueRival/daemonix`.
@@ -1232,9 +1244,19 @@ workflow built it, from which commit. To check that a package was built by the r
    - `change_scope: revision` for a fix, or a change users do not notice. 3.1.4 becomes 3.1.5.
    - `change_scope: minor` for a new feature that keeps existing code working. 3.1.4 becomes 3.2.0.
    - `change_scope: major` for a change that can break existing code. 3.1.4 becomes 4.0.0.
-2. The release bot puts the branch on top of `main` and adds one commit last that sets that version in
-   `package.json` and `package-lock.json`. Do not set the version by hand. In a pull request from a fork the bot
-   cannot push, so there a check shows the version a merge now would get.
+2. A pull request enters the release queue only when an admin approves its current head commit. Passing checks alone
+   never merge anything. An admin approves a pull request in one of three ways:
+   - an approving review on GitHub;
+   - the label `release`, for a pull request the admin opened, because GitHub does not let the author of a pull
+     request approve it;
+   - Actions, Release queue, Run workflow, or `gh workflow run release-queue.yml -f pull_request=<number>`.
+
+   A push after the approval needs a new approval. Pull requests are merged one at a time, in the order they were
+   approved. At its turn, the queue puts the branch on top of `main` as it is then, and adds one commit last that
+   sets the version in `package.json` and `package-lock.json`. Do not set the version by hand. The check
+   `Next version` shows the version a merge now would get. When the branch does not apply on `main`, the queue says
+   so on the pull request and moves on: rebase the branch on `main`, push, and approve it again.
+
 3. Lint and the type check run on the latest LTS version of Node.js. The tests run on each supported version. So
    does a real run: the package is built and packed once, on the latest LTS version, as it is published. That one
    package is then installed and started on each supported version, on a virtual machine and in containers with
@@ -1249,10 +1271,15 @@ workflow built it, from which commit. To check that a package was built by the r
    The last job of CI writes into the summary of the run how long the run took, against the limit in
    `.github/test-time.json`. Over the limit is a warning, not a failure: the time depends on how long GitHub takes to
    find runners. When a run is a whole minute or more under the limit, the job says how far the limit could come down.
-4. The release bot approves the pull request and merges it as soon as the required checks pass. The rule set of
-   `main` requires that approval. A draft waits until it is marked ready. A pull request from a fork is merged by a
-   maintainer through the Merge workflow: Actions, Merge, Run workflow, or
-   `gh workflow run merge.yml -f pull_request=<number>`.
+4. The queue marks that commit with the check `Version`, waits until the required checks pass, and the release bot
+   merges the pull request. Only then does the next pull request get its turn. Two rule sets guard `main`. The rule
+   set `main` requires every check, `Version` among them, which only the queue sets, so nothing reaches `main` outside
+   the queue. The rule set `main review` requires a review from a code owner (`.github/CODEOWNERS`); the release bot
+   may skip that one rule, on a pull request only, because the admin's approval let the pull request into the queue. A
+   failed check, or a push to the branch, ends the turn; the pull request needs a new approval. The queue runs its own
+   code from `main` only, never code from the pull request. The queue cannot push to a fork, so for a pull request
+   from a fork it pushes the approved commit, with its version commit, to the branch `fork/<number>` of this
+   repository, merges a pull request from that branch, and closes the fork's pull request with a link to it.
 5. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
    Releases run one at a time, in the order of their tags: each waits until the one before it has finished, and a
    release finishes only once npm shows its version. Before it starts, a release checks that the version below it
@@ -1261,9 +1288,6 @@ workflow built it, from which commit. To check that a package was built by the r
    jobs again, up to 3 attempts of the run in all. A release that fails for any other reason is run again by hand:
    Actions, Release, Run workflow, or `gh workflow run release.yml -f tag=v<version>`. If a higher version reached npm in
    the meantime, the release is published under the npm tag `previous`, and `latest` stays on the higher version.
-6. Every other open pull request is rebuilt on the new `main` and gets its next version.
 
-A pull request from Dependabot needs no scope line. It counts as a revision, and it is merged and released by itself
-once every check passes. The one exception is a major update of a
-runtime dependency (an entry under `dependencies` in `package.json`): users of the package install those, so it
-waits for a maintainer to merge it through the Merge workflow.
+A pull request from Dependabot needs no scope line. It counts as a revision. Like every pull request, it waits for an
+admin's approval.
