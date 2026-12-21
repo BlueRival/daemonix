@@ -1,0 +1,41 @@
+name: Bug report
+description: Daemonix does something it should not.
+type: Bug
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: The version of daemonix and of Node.js.
+      placeholder: daemonix 4.1.64, Node.js 26.1.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: The operating system, and what starts the app.
+      placeholder: Ubuntu 24.04, systemd
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code
+      description: The shortest app that shows the problem.
+      render: javascript
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The log, the exit code, or the error with its stack trace.
+    validations:
+      required: true
