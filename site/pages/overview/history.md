@@ -1,3 +1,7 @@
+## 4.1.69 - 2026-12-21
+
+- The README shows the Socket badge.
+
 ## 4.1.68 - 2026-12-21
 
 - The README follows the layout of the other BlueRival packages: summary, install, quick start and exports first.
