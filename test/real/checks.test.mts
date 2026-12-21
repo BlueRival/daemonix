@@ -18,6 +18,7 @@ import {
   budgetFaults,
   budgetSummary,
   primaryKilledFaults,
+  siteExampleFaults,
   stuckWorkerFaults,
   uncaughtFaults,
   waitFaults,
@@ -232,6 +233,9 @@ const WORKER_SIGNALS =
 const LOADED =
   '{"daemonixIsAClass":true,"defaultIsDaemonix":true,"processTypes":{"PRIMARY":0,"WORKER":1}}';
 
+// The example of the website answered Hello with two workers, and stopped with exit code 0.
+const SITE_EXAMPLE = '{"answer":"Hello","workers":2}';
+
 describe('a run that must print one fixed line', () => {
   it('has no fault when it printed that line and exited with the wanted code', () => {
     assert.deepEqual(loadedFaults(ran(LOADED)), []);
@@ -245,6 +249,7 @@ describe('a run that must print one fixed line', () => {
     );
     assert.deepEqual(uncaughtFaults({ ...ran(BOTH_STOPPED), exitCode: 1 }), []);
     assert.deepEqual(workerSignalsFaults(ran(WORKER_SIGNALS)), []);
+    assert.deepEqual(siteExampleFaults(ran(SITE_EXAMPLE)), []);
   });
 
   it('must print exactly that line', () => {
@@ -256,6 +261,9 @@ describe('a run that must print one fixed line', () => {
       [`expected the output ${BOTH_STOPPED}`],
     );
     assert.deepEqual(loadedFaults(ran('')), [`expected the output ${LOADED}`]);
+    assert.deepEqual(siteExampleFaults(ran('{"answer":"Hello","workers":1}')), [
+      `expected the output ${SITE_EXAMPLE}`,
+    ]);
     assert.deepEqual(
       workerSignalsFaults(
         ran(

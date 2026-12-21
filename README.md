@@ -1161,10 +1161,11 @@ Things to do:
   `dist` is not in git.
 - The scripts in `bin`, `lint` and `.github/scripts` are TypeScript too, and so is the script in `test/real` that
   does the real runs. Node.js runs them as they are, with no build before them. That takes Node.js 22.18.0 or newer
-  in the 22 line, and 24.3.0 or newer in the 24 line: before 24.3.0, Node.js prints a warning each time it runs one. The scripts in `.github/scripts` do what "Releases" below
-  describes. Their tests are in `test/release`.
+  in the 22 line, and 24.3.0 or newer in the 24 line: before 24.3.0, Node.js prints a warning each time it runs one.
+  The scripts in `.github/scripts` do what "Releases" below describes. Their tests are in `test/release`.
 - The only JavaScript files are the apps in `test/real` that the real runs start. Each stands for an app of a user
-  of Daemonix that is written in JavaScript.
+  of Daemonix that is written in JavaScript. One of them, `site-example.js`, runs the example of the project's page
+  on bluerival.com, from `site/`, as the page shows it.
 - Run `npm run lint`, `npm run typecheck` and `npm test` before you open the pull request. The pull request runs them
   again on Node.js 26. It runs the tests on Node.js 22 and 24 too, which are the older versions Node.js still
   supports, and on the oldest version of each that the development scripts run on: 22.18.0 and 24.3.0. The real runs
@@ -1259,9 +1260,10 @@ workflow built it, from which commit. To check that a package was built by the r
    A push after the approval needs a new approval. Pull requests are merged one at a time, in the order they were
    approved. At its turn, the queue puts the branch on top of `main` as it is then, and adds one commit last that
    sets the version in `package.json` and `package-lock.json`, and writes the version, the day and the change log
-   items at the top of `CHANGELOG.md`. Do not set the version or edit `CHANGELOG.md` by hand. When the branch does
-   not apply on `main`, the queue says so on the pull request and moves on: rebase the branch on `main`, push, and
-   approve it again.
+   items at the top of `CHANGELOG.md` and of `site/pages/overview/history.md`, the release history of the project's
+   page on bluerival.com. Do not set the version or edit those two files by hand. When the branch does not apply on
+   `main`, the queue says so on the pull request and moves on: rebase the branch on `main`, push, and approve it
+   again.
 
 3. Lint and the type check run on the latest LTS version of Node.js. The tests run on each supported version. So
    does a real run: the package is built and packed once, on the latest LTS version, as it is published. That one
@@ -1296,6 +1298,10 @@ workflow built it, from which commit. To check that a package was built by the r
    jobs again, up to 3 attempts of the run in all. A release that fails for any other reason is run again by hand:
    Actions, Release, Run workflow, or `gh workflow run release.yml -f tag=v<version>`. If a higher version reached npm in
    the meantime, the release is published under the npm tag `previous`, and `latest` stays on the higher version.
+6. Once the package is published, the release asks bluerival.com to deploy. The website then reads `site/` from
+   `main`, checks it, and publishes https://bluerival.com/oss/daemonix with the new version within minutes. When the
+   folder does not pass the website's checks, the page stays as it was, and the website opens the issue
+   `bluerival.com cannot import site/` here, with every problem it found.
 
 A pull request from Dependabot needs no scope line and no change log. It counts as a revision, and its one change log
 item is `Internal:` followed by its title. Like every pull request, it waits for an admin's approval.

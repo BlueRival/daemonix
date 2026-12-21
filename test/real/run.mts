@@ -26,7 +26,9 @@
 // - that an app whose init() never reports ends its worker with exit code 1;
 // - that an uncaught exception in the primary process ends it with exit code 1;
 // - that Daemonix costs no more time, memory and CPU than its budgets, whose numbers go into
-//   the summary of the GitHub Actions run when GITHUB_STEP_SUMMARY names its file.
+//   the summary of the GitHub Actions run when GITHUB_STEP_SUMMARY names its file;
+// - that the example of the project's page on bluerival.com, in site/, runs as the page shows
+//   it, answers with its two workers, and stops with exit code 0.
 //
 // In containers it checks the number of workers and the heap limit under each CPU and
 // memory limit, and that a primary process that is PID 1 stops its workers after an

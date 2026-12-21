@@ -265,6 +265,15 @@ export const waitFaults = exact({
 });
 
 /**
+ * The example of the project's page on bluerival.com must answer with two workers, as it
+ * says, and stop with exit code 0 when it gets SIGTERM.
+ */
+export const siteExampleFaults = exact({
+  output: JSON.stringify({ answer: 'Hello', workers: 2 }),
+  exitCode: SUCCESS,
+});
+
+/**
  * A worker that cannot be started must not end the primary process. It tries again, and
  * runs the worker once a start works.
  */
