@@ -1,0 +1,13 @@
+schema: 2
+name: daemonix
+type: npm-package
+released: true
+categories: [running-apps]
+mascot: dragon
+tag_line: daemonix manages your Node.js app so you don't have to. It runs a worker on each CPU, never too many and never too few, and replaces a worker before it runs out of memory. It's small and unopinionated, and may be the most important library your code imports.
+summary: daemonix keeps your Node.js app running. We wrote it for servers that have to run all the time, on Linux, macOS or FreeBSD.
+repository: https://github.com/BlueRival/daemonix
+first_released: 2013
+requirements:
+  Node.js: 22.18 or newer
+license: MIT
