@@ -26,7 +26,7 @@ against `main`. A fix for version 3 goes to `main_v3` instead: see
 - The only JavaScript files are the apps in `test/real` that the real runs start. Each stands for an app of a user
   of Daemonix that is written in JavaScript. One of them, `site-example.js`, runs the example of the project's page
   on bluerival.com, from `site/`, as the page shows it.
-- Run `npm run lint`, `npm run typecheck` and `npm test` before you open the pull request. The pull request runs them
+- Run `npm run format:check`, `npm run lint`, `npm run typecheck` and `npm test` before you open the pull request. The pull request runs them
   again on Node.js 26. It runs the tests on Node.js 22 and 24 too, which are the older versions Node.js still
   supports, and on the oldest version of each that the development scripts run on: 22.18.0 and 24.3.0. The real runs
   test the package on 22.18.0 and 24.0.0, the oldest versions it supports.

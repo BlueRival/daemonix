@@ -119,6 +119,10 @@ jobs:
         env:
           NODE: ${{ matrix.node }}
         run: test "$(cat .nvmrc)" = "$NODE"
+      # Fails on a file Prettier would change. The pre-commit hook formats, but a commit made
+      # without it would otherwise reach main unformatted.
+      - if: env.LATEST_LTS == 'true'
+        run: npm run format:check
       - if: env.LATEST_LTS == 'true'
         run: npm run lint
       - if: env.LATEST_LTS == 'true'
