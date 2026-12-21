@@ -6,7 +6,7 @@ shutdown and crash recovery. Its home page is https://bluerival.com/oss/daemonix
 - `CONTRIBUTING.md` says how to work on Daemonix: "Build and test" for the toolchain and the checks, "Releases" for
   how a change reaches npm. Follow both.
 - Work on Node.js 26, as `.nvmrc` says. `engines` in `package.json` names the oldest version Daemonix runs on.
-- Before a commit, run `npm run lint`, `npm run typecheck` and `npm test`. A change to a public type also needs
+- Before a commit, run `npm run format:check`, `npm run lint`, `npm run typecheck` and `npm test`. A change to a public type also needs
   `npm run typecheck:package`, and a change to what runs across processes needs `npm run test:real`. The pre-commit
   hook runs Prettier, the lint and the type check.
 - Code is TypeScript in `src`, built into `dist`. Coverage stays at 100%.
