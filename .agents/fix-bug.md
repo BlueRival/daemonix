@@ -7,6 +7,15 @@
    shows.
 4. When the bug comes from a kind of config or input, add that kind to the generators in
    `test/unit/properties.test.ts`.
-5. Run `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:real`.
+5. Run the checks:
+
+   ```shell
+   npm run format:check
+   npm run lint
+   npm run typecheck
+   npm test
+   npm run test:real
+   ```
+
 6. Open the pull request with scope `revision`, and a change log item that starts with `Fixed:`. A fix that version 3
    needs too gets a second pull request into `main_v3`.
