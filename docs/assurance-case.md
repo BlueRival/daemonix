@@ -61,7 +61,7 @@ itself, such as the requests its server answers.
 - **Recursion:** a lint rule of the project refuses it.
 - **Memory safety:** daemonix is TypeScript on Node.js, which is memory safe.
 - **Supply chain:** the runtime dependency has an exact version, and the lock file pins the development packages.
-  Dependabot, `npm audit`, the dependency review and Socket check them. Actions are pinned by commit SHA.
+  Dependabot, the audit of npm, the dependency review and Socket check them. Actions are pinned by commit SHA.
 
 ## Evidence
 

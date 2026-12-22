@@ -31,8 +31,19 @@ async function succeedsLater(): Promise<void> {
   await Promise.resolve();
 }
 
-function closedErrorStream(): void {
-  throw new Error('the error stream is closed');
+// An error stream that cannot be written, and what Daemonix tried to write to it.
+function closedErrorStream(): {
+  readonly tried: string[];
+  readonly writeError: (text: string) => void;
+} {
+  const tried: string[] = [];
+  return {
+    tried,
+    writeError: text => {
+      tried.push(text);
+      throw new Error('the error stream is closed');
+    },
+  };
 }
 
 // What was written to the error stream, and the function that writes to it.
@@ -145,15 +156,27 @@ describe('guardLog', () => {
   });
 
   it('does not throw when the log function throws and the error stream cannot be written', () => {
-    guardLog(throwsFailure, closedErrorStream)('info', 'worker 100 started');
+    const { tried, writeError } = closedErrorStream();
+
+    assert.doesNotThrow(() => {
+      guardLog(throwsFailure, writeError)('info', 'worker 100 started');
+    });
+    assert.deepEqual(tried, [
+      `${FAILED}\n${NOT_LOGGED} info: worker 100 started`,
+    ]);
   });
 
   it('raises no exception when the log function returns a promise that fails and the error stream cannot be written', async () => {
-    guardLog(failsLater, closedErrorStream)('info', 'worker 100 started');
+    const { tried, writeError } = closedErrorStream();
+
+    guardLog(failsLater, writeError)('info', 'worker 100 started');
 
     // A promise that fails with nothing handling it is an uncaught exception in Node.js,
     // and fails this run.
     await promiseCallbacksHaveRun();
+    assert.deepEqual(tried, [
+      `${FAILED}\n${NOT_LOGGED} info: worker 100 started`,
+    ]);
   });
 });
 

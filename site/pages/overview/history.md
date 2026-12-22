@@ -1,3 +1,7 @@
+## 4.1.84 - 2026-12-22
+
+- Internal: the commands in the documents for contributors are in blocks that can be copied.
+
 ## 4.1.83 - 2026-12-22
 
 - Daemonix is built and checked with TypeScript 7.1.2.

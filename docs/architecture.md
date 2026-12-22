@@ -28,7 +28,7 @@ the work of that role.
 
 ## From start to stop
 
-1. `new Daemonix(app, config)` checks the app and the config, and throws when either is not valid.
+1. The constructor of `Daemonix` checks the app and the config, and throws when either is not valid.
 2. `run()` in the primary process starts the workers. Each worker runs `app.init()` and reports when it has finished.
 3. Each worker sends the primary process its memory use every 2 seconds. The primary process starts a replacement
    for a worker whose heap is heading for its limit, then stops the worker.
@@ -40,6 +40,12 @@ The README describes each step in full, under "Deep Dive on Daemonix".
 
 ## How it is built and shipped
 
-`npm run build` compiles `src` into `dist`, with the type declarations. Only `dist`, `LICENSE` and `README.md` are
+The build compiles `src` into `dist`, with the type declarations:
+
+```shell
+npm run build
+```
+
+Only `dist`, `LICENSE` and `README.md` are
 published. The release workflow publishes from GitHub Actions with npm provenance. `CONTRIBUTING.md` says how a change
 gets there.

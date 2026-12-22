@@ -13,9 +13,16 @@ import {
 
 describe('nodeSystem', () => {
   it('calls back after the delay', async () => {
+    const fired: string[] = [];
     await new Promise<void>(resolve => {
-      nodeSystem.after(0, resolve);
+      nodeSystem.after(0, () => {
+        fired.push('timer');
+        resolve();
+      });
+      fired.push('code after the timer was set');
     });
+
+    assert.deepEqual(fired, ['code after the timer was set', 'timer']);
   });
 
   it('does not call back a timer that was stopped', async () => {
@@ -144,10 +151,11 @@ describe('watchPrimary', () => {
 
 describe('nodeSystem.killAfter', () => {
   it('starts the shell process that would kill this process, and stops it', () => {
-    const cancel = nodeSystem.killAfter(60_000, 'never written');
-
     // Stopped long before its time is up. The real runs prove the kill itself.
-    cancel();
+    assert.doesNotThrow(() => {
+      const cancel = nodeSystem.killAfter(60_000, 'never written');
+      cancel();
+    });
   });
 });
 

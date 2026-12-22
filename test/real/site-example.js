@@ -117,7 +117,7 @@ async function main() {
   example.kill('SIGTERM');
   const code = await exited;
   clearTimeout(guard);
-  fs.writeSync(1, `${JSON.stringify({ answer, workers })}\n`);
+  console.log(JSON.stringify({ answer, workers }));
   process.exitCode = code ?? 1;
 }
 
