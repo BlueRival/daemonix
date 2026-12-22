@@ -1,3 +1,7 @@
+## 4.1.81 - 2026-12-22
+
+- The project's page on bluerival.com shows the badges of the README.
+
 ## 4.1.80 - 2026-12-22
 
 - The README and the project's page show the OpenSSF Best Practices badge.
