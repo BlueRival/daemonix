@@ -1,3 +1,7 @@
+## 4.1.78 - 2026-12-22
+
+- Internal: the tests check the project's pages on bluerival.com against the rules of the website.
+
 ## 4.1.77 - 2026-12-22
 
 - New documents on governance, the roadmap, the architecture and the security of Daemonix.
