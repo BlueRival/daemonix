@@ -3,9 +3,13 @@
   "description": "Runs a Node.js app as a cluster of worker processes on Linux and Unix, keeps the workers running, and shuts them down in order on SIGINT and SIGTERM.",
   "version": "4.1.78",
   "author": "Anthony Hildoer <anthony@bluerival.com>",
+  "homepage": "https://bluerival.com/oss/daemonix",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/BlueRival/daemonix.git"
+  },
+  "bugs": {
+    "url": "https://github.com/BlueRival/daemonix/issues"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
