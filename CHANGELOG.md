@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.86 - 2026-12-22
+
+- Internal: the openSUSE service run leaves a mirror that is too slow, and a service run that cannot boot says which step it was in.
+
 ## 4.1.85 - 2026-12-22
 
 - Every code example of the README is in a block that can be copied.
