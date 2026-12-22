@@ -1,3 +1,7 @@
+## 4.1.85 - 2026-12-22
+
+- Every code example of the README is in a block that can be copied.
+
 ## 4.1.84 - 2026-12-22
 
 - Internal: the commands in the documents for contributors are in blocks that can be copied.
