@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.82 - 2026-12-22
+
+- Internal: CodeQL scans the workflows too.
+
 ## 4.1.81 - 2026-12-22
 
 - The project's page on bluerival.com shows the badges of the README.
