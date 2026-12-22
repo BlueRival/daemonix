@@ -145,11 +145,12 @@ jobs:
             echo "base=$(jq -r .baseRefName "$RUNNER_TEMP/pull-request.json")"
             echo "old=$(jq -r .headRefOid "$RUNNER_TEMP/pull-request.json")"
           } >> "$GITHUB_OUTPUT"
-      # The tools come from main, as this workflow does.
+      # The tools come from the commit of main that this workflow comes from. A merge while the
+      # turn waited can change both, and new tools do not fit an old workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.pr.outputs.open == 'true'
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.workflow_sha }}
           path: tools
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
