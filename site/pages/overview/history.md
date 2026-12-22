@@ -1,3 +1,7 @@
+## 4.1.84 - 2026-12-22
+
+- The tests assert what they prove where the scanners found that they did not.
+
 ## 4.1.83 - 2026-12-22
 
 - Daemonix is built and checked with TypeScript 7.1.2.
