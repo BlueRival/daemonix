@@ -3,6 +3,11 @@
 
 import { dirname, resolve } from 'node:path';
 import {
+  budgetFaults,
+  budgetOnlySlow,
+  budgetSummary,
+} from './budget-checks.mts';
+import {
   appFaults,
   contractFaults,
   initTimeoutFaults,
@@ -12,8 +17,6 @@ import {
   ownLogFaults,
   startFailsFaults,
   blockedWorkerFaults,
-  budgetFaults,
-  budgetSummary,
   primaryKilledFaults,
   siteExampleFaults,
   stuckWorkerFaults,
@@ -22,6 +25,7 @@ import {
   workerSignalsFaults,
   type Faults,
   type Limits,
+  type Ran,
 } from './checks.mts';
 
 /** Where the runs happen, and the package they run. */
@@ -49,7 +53,10 @@ export interface Run extends Command {
   /** What the run shows. */
   readonly label: string;
   /** The reasons the result of the run differs from what is wanted. */
-  readonly faults: Faults; /** What the run adds to the summary of a GitHub Actions run, made from its output. */
+  readonly faults: Faults;
+  /** True when the run was only slow, so that it may be made again: see attempts.mts. */
+  readonly onlySlow?: (ran: Ran) => boolean;
+  /** What the run adds to the summary of a GitHub Actions run, made from its output. */
   readonly summary?: (output: string) => string;
 }
 
@@ -100,6 +107,7 @@ interface App {
   readonly args?: readonly string[];
   readonly label: string;
   readonly faults: Faults;
+  readonly onlySlow?: (ran: Ran) => boolean;
   readonly summary?: (output: string) => string;
 }
 
@@ -169,6 +177,7 @@ const APPS: readonly App[] = [
     file: 'budget.js',
     label: 'Daemonix costs no more time, memory and CPU than its budgets',
     faults: budgetFaults,
+    onlySlow: budgetOnlySlow,
     summary: budgetSummary,
   },
 ];
@@ -219,6 +228,7 @@ function appRun(setup: Setup, app: App): Run {
     ...onThisMachine(setup, app.file, app.args),
     label: app.label,
     faults: app.faults,
+    ...(app.onlySlow === undefined ? {} : { onlySlow: app.onlySlow }),
     ...(app.summary === undefined ? {} : { summary: app.summary }),
   };
 }

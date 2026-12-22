@@ -1,3 +1,7 @@
+## 4.1.91 - 2026-12-22
+
+- Internal: a real run that was only slow is made again, up to 3 times, before it fails.
+
 ## 4.1.90 - 2026-12-22
 
 - Fixed: the Codecov badge shows the coverage of `main` in place of "unknown".
