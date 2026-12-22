@@ -20,7 +20,7 @@ badges:
     picture: https://github.com/BlueRival/daemonix/actions/workflows/security.yml/badge.svg?branch=main
     href: https://github.com/BlueRival/daemonix/actions/workflows/security.yml
   - text: 'codecov'
-    picture: https://codecov.io/gh/BlueRival/daemonix/graph/badge.svg
+    picture: https://codecov.io/gh/BlueRival/daemonix/branch/main/graph/badge.svg
     href: https://codecov.io/gh/BlueRival/daemonix
   - text: 'Quality Gate Status'
     picture: https://sonarqube.us/api/project_badges/measure?project=BlueRival_daemonix&metric=alert_status
