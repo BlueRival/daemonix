@@ -235,6 +235,12 @@ gh attestation verify daemonix-<version>.tgz --repo BlueRival/daemonix
    code from `main` only, never code from the pull request. The queue cannot push to a fork, so for a pull request
    from a fork it pushes the approved commit, with its version commit, to the branch `fork/<number>` of this
    repository, merges a pull request from that branch, and closes the fork's pull request with a link to it.
+   Two checks come from other companies: SonarQube Cloud and Socket. The rule set requires `Outside checks` in their
+   place, which only the queue sets. An outside check that fails ends the turn like any other. One that has not reported
+   15 minutes after every other check passed is left out only when the status page of its company says that its service
+   does not work as it should. The queue then says so on the pull request, and opens an issue to read the late result.
+   `.github/scripts/outside-rules.mts` holds the rule.
+
 5. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
    Only the release bot can create, move or delete a `v*` tag, and a release goes ahead only for a tag on the merge
    commit of a pull request into `main`, or into `main_v<major>` for an older major line.
