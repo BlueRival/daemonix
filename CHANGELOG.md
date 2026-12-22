@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.83 - 2026-12-22
+
+- Daemonix is built and checked with TypeScript 7.1.2.
+
 ## 4.1.82 - 2026-12-22
 
 - Internal: CodeQL scans the workflows too.
