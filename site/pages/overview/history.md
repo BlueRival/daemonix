@@ -1,3 +1,7 @@
+## 4.1.79 - 2026-12-22
+
+- The npm page links to the homepage and to the place to report bugs.
+
 ## 4.1.78 - 2026-12-22
 
 - Internal: the tests check the project's pages on bluerival.com against the rules of the website.
