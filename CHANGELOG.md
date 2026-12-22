@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.90 - 2026-12-22
+
+- Fixed: the Codecov badge shows the coverage of `main` in place of "unknown".
+
 ## 4.1.89 - 2026-12-22
 
 - Internal: a release no longer waits for a scanning service that is down.
