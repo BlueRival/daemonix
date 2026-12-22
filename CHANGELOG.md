@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.89 - 2026-12-22
+
+- Internal: a release no longer waits for a scanning service that is down.
+
 ## 4.1.88 - 2026-12-22
 
 - Internal: the Podman runs of CI no longer download an image that is already on the machine.

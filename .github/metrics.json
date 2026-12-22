@@ -5,12 +5,12 @@
     "functions": 100,
     "statements": 100
   },
-  "tests": 844,
+  "tests": 857,
   "testTimeMinutes": 15,
   "releaseMinutes": 5,
   "lintWarnings": 0,
   "vulnerabilities": 0,
-  "scorecard": 9.5,
+  "scorecard": 9.7,
   "bestPracticesLevel": "passing",
   "bestPracticesProject": 17717,
   "size": {

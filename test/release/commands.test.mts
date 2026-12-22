@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { type GitEnvironment } from '../../.github/scripts/git.mts';
-import { type Check } from '../../.github/scripts/merge-rules.mts';
+import { type FinishedCheck } from '../../.github/scripts/outside-rules.mts';
 import { makeRepo, removeRepo } from './repo.mts';
 
 const SCRIPTS = fileURLToPath(
@@ -44,7 +44,7 @@ const ANYWHERE = SCRIPTS;
 
 // merge-readiness.mts, with the checks Test and Lint required, in a turn that began at 18:00
 // and has not run old failures again.
-function readiness(checks: readonly Check[]): Ran {
+function readiness(checks: readonly FinishedCheck[]): Ran {
   return run('merge-readiness.mts', [], {
     cwd: ANYWHERE,
     environment: {
@@ -61,11 +61,12 @@ function checkOf(
   name: string,
   bucket: string,
   startedAt = '2026-12-21T18:05:00Z',
-): Check {
+): FinishedCheck {
   return {
     name,
     bucket,
     startedAt,
+    completedAt: startedAt,
     link: 'https://github.com/o/r/actions/runs/111/job/9',
   };
 }
