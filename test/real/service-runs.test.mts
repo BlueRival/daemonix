@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, it, onTestFinished } from 'vitest';
+import { scratchIn } from '../../.github/scripts/scratch.mts';
 import type { Ran } from './checks.mts';
 import {
   SERVICE_EVENTS,
@@ -244,6 +249,11 @@ describe('the service runs under systemd', () => {
     );
     assert.match(boot('amazonlinux:2023'), /dnf install/u);
     assert.match(boot('opensuse/leap:16.0'), /zypper .*install/u);
+    // Issue #202: without a least speed, one slow mirror held an install for over 4 minutes.
+    assert.match(
+      boot('opensuse/leap:16.0'),
+      /download\.min_download_speed = 200000[^\n]*\n[^\n]*zypper .*install/u,
+    );
   });
 });
 
@@ -413,5 +423,44 @@ describe('the boot wait of a service run', () => {
       SERVICE_SCRIPT,
       /docker logs --tail 30 "\$container" >&2; exit 1/u,
     );
+  });
+
+  it('ends at once when the container has exited, with its exit code and the end of its log', () => {
+    // A mock of docker: a container that ended with exit code 7 before it was ready.
+    const scratch = scratchIn(tmpdir());
+    const folder = scratch.make();
+    onTestFinished(() => {
+      scratch.remove(folder);
+    });
+    const docker = join(folder, 'docker');
+    writeFileSync(
+      docker,
+      [
+        '#!/bin/sh',
+        'case "$1" in',
+        '  run) echo container-1 ;;',
+        '  exec) exit 1 ;;',
+        '  inspect) echo "exited 7" ;;',
+        '  logs) echo "+ zypper install" ;;',
+        'esac',
+      ].join('\n'),
+    );
+    chmodSync(docker, 0o755);
+    const ran = spawnSync(
+      'sh',
+      ['-c', SERVICE_SCRIPT, 'name', '/r', 'image', '', 'boot', 'ready', 'up'],
+      {
+        encoding: 'utf8',
+        env: { PATH: `${folder}:/usr/bin:/bin` },
+        timeout: 20_000,
+      },
+    );
+    assert.equal(ran.status, 1);
+    assert.match(ran.stderr, /\+ zypper install/u);
+    assert.match(ran.stderr, /not ready after 1 tries: exited 7/u);
+  });
+
+  it('boots with a trace, so the log ends with the step the boot was in', () => {
+    assert.match(SERVICE_SCRIPT, /"\$2" sh -xc "\$4"/u);
   });
 });
