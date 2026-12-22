@@ -57,7 +57,7 @@ const memorySchema = z
     killAtPercent: percentSchema.default(DEFAULT_KILL_AT_PERCENT),
   })
   .refine(memory => memory.restartAtPercent < memory.killAtPercent, {
-    message: 'restartAtPercent must be lower than killAtPercent',
+    error: 'restartAtPercent must be lower than killAtPercent',
   });
 
 /** The memory limits of a worker, checked. */
@@ -122,7 +122,9 @@ export type WorkersConfig = z.input<typeof workersSchema>;
 export type ParsedConfig = z.output<typeof configSchema>;
 
 /** The config Daemonix runs with: the log function has a value too. */
-export type ResolvedConfig = ParsedConfig & { readonly log: LogCallback };
+export type ResolvedConfig = Readonly<ParsedConfig> & {
+  readonly log: LogCallback;
+};
 
 /** The config, checked. Throws when a setting is not valid. */
 export function parseConfig(input: Unchecked): ParsedConfig {
