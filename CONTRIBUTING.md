@@ -50,6 +50,9 @@ against `main`. A fix for version 3 goes to `main_v3` instead: see
   only warn. `npm run metrics -- --write` records what got better.
 - A change that adds or changes a promise of the README or of this file adds or changes its line in
   `test/FEATURES.md`, with the test that checks it.
+- `npm test` fails when `site/`, the project's pages on bluerival.com, breaks a rule the website checks before it takes
+  the folder, such as a paragraph longer than 260 characters. A change log item is shown there too, so the same rules
+  hold for it. The rules are in `lint/site.mts`.
 - `npm run test:real` builds the package and runs it for real on your machine:
   - with `require` and with `import`, and with real workers;
   - with `stop()` and `waitForShutdown()`;
