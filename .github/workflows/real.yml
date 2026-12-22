@@ -152,6 +152,9 @@ jobs:
       # Rootless Podman sets a limit only through a cgroup controller that systemd delegates to
       # the user, and by default systemd delegates no cpuset. The drop-in is the one of Podman's
       # troubleshooting guide; the user's systemd starts again to take it.
+      # Podman gets the image from the archive of the step above, once as this user and once as
+      # root, and pulls nothing: Docker Hub refuses a pull when too many came from the address
+      # of the runner. The check of the image fails at once when the archive did not hold it.
       - name: In containers of Podman, rootless and rootful, with and without CPU and memory limits
         if: runner.os == 'Linux'
         env:
@@ -162,6 +165,10 @@ jobs:
             sudo tee /etc/systemd/system/user@.service.d/delegate.conf >/dev/null
           sudo systemctl daemon-reload
           sudo systemctl restart "user@$(id -u).service"
+          podman load --input "$RUNNER_TEMP/image.tar"
+          podman image inspect --format '{{.Id}}' "$IMAGE"
+          sudo podman load --input "$RUNNER_TEMP/image.tar"
+          sudo podman image inspect --format '{{.Id}}' "$IMAGE"
           node test/real/run.mts .real/node_modules/daemonix "$IMAGE" podman
 
   # GitHub hosts no BSD runners, so FreeBSD runs in a virtual machine on a Linux runner. Each
