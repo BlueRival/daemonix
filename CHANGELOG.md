@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.88 - 2026-12-22
+
+- Internal: the Podman runs of CI no longer download an image that is already on the machine.
+
 ## 4.1.87 - 2026-12-22
 
 - The README shows the coverage badge.
