@@ -5,7 +5,7 @@
     "functions": 100,
     "statements": 100
   },
-  "tests": 769,
+  "tests": 839,
   "testTimeMinutes": 15,
   "releaseMinutes": 5,
   "lintWarnings": 0,
@@ -14,7 +14,7 @@
   "bestPracticesLevel": "passing",
   "bestPracticesProject": 17717,
   "size": {
-    "bytes": 198114,
+    "bytes": 198159,
     "ceiling": 200281,
     "comparables": [
       {
