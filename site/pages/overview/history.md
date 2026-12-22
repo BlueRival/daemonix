@@ -1,3 +1,7 @@
+## 4.1.80 - 2026-12-22
+
+- The README and the project's page show the OpenSSF Best Practices badge.
+
 ## 4.1.79 - 2026-12-22
 
 - The npm page links to the homepage and to the place to report bugs.
