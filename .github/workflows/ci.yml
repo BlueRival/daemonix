@@ -137,6 +137,41 @@ jobs:
       # Builds the package, then checks its types as a user of the package sees them.
       - if: env.LATEST_LTS == 'true'
         run: npm run typecheck:package
+      # For the coverage job below.
+      - if: env.LATEST_LTS == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage/lcov.info
+          if-no-files-found: error
+
+  # Sends the coverage of src to Codecov, for the badge and the report on each pull request. In
+  # a job of its own: only here can a token be made that proves to Codecov which repository
+  # this is, and no code of the project or of its packages runs here. Not a required check, so
+  # an outage at Codecov holds up no merge: npm test holds the coverage itself.
+  coverage:
+    name: Coverage to Codecov
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Codecov matches the files of the report with the files of the repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage
+          path: coverage
+      # A pull request from a fork gets no such token, and Codecov takes its report without one.
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: ${{ !github.event.pull_request.head.repo.fork }}
+          files: ./coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: true
 
   real:
     name: Real run
