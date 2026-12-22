@@ -11,3 +11,8 @@ first_released: 2013
 requirements:
   Node.js: 22.18 or newer
 license: MIT
+# The badges of the README, in the same order.
+badges:
+  - text: 'OpenSSF Best Practices'
+    picture: https://www.bestpractices.dev/projects/17717/badge
+    href: https://www.bestpractices.dev/projects/17717
