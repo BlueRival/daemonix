@@ -22,3 +22,26 @@ Daemonix and of Node.js, what goes wrong, and, if you can, the steps to reproduc
 | 4           | Yes, in the latest release.                    |
 | 3           | Yes, in the latest 3.x, until its end of life. |
 | 2 and older | No.                                            |
+
+## What daemonix protects, and what it does not
+
+daemonix replaces a worker that fails, and always ends the processes it started when it is told to stop. It checks the
+config, the messages between its processes, and what the app and the log function do. It opens no network port.
+
+daemonix does not protect you from:
+
+- weaknesses in your app, such as in the requests your server answers;
+- code that already runs in your processes, or a user who may send them signals;
+- memory that jumps all at once, or all workers together using up the memory of the system;
+- secrets in your own log lines and errors: daemonix logs the message and the stack trace of an uncaught exception.
+
+[The assurance case](https://github.com/BlueRival/daemonix/blob/main/docs/assurance-case.md) argues this in full.
+
+## Verifying a release
+
+Every release is published from GitHub Actions with npm provenance, signed through Sigstore. This command checks the
+signatures of the packages you installed:
+
+```shell
+npm audit signatures
+```
