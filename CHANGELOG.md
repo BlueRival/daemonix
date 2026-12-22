@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.92 - 2026-12-22
+
+- Internal: the release queue takes its scripts from the same commit as its workflow.
+
 ## 4.1.91 - 2026-12-22
 
 - Internal: a real run that was only slow is made again, up to 3 times, before it fails.
