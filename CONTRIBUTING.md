@@ -6,6 +6,15 @@ Thank you for helping. Everyone who takes part follows the [code of conduct](COD
 - To report a vulnerability, never open an issue: follow [SECURITY.md](SECURITY.md).
 - To change the code or the documentation, open a pull request.
 
+## Your right to contribute
+
+When you open a pull request, you certify the [Developer Certificate of Origin 1.1](https://developercertificate.org)
+for every commit in it: you wrote the change, or you have the right to submit it under the MIT license of daemonix. You
+may add a `Signed-off-by:` line to your commits. The certificate holds either way.
+
+[GOVERNANCE.md](GOVERNANCE.md) says who decides what, and [docs/architecture.md](docs/architecture.md) how daemonix is
+built.
+
 ## Build and test
 
 If you want to contribute, feel free to. Fork the repo on GitHub, make a branch from `main`, and open a pull request

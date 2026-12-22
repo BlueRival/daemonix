@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.77 - 2026-12-22
+
+- New documents on governance, the roadmap, the architecture and the security of Daemonix.
+
 ## 4.1.76 - 2026-12-21
 
 - Internal: one file holds every health metric, and `npm run metrics` measures them.
