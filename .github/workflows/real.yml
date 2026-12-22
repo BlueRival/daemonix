@@ -154,7 +154,8 @@ jobs:
       # troubleshooting guide; the user's systemd starts again to take it.
       # Podman gets the image from the archive of the step above, once as this user and once as
       # root, and pulls nothing: Docker Hub refuses a pull when too many came from the address
-      # of the runner. The check of the image fails at once when the archive did not hold it.
+      # of the runner. Older versions of Podman name a loaded image localhost/node, newer ones
+      # docker.io/library/node, so it gets the name that the runs use.
       - name: In containers of Podman, rootless and rootful, with and without CPU and memory limits
         if: runner.os == 'Linux'
         env:
@@ -165,10 +166,10 @@ jobs:
             sudo tee /etc/systemd/system/user@.service.d/delegate.conf >/dev/null
           sudo systemctl daemon-reload
           sudo systemctl restart "user@$(id -u).service"
-          podman load --input "$RUNNER_TEMP/image.tar"
-          podman image inspect --format '{{.Id}}' "$IMAGE"
-          sudo podman load --input "$RUNNER_TEMP/image.tar"
-          sudo podman image inspect --format '{{.Id}}' "$IMAGE"
+          for podman in podman "sudo podman"; do
+            loaded="$($podman load --input "$RUNNER_TEMP/image.tar" | sed -n 's/^Loaded image: //p')"
+            $podman tag "$loaded" "$IMAGE"
+          done
           node test/real/run.mts .real/node_modules/daemonix "$IMAGE" podman
 
   # GitHub hosts no BSD runners, so FreeBSD runs in a virtual machine on a Linux runner. Each
