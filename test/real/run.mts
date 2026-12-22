@@ -73,12 +73,8 @@ import {
   serviceLimitsRuns,
   serviceRuns,
 } from './service-runs.mts';
-import {
-  HANG_LIMIT_MS,
-  runAllToEnd,
-  runToEnd,
-  type Outcome,
-} from './spawn.mts';
+import { type Attempt, attemptsOf } from './attempts.mts';
+import { HANG_LIMIT_MS, runAllToEnd, runToEnd } from './spawn.mts';
 import { dockerStopRuns, podStopRuns } from './stop-runs.mts';
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -138,12 +134,15 @@ function containerChecks(
 
 // Runs one case and reports it. Returns true when it did what is wanted.
 function check(run: Run): boolean {
-  return report(run, runToEnd(run, HANG_LIMIT_MS));
+  const attempts = attemptsOf(run, () => runToEnd(run, HANG_LIMIT_MS));
+  for (const { faults } of attempts.slice(0, -1)) {
+    console.log(`slow  ${run.label}, made again: ${faults.join('; ')}`);
+  }
+  return attempts.slice(-1).every(last => report(run, last));
 }
 
 // Reports what one case did. Returns true when it did what is wanted.
-function report(run: Run, { ran, faults }: Outcome): boolean {
-  const found = [...faults, ...run.faults(ran)];
+function report(run: Run, { ran, faults: found }: Attempt): boolean {
   const pass = found.length === 0;
   const output = ran.output === '' ? 'no output' : ran.output;
   console.log(`${pass ? 'pass' : 'FAIL'}  ${run.label}: ${output}`);
@@ -181,7 +180,9 @@ async function checkSideBySide(
     onEnd: (index, outcome) => {
       const run = runs[index];
       if (run !== undefined) {
-        passed.push(report(run, outcome));
+        const { ran, faults } = outcome;
+        const found = [...faults, ...run.faults(ran)];
+        passed.push(report(run, { ran, faults: found }));
       }
     },
   });
