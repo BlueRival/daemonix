@@ -92,7 +92,10 @@ const INSTALL = {
   ],
   dnf: ['dnf install -y -q systemd tar xz libatomic >/dev/null || exit 1'],
   zypper: [
-    'zypper --non-interactive --quiet install systemd curl tar xz libatomic1 >/dev/null || exit 1',
+    // zypper waits on a slow mirror for as long as it takes, unless it is given a least speed, in
+    // bytes a second. Below it for 60 seconds, it takes the file from the next mirror.
+    'printf "[main]\\ndownload.min_download_speed = 200000\\n" >/etc/zypp/zypp.conf.d/daemonix.conf || exit 1',
+    'zypper --non-interactive install systemd curl tar xz libatomic1 || exit 1',
   ],
 } as const;
 
@@ -169,16 +172,22 @@ function systems(nodeMajor: number): readonly ServiceSystem[] {
  * script printed, and exits with its exit code. The arguments are the repository, the image,
  * the options of docker run, the boot command, the ready command and its word, and then the
  * script with its arguments. It waits for the ready word, not for time: once a second it looks, and it
- * gives up after 300 tries (5 minutes or more) with the log of the container.
+ * gives up after 300 tries (5 minutes or more), or once the container has exited. It then prints
+ * the state of the container and the end of its log. The boot command runs with a trace, so that
+ * log names the step the boot was in.
  */
 export const SERVICE_SCRIPT = [
   '# $3 is a list of options, so it is split into words.',
-  'container=$(docker run --detach $3 --volume "$1:/app:ro" "$2" sh -c "$4") || exit 1',
+  'container=$(docker run --detach $3 --volume "$1:/app:ro" "$2" sh -xc "$4") || exit 1',
   'trap \'docker rm -f "$container" >/dev/null 2>&1\' EXIT',
   'waited=0',
   'until [ "$(docker exec "$container" sh -c "$5" 2>/dev/null)" = "$6" ]; do',
   '  waited=$((waited + 1))',
-  '  if [ "$waited" -ge 300 ]; then docker logs --tail 30 "$container" >&2; exit 1; fi',
+  '  state=$(docker inspect --format "{{.State.Status}} {{.State.ExitCode}}" "$container")',
+  '  if [ "$waited" -ge 300 ] || [ "${state%% *}" != running ]; then',
+  '    echo "not ready after $waited tries: $state" >&2',
+  '    docker logs --tail 30 "$container" >&2; exit 1',
+  '  fi',
   '  sleep 1',
   'done',
   'shift 6',
