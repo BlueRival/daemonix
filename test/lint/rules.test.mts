@@ -1,6 +1,8 @@
 // The lint rules of our own, each run on small pieces of code by the rule tester of the
 // linter.
 
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { RuleTester } from 'oxlint/plugins-dev';
 import { describe, it } from 'vitest';
 import plugin from '../../lint/rules.mts';
@@ -13,6 +15,14 @@ RuleTester.it = it;
 
 const tester = new RuleTester();
 const { rules } = plugin;
+
+describe('the rules of our own', () => {
+  it.each(Object.keys(rules))('%s is an error in .oxlintrc.json', name => {
+    const config = readFileSync('.oxlintrc.json', 'utf8');
+
+    assert.ok(config.includes(`"daemonix/${name}": "error"`));
+  });
+});
 
 tester.run('no-unknown', rules['no-unknown'], {
   valid: [

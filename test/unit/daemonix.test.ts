@@ -125,7 +125,7 @@ describe('Daemonix', () => {
   it('reports at once from waitForShutdown() when it is not running', async () => {
     const { daemonix } = create({ isPrimary: true });
 
-    await daemonix.waitForShutdown();
+    await assert.doesNotReject(daemonix.waitForShutdown());
   });
 
   it('exits one pass of the event loop after it told those who wait, so their code runs first', async () => {
