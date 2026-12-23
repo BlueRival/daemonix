@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.95 - 2026-12-23
+
+- Internal: a pull request of Dependabot runs on macOS at its turn in the queue, not after every rebase.
+
 ## 4.1.94 - 2026-12-23
 
 - Internal: removed the release workflows and scripts that are now shared with other projects.
