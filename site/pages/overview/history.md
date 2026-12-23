@@ -1,3 +1,7 @@
+## 4.1.99 - 2026-12-23
+
+- Internal: Bump ossf/scorecard-action from 2.5.0 to 2.6.0
+
 ## 4.1.98 - 2026-12-23
 
 - Internal: Bump @types/node from 26.6.11 to 26.6.12
