@@ -36,7 +36,7 @@ or another process manager, not for function platforms such as AWS Lambda, which
 npm install daemonix
 ```
 
-daemonix runs on Node.js 22.18.0 and newer. It is tested on Linux (x86 and arm64), macOS (Apple silicon and Intel)
+daemonix runs on Node.js 22.18.0 and newer. It is tested on Linux (x86 and arm64), macOS (Apple silicon)
 and FreeBSD. It is not tested on Windows and does not support it.
 
 ## Quick start
