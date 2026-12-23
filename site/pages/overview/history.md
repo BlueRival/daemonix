@@ -1,3 +1,7 @@
+## 4.1.97 - 2026-12-23
+
+- Internal: Bump github/codeql-action/upload-sarif from 4.39.3 to 4.39.7 in the codeql-action group across 1 directory
+
 ## 4.1.96 - 2026-12-23
 
 - Internal: a release no longer stops when GitHub does not list the pull request of its merge commit.
