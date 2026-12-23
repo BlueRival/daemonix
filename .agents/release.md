@@ -25,5 +25,5 @@ by hand.
 - To check a published package:
 
   ```shell
-  gh attestation verify daemonix-<version>.tgz --repo BlueRival/daemonix
+  gh attestation verify daemonix-<version>.tgz --repo BlueRival/daemonix --signer-repo BlueRival/.github-oss
   ```
