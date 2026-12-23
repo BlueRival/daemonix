@@ -8,7 +8,7 @@ by hand.
   below. An agent may review and comment; it never approves.
 
   ```shell
-  gh workflow run release-queue.yml -f pull_request=<number>
+  gh workflow run release.yml -f pull_request=<number>
   ```
 
 - Never set the version, and never edit `CHANGELOG.md` or `site/pages/overview/history.md`. The queue writes them in

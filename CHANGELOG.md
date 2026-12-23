@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.94 - 2026-12-23
+
+- Internal: removed the release workflows and scripts that are now shared with other projects.
+
 ## 4.1.93 - 2026-12-23
 
 - Internal: releases run on a workflow that is shared with other projects.

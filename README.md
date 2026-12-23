@@ -3,7 +3,6 @@
 <img src="https://bluerival.com/oss/daemonix/_assets/_mascot/icon_center_300.png" alt="The daemonix dragon" width="180" align="right">
 
 [![Release](https://github.com/BlueRival/daemonix/actions/workflows/release.yml/badge.svg)](https://github.com/BlueRival/daemonix/actions/workflows/release.yml)
-[![Security](https://github.com/BlueRival/daemonix/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/BlueRival/daemonix/actions/workflows/security.yml)
 [![codecov](https://codecov.io/gh/BlueRival/daemonix/branch/main/graph/badge.svg)](https://codecov.io/gh/BlueRival/daemonix)
 [![Quality Gate Status](https://sonarqube.us/api/project_badges/measure?project=BlueRival_daemonix&metric=alert_status)](https://sonarqube.us/summary/new_code?id=BlueRival_daemonix)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/BlueRival/daemonix/badge)](https://scorecard.dev/viewer/?uri=github.com/BlueRival/daemonix)

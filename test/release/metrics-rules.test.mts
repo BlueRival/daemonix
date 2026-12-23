@@ -88,7 +88,6 @@ describe('packageSize', () => {
 const recorded: MetricsFile = {
   coverage: { lines: 90, branches: 90, functions: 90, statements: 90 },
   tests: 10,
-  testTimeMinutes: 15,
   releaseMinutes: 5,
   lintWarnings: 1,
   vulnerabilities: 1,

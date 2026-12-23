@@ -25,7 +25,7 @@ against `main`. A fix for version 3 goes to `main_v3` instead: see
   version managers such as `nvm`. Lint, the type check, the build and the release run on that version only. Older versions of
   Node.js are used for one thing: testing that Daemonix still runs on them. `engines` in `package.json` says which
   versions those are. From the day a newer LTS version exists than the one `.nvmrc` names, every pull request
-  fails until Daemonix is moved to it. `.github/workflows/ci.yml` says how.
+  fails until Daemonix is moved to it. `.agents/node-lines.md` says how.
 - The source is TypeScript, in `src`. The build compiles it into `dist`, which is what the package publishes.
   `dist` is not in git.
 
@@ -36,7 +36,8 @@ against `main`. A fix for version 3 goes to `main_v3` instead: see
 - The scripts in `bin`, `lint` and `.github/scripts` are TypeScript too, and so is the script in `test/real` that
   does the real runs. Node.js runs them as they are, with no build before them. That takes Node.js 22.18.0 or newer
   in the 22 line, and 24.3.0 or newer in the 24 line: before 24.3.0, Node.js prints a warning each time it runs one.
-  The scripts in `.github/scripts` do what "Releases" below describes. Their tests are in `test/release`.
+  The scripts in `.github/scripts` measure the health numbers of `.github/metrics.json`. Their tests are in
+  `test/release`.
 - The only JavaScript files are the apps in `test/real` that the real runs start. Each stands for an app of a user
   of Daemonix that is written in JavaScript. One of them, `site-example.js`, runs the example of the project's page
   on bluerival.com, from `site/`, as the page shows it.
@@ -183,6 +184,11 @@ workflow built it, from which commit. To check that a package was built by the r
 gh attestation verify daemonix-<version>.tgz --repo BlueRival/daemonix
 ```
 
+The steps are in the workflow that BlueRival's open-source projects share,
+https://github.com/BlueRival/.github-oss. `.github/pipeline.json` holds what is particular to daemonix: its commands,
+the systems and versions of Node.js to test on, and where to publish. `.github/workflows/release.yml` names the exact
+commit of the shared workflow that daemonix uses.
+
 1. The pull request description has one line, `change_scope`, that states the scope of the change:
    - `revision` for a fix, or a change users do not notice. 3.1.4 becomes 3.1.5.
    - `minor` for a new feature that keeps existing code working. 3.1.4 becomes 3.2.0.
@@ -196,11 +202,11 @@ gh attestation verify daemonix-<version>.tgz --repo BlueRival/daemonix
    never merge anything. An admin approves a pull request in one of three ways:
    - an approving review on GitHub;
    - the label `release`, for a pull request the admin opened, because GitHub does not let the author of a pull
-     request approve it;
-   - Actions, Release queue, Run workflow, or this command:
+     request approve it. The label does not count on a pull request from a fork;
+   - Actions, Release, Run workflow, or this command:
 
      ```shell
-     gh workflow run release-queue.yml -f pull_request=<number>
+     gh workflow run release.yml -f pull_request=<number>
      ```
 
    A push after the approval needs a new approval. Pull requests are merged one at a time, in the order they were
@@ -214,49 +220,37 @@ gh attestation verify daemonix-<version>.tgz --repo BlueRival/daemonix
 3. Lint and the type check run on the latest LTS version of Node.js. The tests run on each supported version. So
    does a real run: the package is built and packed once, on the latest LTS version, as it is published. That one
    package is then installed and started on each supported version, on a virtual machine and in containers with
-   different CPU and memory limits. The number of workers that `'auto'` starts is checked, and so is the heap limit each worker gets.
-   So is the replacement of a worker whose memory grows, before it runs out.
-   The script `test:real` does the runs that need no container on your own machine. Every check that a pull request
-   runs has to pass before the merge: lint, the type check, the tests and the real runs on Linux (x86 and arm64),
-   macOS and FreeBSD, the service runs, CodeQL, the dependency review and npm audit. Before the package is published,
-   the release packs it from the tag. When the tag has the same code as the commit whose checks passed, and the
-   package is the same, byte for byte, as the one those real runs installed, that package is published. Otherwise
-   the real runs on Linux and FreeBSD are repeated with the package built from the tag.
-   The last job of CI writes into the summary of the run how long the run took, against the limit in
-   `testTimeMinutes` in `.github/metrics.json`. Over the limit is a warning, not a failure: the time depends on how long GitHub takes to
-   find runners. When a run is a whole minute or more under the limit, the job says how far the limit could come down.
-4. The queue marks that commit with the check `Version`, waits until the required checks pass, and the release bot
-   merges the pull request. Only then does the next pull request get its turn. Two rule sets guard `main`. The rule
-   set `main` requires every check, `Version` among them, which only the queue sets, so nothing reaches `main` outside
-   the queue. The rule set `main review` requires a review from a code owner (`.github/CODEOWNERS`); the release bot
-   may skip that one rule, on a pull request only, because the admin's approval let the pull request into the queue. A
-   failed check, or a push to the branch, ends the turn; the pull request needs a new approval. A check that failed
-   before the turn began, which GitHub still shows when the turn pushed no new commit, is run again once instead. The queue runs its own
-   code from `main` only, never code from the pull request. The queue cannot push to a fork, so for a pull request
-   from a fork it pushes the approved commit, with its version commit, to the branch `fork/<number>` of this
-   repository, merges a pull request from that branch, and closes the fork's pull request with a link to it.
-   Two checks come from other companies: SonarQube Cloud and Socket. The rule set requires `Outside checks` in their
-   place, which only the queue sets. An outside check that fails ends the turn like any other. One that has not reported
-   15 minutes after every other check passed is left out only when the status page of its company says that its service
-   does not work as it should. The queue then says so on the pull request, and opens an issue to read the late result.
-   `.github/scripts/outside-rules.mts` holds the rule.
-
+   different CPU and memory limits. The number of workers that `'auto'` starts is checked, and so is the heap limit
+   each worker gets. So is the replacement of a worker whose memory grows, before it runs out.
+   `test/real/run-package.sh` does those runs, and the script `test:real` does the ones that need no container on your
+   own machine. Every check has to pass before the merge: lint, the type check, the tests and the real runs on Linux
+   (x86 and arm64), macOS and FreeBSD, the service runs, CodeQL, SonarQube Cloud, Socket, the dependency review and
+   npm audit. When the service of SonarQube Cloud or Socket is down, the queue merges without its result, and opens
+   an issue to read it later. `testTimeMinutes` in `.github/pipeline.json` is the limit for the time of all checks.
+   Over the limit is a warning, not a failure: the time depends on how long GitHub takes to find runners.
+4. The queue marks that commit with the checks `Version` and `Outside checks`, which only the queue sets, waits until
+   the required checks pass, and the release bot merges the pull request. Only then does the next pull request get its
+   turn. Two rule sets guard `main`. The rule set `main` requires every check, so nothing reaches `main` outside the
+   queue. The rule set `main review` requires a review from a code owner (`.github/CODEOWNERS`); the release bot may
+   skip that one rule, on a pull request only, because the admin's approval let the pull request into the queue. A
+   failed check, or a push to the branch, ends the turn; the pull request needs a new approval. The queue never runs
+   code from the pull request. It cannot push to a fork, so for a pull request from a fork it pushes the approved
+   commit, with its version commit, to the branch `fork/<number>` of this repository, merges a pull request from that
+   branch, and closes the fork's pull request with a link to it.
 5. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
    Only the release bot can create, move or delete a `v*` tag, and a release goes ahead only for a tag on the merge
-   commit of a pull request into `main`, or into `main_v<major>` for an older major line.
-   Releases run one at a time, in the order of their tags: each waits until the one before it has finished, and a
-   release finishes only once npm shows its version. Before it starts, a release checks that the version below it
-   is on npm, and stops if it is not.
-   When GitHub cancels a job of a release or of CI because no runner took it, the Re-run workflow runs the failed
-   jobs again, up to 3 attempts of the run in all. A release that fails for any other reason is run again by hand:
-   Actions, Release, Run workflow, or this command:
+   commit of a pull request. The release packs the package from the tag, and publishes it only when it is the same,
+   byte for byte, as the one the real runs installed. Releases run one at a time, in the order of their tags. When
+   GitHub cancels a job because no runner took it, the failed jobs run again, up to 3 attempts in all. A release that
+   fails for any other reason opens an issue, and is run again by hand: Actions, Release, Run workflow, or this
+   command:
 
    ```shell
    gh workflow run release.yml -f tag=v<version>
    ```
 
-   If a higher version reached npm in
-   the meantime, the release is published under the npm tag `previous`, and `latest` stays on the higher version.
+   A version of an older major version gets the npm tag `latest-<major>`, and `latest` stays on the newest major
+   version.
 
 6. Once the package is published, the release asks bluerival.com to deploy. The website then reads `site/` from
    `main`, checks it, and publishes https://bluerival.com/oss/daemonix with the new version within minutes. When the

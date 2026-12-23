@@ -7,8 +7,7 @@
 //
 // Run npm test first: it writes the coverage and the count of the tests into coverage/. The
 // other metrics come from oxlint, npm, the OpenSSF Scorecard, the OpenSSF Best Practices badge
-// and GitHub. GitHub is asked through gh, which needs GH_TOKEN in a workflow. testTimeMinutes
-// is not measured here: the Test time job of CI measures the run it is in.
+// and GitHub. GitHub is asked through gh, which needs GH_TOKEN in a workflow.
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
