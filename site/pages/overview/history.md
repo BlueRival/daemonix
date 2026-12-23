@@ -1,3 +1,7 @@
+## 4.1.101 - 2026-12-23
+
+- Fixed: The documented command to check a published package works again.
+
 ## 4.1.100 - 2026-12-23
 
 - Internal: Bump oxlint from 1.95.0 to 1.98.0
