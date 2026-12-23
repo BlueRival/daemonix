@@ -1,7 +1,8 @@
 'use strict';
 
 // Runs test/real/app.js for real and checks the number of workers it starts and the heap
-// limit each worker gets.
+// limit each worker gets. run-package.sh copies both into the folder where the packed package
+// is installed, and starts this one there:
 //
 //   node test/real/run.js                  on this machine, which has no CPU or memory limit
 //   node test/real/run.js node:22-slim     in containers of that image, with CPU and memory limits

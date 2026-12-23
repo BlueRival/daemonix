@@ -1,54 +1,53 @@
 name: Release
 
-# A version tag publishes that version to npm and creates the GitHub release. npm trusts
-# this workflow file by name (trusted publishing), so no npm token is stored anywhere.
+# Everything from a pull request to a published version. The steps are in the shared workflow;
+# what is different in this project is in .github/pipeline.json.
+#
+# By hand, for a pull request that should enter the release queue, or for a version tag that
+# has no release yet:
+#   gh workflow run release.yml -f pull_request=12
+#   gh workflow run release.yml -f tag=v1.2.3
 on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+  # An approval, or the label "release": see approval.yml.
+  workflow_run:
+    workflows: [Approval]
+    types: [completed]
   push:
+    branches: [main, 'main_v[0-9]+']
     tags: ['v*']
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: The number of a pull request for the release queue
+        type: string
+      tag:
+        description: A version tag to release, for example v1.2.3
+        type: string
+      retry:
+        description: The id of a run whose failed jobs run again
+        type: string
 
 permissions:
   contents: read
 
 jobs:
-  real:
-    name: Real run
-    uses: ./.github/workflows/real.yml
-
-  publish:
-    name: Publish to npm
-    needs: real
-    runs-on: ubuntu-latest
+  oss:
+    name: OSS
+    # The most that a stage may have. Each job inside takes only what it needs.
     permissions:
-      contents: write # creates the GitHub release
-      id-token: write # proves to npm which workflow is publishing
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          registry-url: https://registry.npmjs.org
-          package-manager-cache: false
-      - name: The tag is the package version
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          version="v$(node -p "require('./package.json').version")"
-          if [ "$TAG" != "$version" ]; then
-            echo "::error::Tag $TAG does not match the package version $version."
-            exit 1
-          fi
-      - run: npm ci
-      - run: npm run lint
-      - run: npm test
-      # npm gives a version the tag "latest" unless told otherwise, and "latest" belongs to
-      # version 4. Version 3 is published under "latest-3". npm refuses a tag that reads as
-      # a semver range, so "v3" cannot be used.
-      - run: npm publish --tag latest-3
-      - name: GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        # Not marked Latest on GitHub: the latest release is one of version 4.
-        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --latest=false
+      contents: write
+      pull-requests: write
+      issues: write
+      statuses: write
+      checks: read
+      actions: write
+      id-token: write
+      attestations: write
+      security-events: write
+    uses: BlueRival/.github-oss/.github/workflows/oss.yml@f6d12c884e514fd115d0b38ebfc375d6c61df66b # main
+    secrets:
+      RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}

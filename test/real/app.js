@@ -11,7 +11,7 @@
 const cluster = require('cluster');
 const os = require('os');
 const v8 = require('v8');
-const daemonix = require('../..');
+const daemonix = require('daemonix');
 
 const MIB = 1024 * 1024;
 

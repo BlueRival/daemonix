@@ -25,7 +25,7 @@ describe('Daemonix', function () {
 
   global.setTimeout = function (func, timeout) {
     lastSetTimeout = timeout;
-    realSetTimeout(func, 10);
+    return realSetTimeout(func, 10);
   };
 
   beforeEach(function () {
@@ -274,6 +274,52 @@ describe('Daemonix', function () {
 
         assert.strictEqual(await exited, 1);
         assert.strictEqual(killCount, 4);
+      });
+
+      it('should signal only the workers the cluster lists, not what that list inherits', async function () {
+        const container = config.async ? containerAsync : containerCb;
+        const signals = [];
+        const inherited = {
+          process: { kill: signal => signals.push(signal) },
+        };
+        cluster.workers = Object.create({ inherited });
+        cluster.stuckWorkers = true;
+        const exited = new Promise(resolve =>
+          globalProcess.once('mock-exit', resolve),
+        );
+
+        // eslint-disable-next-line no-new
+        new Daemonix(container);
+        // the second signal kills the workers that are left
+        globalProcess.emit('SIGTERM');
+        globalProcess.emit('SIGTERM');
+
+        assert.strictEqual(await exited, 1);
+        assert.ok(killCount > 0);
+        assert.deepStrictEqual(signals, []);
+      });
+
+      it('should listen on the process it runs in when none is passed in', function () {
+        const container = config.async ? containerAsync : containerCb;
+        delete container.process;
+        const events = ['SIGINT', 'SIGTERM', 'uncaughtException'];
+        const before = events.map(event => process.listeners(event));
+
+        // eslint-disable-next-line no-new
+        new Daemonix(container);
+        const added = events.map((event, i) =>
+          process
+            .listeners(event)
+            .filter(listener => !before[i].includes(listener)),
+        );
+        events.forEach((event, i) =>
+          added[i].forEach(listener => process.off(event, listener)),
+        );
+
+        assert.deepStrictEqual(
+          added.map(listeners => listeners.length),
+          [1, 1, 1],
+        );
       });
 
       it('should log an uncaught exception and shut down, by force if that fails', async function () {
@@ -605,6 +651,39 @@ describe('Daemonix', function () {
           const logged = logEntries.map(entry => entry[1]);
           assert.ok(logged.includes(message), logged.join(', '));
         });
+      });
+
+      if (!config.async) {
+        it('should exit once when dinit calls done twice', async function () {
+          containerCb.app = appWith({});
+          containerCb.app.prototype.dinit = done => {
+            done();
+            done();
+          };
+
+          // eslint-disable-next-line no-new
+          new Daemonix(containerCb);
+          globalProcess.emit('SIGTERM');
+
+          assert.strictEqual(globalProcess.exitCount, 1);
+        });
+      }
+
+      it('should not report a timeout for a dinit that finished', async function () {
+        const container = config.async ? containerAsync : containerCb;
+        const exited = new Promise(resolve =>
+          globalProcess.once('mock-exit', resolve),
+        );
+
+        // eslint-disable-next-line no-new
+        new Daemonix(container);
+        globalProcess.emit('SIGTERM');
+        await exited;
+        // longer than the shutdown timeout, which is 10 ms here
+        await new Promise(resolve => realSetTimeout(resolve, 30));
+
+        const logged = logEntries.map(entry => entry[1]);
+        assert.ok(!logged.includes('app.dinit() timed out'), logged.join(', '));
       });
 
       it('should give the app the environment development when NODE_ENV is not set', function () {
