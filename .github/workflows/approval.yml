@@ -1,8 +1,8 @@
 name: Approval
 
-# Rings the release queue when someone approves a pull request, or adds the label "release"
-# to one. It holds no token and runs no code: the release queue (release-queue.yml) runs from
-# main, reads the reviews and the label's history itself, and takes the pull request only when
+# Rings the release queue when someone approves a pull request, or adds the label "release" to
+# one. It holds no token and runs no code. release.yml starts when this has ended, from the
+# default branch, reads the reviews and the label itself, and takes the pull request only when
 # an admin approved its current head commit.
 on:
   pull_request_review:
@@ -18,12 +18,10 @@ jobs:
     if: github.event_name == 'pull_request_review' && github.event.review.state == 'approved'
     runs-on: ubuntu-latest
     steps:
-      - name: Ring the release queue
-        run: echo "Approved. The release queue checks who approved, and which commit."
+      - run: echo "Approved. The release queue checks who approved, and which commit."
   labeled:
     name: Labeled release
     if: github.event_name == 'pull_request' && github.event.label.name == 'release'
     runs-on: ubuntu-latest
     steps:
-      - name: Ring the release queue
-        run: echo "Labeled release. The release queue checks who added the label, and on which commit."
+      - run: echo "Labeled release. The release queue checks who added the label, and on which commit."

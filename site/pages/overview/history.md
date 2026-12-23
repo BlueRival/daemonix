@@ -1,3 +1,7 @@
+## 4.1.93 - 2026-12-23
+
+- Internal: releases run on a workflow that is shared with other projects.
+
 ## 4.1.92 - 2026-12-22
 
 - Internal: the release queue takes its scripts from the same commit as its workflow.

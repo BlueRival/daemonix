@@ -1,0 +1,212 @@
+{
+  "version": "package.json",
+  "setup": "npm ci",
+  "check": [
+    "npm run format:check",
+    "npm run lint",
+    "npm run typecheck",
+    "npm run typecheck:package"
+  ],
+  "test": {
+    "run": "npm test",
+    "on": [
+      {
+        "node": "26",
+        "run": "npm test && npm run build && npm run metrics"
+      },
+      {
+        "node": "22.18.0"
+      },
+      {
+        "node": "22"
+      },
+      {
+        "node": "24.3.0"
+      },
+      {
+        "node": "24"
+      },
+      {
+        "system": "macos-arm64",
+        "node": "22.18.0"
+      },
+      {
+        "system": "macos-arm64",
+        "node": "22"
+      },
+      {
+        "system": "macos-arm64",
+        "node": "24.3.0"
+      },
+      {
+        "system": "macos-arm64",
+        "node": "24"
+      },
+      {
+        "system": "macos-arm64",
+        "node": "26"
+      },
+      {
+        "system": "macos-x64",
+        "node": "22.18.0"
+      },
+      {
+        "system": "macos-x64",
+        "node": "22"
+      },
+      {
+        "system": "macos-x64",
+        "node": "24.3.0"
+      },
+      {
+        "system": "macos-x64",
+        "node": "24"
+      },
+      {
+        "system": "macos-x64",
+        "node": "26"
+      }
+    ]
+  },
+  "coverage": "coverage/lcov.info",
+  "build": {
+    "run": "npm pack",
+    "files": "daemonix-*.tgz"
+  },
+  "real": [
+    {
+      "name": "Real run",
+      "run": "sh test/real/run-package.sh daemonix-*.tgz",
+      "on": [
+        {
+          "node": "22.18.0"
+        },
+        {
+          "node": "22"
+        },
+        {
+          "node": "24.0.0"
+        },
+        {
+          "node": "24"
+        },
+        {
+          "node": "26"
+        },
+        {
+          "system": "linux-arm64",
+          "node": "22.18.0"
+        },
+        {
+          "system": "linux-arm64",
+          "node": "22"
+        },
+        {
+          "system": "linux-arm64",
+          "node": "24.0.0"
+        },
+        {
+          "system": "linux-arm64",
+          "node": "24"
+        },
+        {
+          "system": "linux-arm64",
+          "node": "26"
+        },
+        {
+          "system": "macos-arm64",
+          "node": "22.18.0"
+        },
+        {
+          "system": "macos-arm64",
+          "node": "22"
+        },
+        {
+          "system": "macos-arm64",
+          "node": "24.0.0"
+        },
+        {
+          "system": "macos-arm64",
+          "node": "24"
+        },
+        {
+          "system": "macos-arm64",
+          "node": "26"
+        },
+        {
+          "system": "macos-x64",
+          "node": "22.18.0"
+        },
+        {
+          "system": "macos-x64",
+          "node": "22"
+        },
+        {
+          "system": "macos-x64",
+          "node": "24.0.0"
+        },
+        {
+          "system": "macos-x64",
+          "node": "24"
+        },
+        {
+          "system": "macos-x64",
+          "node": "26"
+        },
+        {
+          "system": "freebsd-15.1",
+          "node": "22"
+        },
+        {
+          "system": "freebsd-15.1",
+          "node": "24"
+        },
+        {
+          "system": "freebsd-15.1",
+          "node": "26"
+        },
+        {
+          "system": "freebsd-14.5",
+          "node": "22"
+        },
+        {
+          "system": "freebsd-14.5",
+          "node": "24"
+        },
+        {
+          "system": "freebsd-14.5",
+          "node": "26"
+        },
+        {
+          "system": "freebsd-14.4",
+          "node": "22"
+        },
+        {
+          "system": "freebsd-14.4",
+          "node": "24"
+        },
+        {
+          "system": "freebsd-14.4",
+          "node": "26"
+        }
+      ]
+    },
+    {
+      "name": "Service runs",
+      "run": "sh test/real/run-package.sh daemonix-*.tgz services",
+      "on": [
+        {
+          "system": "linux"
+        },
+        {
+          "system": "linux-arm64"
+        }
+      ]
+    }
+  ],
+  "publish": ["npm", "github-release"],
+  "codeql": ["javascript-typescript"],
+  "outside": ["sonarcloud", "socket"],
+  "testTimeMinutes": 15,
+  "tell": ["website"]
+}
