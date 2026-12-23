@@ -1,3 +1,7 @@
+## 4.1.96 - 2026-12-23
+
+- Internal: a release no longer stops when GitHub does not list the pull request of its merge commit.
+
 ## 4.1.95 - 2026-12-23
 
 - Internal: a pull request of Dependabot runs on macOS at its turn in the queue, not after every rebase.
