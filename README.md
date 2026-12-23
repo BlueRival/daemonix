@@ -740,21 +740,24 @@ Things to do:
 ### Releases
 
 Every change reaches `main_v3` through a pull request, and every merged pull request is a release on npm, under the
-tag `latest-3`. The tag `latest` belongs to version 4.
+tag `latest-3`. The tag `latest` belongs to version 4. Version 3 is checked, merged and released like version 4:
+`CONTRIBUTING.md` on the branch `main` describes that in full, under "Releases". `.github/pipeline.json` on this branch
+holds the commands and the versions of Node.js that are particular to version 3.
 
 1. The pull request description has one line that states the scope of the change:
    - `change_scope: revision` for a fix, or a change users do not notice. 3.1.4 becomes 3.1.5.
    - `change_scope: minor` for a new feature that keeps existing code working. 3.1.4 becomes 3.2.0.
-   - `change_scope: major` for a change that can break existing code. 3.1.4 becomes 4.0.0.
-2. The release bot adds a commit to the branch that sets that version in `package.json` and `package-lock.json`. Do
-   not set the version by hand. In a pull request from a fork the bot cannot push, so there the author sets it, and
-   a check says which version it must be.
-3. Lint and the tests run on each supported version of Node.js. So does a real run: Daemonix is started on a virtual
-   machine and in containers with different CPU and memory limits. The number of workers that `'auto'` starts is
-   checked, and so is the heap limit each worker gets.
-   `node test/real/run.js` does the same run on your own machine. The real run is repeated before the package is
-   published.
-4. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
-5. Every other open pull request against `main_v3` is rebuilt on the new `main_v3` and gets its next version.
+   - A change that can break existing code goes into version 4, on `main`.
+2. The section `## Change log` of the description has one item for each thing a user would notice.
+3. Lint and the tests run on each supported version of Node.js. So does a real run: the packed package is installed,
+   and Daemonix is started on a virtual machine and in containers with different CPU and memory limits. The number of
+   workers that `'auto'` starts is checked, and so is the heap limit each worker gets. The same run on your own machine
+   is `npm pack && sh test/real/run-package.sh daemonix-*.tgz`. With `NODE=26` it uses containers too.
+4. Only an admin lets a pull request into the release queue. The queue sets the version in `package.json` and
+   `package-lock.json`, writes `CHANGELOG.md`, and merges when every check passes. Do not set the version by hand.
+5. Merging tags the commit `v<version>`, and the tag publishes the package to npm and creates the GitHub release.
+
+To check a published package:
+`gh attestation verify daemonix-<version>.tgz --repo BlueRival/daemonix --signer-repo BlueRival/.github-oss`.
 
 Dependabot opens no pull requests for version 3: it works on the default branch, `main`, which holds version 4.
