@@ -5,7 +5,6 @@
 // - The Scorecard score, the Best Practices level and the time from the merge to npm only
 //   warn: they measure main and outside services, not the pull request.
 // - The count of the tests is recorded and never judged: fewer, better tests are fine.
-// - testTimeMinutes is the limit of the Test time job of CI (test-time-rules.mts).
 // - The size of the package may grow freely up to its ceiling, 125 percent of the median of
 //   the comparable packages the file names. CI fails a package above the ceiling, so it is
 //   never released.
@@ -69,8 +68,6 @@ export const metricsFileSchema = z
   .strictObject({
     coverage: coverageSchema,
     tests: count,
-    // The limit on the minutes a run of CI takes.
-    testTimeMinutes: z.number().int().min(1).max(MAX_MINUTES),
     // The limit on the minutes from the merge of a pull request to its version on npm.
     releaseMinutes: z.number().int().min(1).max(MAX_MINUTES),
     lintWarnings: count,

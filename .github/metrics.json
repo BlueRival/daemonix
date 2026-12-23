@@ -6,7 +6,6 @@
     "statements": 100
   },
   "tests": 857,
-  "testTimeMinutes": 15,
   "releaseMinutes": 5,
   "lintWarnings": 0,
   "vulnerabilities": 0,

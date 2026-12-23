@@ -451,7 +451,7 @@ export function pidOneRuns(
   }));
 }
 
-/** The folder of the Kubernetes node that the repository is mounted on: see real.yml. */
+/** The folder of the Kubernetes node that the repository is mounted on: see run-package.sh. */
 export const NODE_REPOSITORY = '/repository';
 
 // One pod, as a run of kubectl: what it is called, the arguments of Node.js, and the
