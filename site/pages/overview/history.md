@@ -1,3 +1,7 @@
+## 4.1.98 - 2026-12-23
+
+- Internal: Bump @types/node from 26.6.11 to 26.6.12
+
 ## 4.1.97 - 2026-12-23
 
 - Internal: Bump github/codeql-action/upload-sarif from 4.39.3 to 4.39.7 in the codeql-action group across 1 directory
