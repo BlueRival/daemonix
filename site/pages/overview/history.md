@@ -1,3 +1,7 @@
+## 4.1.102 - 2026-12-24
+
+- Changed: Intel Macs are no longer supported or tested. Apple ends support for them.
+
 ## 4.1.101 - 2026-12-23
 
 - Fixed: The documented command to check a published package works again.
