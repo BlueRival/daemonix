@@ -1,5 +1,9 @@
 # Change log
 
+## 3.2.9 - 2026-12-24
+
+- Internal: Bump doublescore from 1.0.2 to 1.0.5
+
 ## 3.2.8 - 2026-12-24
 
 - Fixed: A GitHub release lists the change log entries of its version.
