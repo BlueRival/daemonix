@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.106 - 2026-12-24
+
+- Fixed: A GitHub release lists the change log entries of its version.
+
 ## 4.1.105 - 2026-12-24
 
 - Internal: the property tests use fast-check 5.
