@@ -1,5 +1,9 @@
 # Change log
 
+## 3.2.10 - 2026-12-24
+
+- Internal: Bump prettier from 3.10.2 to 3.10.3
+
 ## 3.2.9 - 2026-12-24
 
 - Internal: Bump doublescore from 1.0.2 to 1.0.5
