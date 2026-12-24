@@ -13,3 +13,19 @@ updates:
       codeql-action:
         patterns:
           - github/codeql-action*
+  # Version 3. Dependabot reads this file on main only, so its entries are here.
+  - package-ecosystem: npm
+    directory: /
+    target-branch: main_v3
+    schedule:
+      interval: weekly
+    ignore:
+      # doublescore 2 needs Node.js 22.18.0 or newer. Version 3 of Daemonix runs on Node.js 16 and newer.
+      - dependency-name: doublescore
+        update-types:
+          - version-update:semver-major
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: main_v3
+    schedule:
+      interval: weekly

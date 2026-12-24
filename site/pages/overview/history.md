@@ -1,3 +1,7 @@
+## 4.1.104 - 2026-12-24
+
+- Internal: version 3 gets update pull requests of Dependabot.
+
 ## 4.1.103 - 2026-12-24
 
 - Changed: the README no longer shows badges for the npm version and the license. The License section still states the license.
