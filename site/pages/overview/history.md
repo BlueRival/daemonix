@@ -1,3 +1,7 @@
+## 4.1.103 - 2026-12-24
+
+- Changed: the README no longer shows badges for the npm version and the license. The License section still states the license.
+
 ## 4.1.102 - 2026-12-24
 
 - Changed: Intel Macs are no longer supported or tested. Apple ends support for them.
