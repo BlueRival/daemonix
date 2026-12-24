@@ -1,5 +1,9 @@
 # Change log
 
+## 3.2.11 - 2026-12-24
+
+- Internal: Bump glob from 15.0.0 to 15.0.9
+
 ## 3.2.10 - 2026-12-24
 
 - Internal: Bump prettier from 3.10.2 to 3.10.3
