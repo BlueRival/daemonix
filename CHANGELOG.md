@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.105 - 2026-12-24
+
+- Internal: the property tests use fast-check 5.
+
 ## 4.1.104 - 2026-12-24
 
 - Internal: version 3 gets update pull requests of Dependabot.
