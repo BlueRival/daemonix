@@ -28,12 +28,6 @@ badges:
   - text: 'OpenSSF Best Practices'
     picture: https://www.bestpractices.dev/projects/17717/badge
     href: https://www.bestpractices.dev/projects/17717
-  - text: 'npm'
-    picture: https://img.shields.io/npm/v/daemonix
-    href: https://www.npmjs.com/package/daemonix
   - text: 'Socket Badge'
     picture: https://badge.socket.dev/npm/package/daemonix
     href: https://badge.socket.dev/npm/package/daemonix
-  - text: 'License: MIT'
-    picture: https://img.shields.io/badge/license-MIT-blue.svg
-    href: https://github.com/BlueRival/daemonix/blob/main/LICENSE
