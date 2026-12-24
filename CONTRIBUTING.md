@@ -54,6 +54,19 @@ against `main`. A fix for version 3 goes to `main_v3` instead: see
   supports, and on the oldest version of each that the development scripts run on: 22.18.0 and 24.3.0. The real runs
   test the package on 22.18.0 and 24.0.0, the oldest versions it supports.
 
+- Before you add or remove a system in `.github/pipeline.json`, consider whether differences between systems can
+  affect how well daemonix works. JSON does not allow comments, so we explain our choices here.
+
+  We test on Linux (x86 and arm64), macOS (Apple silicon) and FreeBSD (14.4, 14.5 and 15.1) because process handling,
+  CPU and memory limits and service managers vary by operating system and processor.
+
+  We test several Linux distributions because they use different service managers. `test/real/service-runs.mts`
+  lists the distributions.
+
+  We do not test browsers because daemonix runs only on Node.js.
+
+  We neither support nor test Windows or Intel Macs. Apple is ending support for Intel Macs.
+
 - Add tests with your change. The test run fails when coverage drops below its limits, which are set in
   `.github/metrics.json`. The tests in `test/unit` run Daemonix on mocks of the Node.js cluster, process and timers,
   so no test of Daemonix waits for time to pass. Only the tests of `src/system.ts`, the one file that calls Node.js
