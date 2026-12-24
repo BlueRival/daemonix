@@ -92,8 +92,6 @@ const recorded: MetricsFile = {
   lintWarnings: 1,
   vulnerabilities: 1,
   scorecard: 9,
-  bestPracticesLevel: 'passing',
-  bestPracticesProject: 1,
   size: size(250, 250),
 };
 
@@ -104,7 +102,6 @@ const same: Measured = {
   lintWarnings: 1,
   vulnerabilities: 1,
   scorecard: 9,
-  bestPracticesLevel: 'passing',
   bytes: 250,
 };
 
@@ -130,7 +127,6 @@ describe('report', () => {
         'Lint warnings',
         'Known vulnerabilities',
         'Scorecard score',
-        'Best Practices level',
         'Minutes from the merge to npm',
         'Tests',
         'The package is 250 bytes, within its ceiling of 250, as .github/metrics.json records.',
@@ -164,11 +160,6 @@ describe('report', () => {
       'a lower Scorecard score',
       { scorecard: 8.9 },
       `Scorecard score: 8.9, worse than the 9 in ${METRICS_FILE}.`,
-    ],
-    [
-      'a lower Best Practices level',
-      { bestPracticesLevel: 'in_progress' as const },
-      `Best Practices level: in_progress, worse than the passing in ${METRICS_FILE}.`,
     ],
     [
       'a slower release',
@@ -213,7 +204,6 @@ describe('updated', () => {
         lintWarnings: 0,
         vulnerabilities: 0,
         scorecard: 10,
-        bestPracticesLevel: 'silver',
         bytes: 240,
       }),
       {
@@ -223,7 +213,6 @@ describe('updated', () => {
         lintWarnings: 0,
         vulnerabilities: 0,
         scorecard: 10,
-        bestPracticesLevel: 'silver',
         size: size(240, 250),
       },
     );
@@ -237,7 +226,6 @@ describe('updated', () => {
         lintWarnings: 2,
         vulnerabilities: undefined,
         scorecard: undefined,
-        bestPracticesLevel: 'none',
         releaseMinutes: 2,
       }),
       recorded,

@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.108 - 2026-12-24
+
+- Changed: the README no longer shows the OpenSSF Best Practices badge.
+
 ## 4.1.107 - 2026-12-24
 
 - Internal: Bump prettier from 3.10.2 to 3.10.3

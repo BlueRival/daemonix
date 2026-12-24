@@ -10,8 +10,6 @@
   "lintWarnings": 0,
   "vulnerabilities": 0,
   "scorecard": 9.7,
-  "bestPracticesLevel": "passing",
-  "bestPracticesProject": 17717,
   "size": {
     "bytes": 198167,
     "ceiling": 200281,
