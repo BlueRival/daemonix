@@ -1,3 +1,7 @@
+## 4.1.107 - 2026-12-24
+
+- Internal: Bump prettier from 3.10.2 to 3.10.3
+
 ## 4.1.106 - 2026-12-24
 
 - Fixed: A GitHub release lists the change log entries of its version.
