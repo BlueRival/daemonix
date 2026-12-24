@@ -52,8 +52,8 @@ const cpuMaxText = fc.oneof(
 );
 
 describe('availableCpus, for any input', () => {
-  it('counts a cgroup v2 quota as its CPUs rounded up, at most the cores of the host', () => {
-    fc.assert(
+  it('counts a cgroup v2 quota as its CPUs rounded up, at most the cores of the host', async () => {
+    await fc.assert(
       fc.property(microseconds, microseconds, cores, (quota, period, n) => {
         const files = {
           '/proc/self/cgroup': '0::/\n',
@@ -70,8 +70,8 @@ describe('availableCpus, for any input', () => {
     );
   });
 
-  it('never throws, and gives a whole number of CPUs from 1 to what the host has', () => {
-    fc.assert(
+  it('never throws, and gives a whole number of CPUs from 1 to what the host has', async () => {
+    await fc.assert(
       fc.property(
         cgroupText,
         cpuMaxText,
@@ -109,8 +109,8 @@ const percentageFlag = fc.constantFrom(
 );
 
 describe('oldSpaceLimitMiB, for any input', () => {
-  it('gives the size of the last --max-old-space-size, in either spelling and form', () => {
-    fc.assert(
+  it('gives the size of the last --max-old-space-size, in either spelling and form', async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.tuple(sizeFlag, fc.integer({ min: 1, max: 2 ** 31 })), {
           minLength: 1,
@@ -135,8 +135,8 @@ describe('oldSpaceLimitMiB, for any input', () => {
     );
   });
 
-  it('gives a percentage of the container limit, or of the machine without one, in whole MiB', () => {
-    fc.assert(
+  it('gives a percentage of the container limit, or of the machine without one, in whole MiB', async () => {
+    await fc.assert(
       fc.property(
         percentageFlag,
         fc.integer({ min: 1, max: 100 }),
@@ -159,7 +159,7 @@ describe('oldSpaceLimitMiB, for any input', () => {
     );
   });
 
-  it('never throws, and gives no limit or a whole number of MiB', () => {
+  it('never throws, and gives no limit or a whole number of MiB', async () => {
     const token = fc.oneof(
       fc.string(),
       sizeFlag,
@@ -168,7 +168,7 @@ describe('oldSpaceLimitMiB, for any input', () => {
         .tuple(fc.oneof(sizeFlag, percentageFlag), fc.string())
         .map(([flag, value]) => `${flag}=${value}`),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(token),
         fc.option(fc.array(token).map(tokens => tokens.join(' '))),
