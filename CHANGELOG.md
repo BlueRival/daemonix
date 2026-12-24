@@ -1,5 +1,9 @@
 # Change log
 
+## 3.2.12 - 2026-12-24
+
+- Internal: Bump eslint from 10.16.0 to 10.17.0
+
 ## 3.2.11 - 2026-12-24
 
 - Internal: Bump glob from 15.0.0 to 15.0.9
