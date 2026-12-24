@@ -25,9 +25,6 @@ badges:
   - text: 'OpenSSF Scorecard'
     picture: https://api.scorecard.dev/projects/github.com/BlueRival/daemonix/badge
     href: https://scorecard.dev/viewer/?uri=github.com/BlueRival/daemonix
-  - text: 'OpenSSF Best Practices'
-    picture: https://www.bestpractices.dev/projects/17717/badge
-    href: https://www.bestpractices.dev/projects/17717
   - text: 'Socket Badge'
     picture: https://badge.socket.dev/npm/package/daemonix
     href: https://badge.socket.dev/npm/package/daemonix

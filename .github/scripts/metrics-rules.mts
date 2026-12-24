@@ -2,8 +2,8 @@
 // file records or gets better.
 //
 // - Coverage, lint warnings and known vulnerabilities fail CI when they get worse.
-// - The Scorecard score, the Best Practices level and the time from the merge to npm only
-//   warn: they measure main and outside services, not the pull request.
+// - The Scorecard score and the time from the merge to npm only warn: they measure main and
+//   outside services, not the pull request.
 // - The count of the tests is recorded and never judged: fewer, better tests are fine.
 // - The size of the package may grow freely up to its ceiling, 125 percent of the median of
 //   the comparable packages the file names. CI fails a package above the ceiling, so it is
@@ -44,13 +44,6 @@ const comparableSchema = z
   })
   .readonly();
 
-/** The levels of the OpenSSF Best Practices badge, from the lowest. */
-const LEVELS = ['none', 'in_progress', 'passing', 'silver', 'gold'] as const;
-
-export const levelSchema = z.enum(LEVELS);
-
-type Level = z.infer<typeof levelSchema>;
-
 const percent = z.number().min(0).max(PERCENT);
 const count = z.number().int().min(0).max(MAX_COUNT);
 
@@ -73,9 +66,6 @@ export const metricsFileSchema = z
     lintWarnings: count,
     vulnerabilities: count,
     scorecard: z.number().min(0).max(MAX_SCORE),
-    bestPracticesLevel: levelSchema,
-    // The number of the project on bestpractices.dev.
-    bestPracticesProject: z.number().int().min(1),
     size: z
       .object({
         // The unpacked size of this package, as npm pack --dry-run reports it.
@@ -103,7 +93,6 @@ export interface Measured {
   readonly lintWarnings: number;
   readonly vulnerabilities: number | undefined;
   readonly scorecard: number | undefined;
-  readonly bestPracticesLevel: Level | undefined;
   readonly releaseMinutes: number | undefined;
   /** The unpacked size of the package. */
   readonly bytes: number;
@@ -179,27 +168,25 @@ interface Ratchet {
   readonly better: 'higher' | 'lower';
   /** The level of the line when the metric got worse. */
   readonly worse: 'error' | 'warning';
-  /** How a value is shown. */
-  readonly show?: (value: number) => string;
 }
 
 function ratchetLine(metric: Ratchet): Line {
-  const { name, recorded, measured, better, worse, show = String } = metric;
+  const { name, recorded, measured, better, worse } = metric;
   if (measured === undefined) {
     return { level: 'warning', text: `${name}: not measured.` };
   }
-  const said = `${name}: ${show(measured)}`;
+  const said = `${name}: ${String(measured)}`;
   if (measured === recorded) {
     return { level: 'notice', text: `${said}, as ${METRICS_FILE} records.` };
   }
   return measured > recorded === (better === 'higher')
     ? {
         level: 'notice',
-        text: `${said}, better than the ${show(recorded)} in ${METRICS_FILE}: npm run metrics -- --write records it.`,
+        text: `${said}, better than the ${String(recorded)} in ${METRICS_FILE}: npm run metrics -- --write records it.`,
       }
     : {
         level: worse,
-        text: `${said}, worse than the ${show(recorded)} in ${METRICS_FILE}.`,
+        text: `${said}, worse than the ${String(recorded)} in ${METRICS_FILE}.`,
       };
 }
 
@@ -218,8 +205,6 @@ function releaseLine(limit: number, measured: number | undefined): Line {
         text: `${name}: ${String(measured)}, within the limit of ${String(limit)} in ${METRICS_FILE}.`,
       };
 }
-
-const rank = (level: Level): number => LEVELS.indexOf(level);
 
 const COVERAGE_KINDS = [
   ['Line coverage', 'lines'],
@@ -264,7 +249,6 @@ function serviceRatchets(
   recorded: MetricsFile,
   measured: Measured,
 ): readonly Ratchet[] {
-  const level = measured.bestPracticesLevel;
   return [
     {
       name: 'Scorecard score',
@@ -272,14 +256,6 @@ function serviceRatchets(
       measured: measured.scorecard,
       better: 'higher',
       worse: 'warning',
-    },
-    {
-      name: 'Best Practices level',
-      recorded: rank(recorded.bestPracticesLevel),
-      measured: level === undefined ? undefined : rank(level),
-      better: 'higher',
-      worse: 'warning',
-      show: value => LEVELS[value] ?? String(value),
     },
   ];
 }
@@ -311,9 +287,6 @@ const higher = (recorded: number, measured = recorded): number =>
 const lower = (recorded: number, measured = recorded): number =>
   Math.min(recorded, measured);
 
-const higherLevel = (recorded: Level, measured = recorded): Level =>
-  rank(measured) > rank(recorded) ? measured : recorded;
-
 const higherCoverage = (recorded: Coverage, measured: Coverage): Coverage => ({
   lines: higher(recorded.lines, measured.lines),
   branches: higher(recorded.branches, measured.branches),
@@ -336,10 +309,6 @@ export function updated(
     lintWarnings: lower(recorded.lintWarnings, measured.lintWarnings),
     vulnerabilities: lower(recorded.vulnerabilities, measured.vulnerabilities),
     scorecard: higher(recorded.scorecard, measured.scorecard),
-    bestPracticesLevel: higherLevel(
-      recorded.bestPracticesLevel,
-      measured.bestPracticesLevel,
-    ),
     size: {
       ...recorded.size,
       bytes: measured.bytes,

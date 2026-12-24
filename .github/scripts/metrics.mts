@@ -6,15 +6,14 @@
 //                                size of the package
 //
 // Run npm test first: it writes the coverage and the count of the tests into coverage/. The
-// other metrics come from oxlint, npm, the OpenSSF Scorecard, the OpenSSF Best Practices badge
-// and GitHub. GitHub is asked through gh, which needs GH_TOKEN in a workflow.
+// other metrics come from oxlint, npm, the OpenSSF Scorecard and GitHub. GitHub is asked
+// through gh, which needs GH_TOKEN in a workflow.
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import {
   coverageSchema,
-  levelSchema,
   type Measured,
   METRICS_FILE,
   metricsFileSchema,
@@ -60,7 +59,6 @@ const packSchema = z.tuple([
   }),
 ]);
 const scorecardSchema = z.object({ score: z.number().min(0).max(10) });
-const badgeSchema = z.record(z.string(), z.json());
 const commitSchema = z.object({
   commit: z.object({ committer: z.object({ date: z.iso.datetime() }) }),
 });
@@ -147,18 +145,6 @@ async function scorecard(): Promise<number> {
   return (await fetched(scorecardSchema, url)).score;
 }
 
-async function bestPracticesLevel(
-  project: number,
-): Promise<z.output<typeof levelSchema>> {
-  const url = `https://www.bestpractices.dev/projects/${String(project)}.json`;
-  const badge = await fetched(badgeSchema, url);
-  return parseWith(
-    levelSchema,
-    badge['badge_level'],
-    `${url} gave an unknown level`,
-  );
-}
-
 /** From the merge that made the newest version on npm to the time npm gives for it. */
 function releaseMinutes(): number {
   const { time, 'dist-tags.latest': latest } = printed(publishedSchema, 'npm', [
@@ -179,7 +165,7 @@ function releaseMinutes(): number {
   return minutesBetween(commit.committer.date, published);
 }
 
-async function measure(project: number): Promise<Measured> {
+async function measure(): Promise<Measured> {
   const [packed] = printed(packSchema, 'npm', ['pack', '--dry-run', '--json']);
   return {
     coverage: readWith(summarySchema, COVERAGE_FILE).total,
@@ -189,16 +175,13 @@ async function measure(project: number): Promise<Measured> {
     bytes: packed.unpackedSize,
     vulnerabilities: await ask(vulnerabilities),
     scorecard: await ask(scorecard),
-    bestPracticesLevel: await ask(
-      async () => await bestPracticesLevel(project),
-    ),
     releaseMinutes: await ask(releaseMinutes),
   };
 }
 
 try {
   const recorded = readWith(metricsFileSchema, METRICS_FILE);
-  const measured = await measure(recorded.bestPracticesProject);
+  const measured = await measure();
   // The report is against the file as it is after --write.
   const write = process.argv.includes('--write');
   const file = write ? updated(recorded, measured) : recorded;

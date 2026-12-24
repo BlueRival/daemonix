@@ -80,8 +80,7 @@ against `main`. A fix for version 3 goes to `main_v3` instead: see
 
   CI fails when coverage, lint warnings or known vulnerabilities get worse, or when the package is
   larger than its ceiling: 125 percent of the median of the comparable packages the file names. Below the ceiling the
-  package may grow freely. The OpenSSF Scorecard score, the Best Practices level and the time from the merge to npm
-  only warn. To record what got better:
+  package may grow freely. The OpenSSF Scorecard score and the time from the merge to npm only warn. To record what got better:
 
   ```shell
   npm run metrics -- --write

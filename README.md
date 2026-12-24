@@ -6,7 +6,6 @@
 [![codecov](https://codecov.io/gh/BlueRival/daemonix/branch/main/graph/badge.svg)](https://codecov.io/gh/BlueRival/daemonix)
 [![Quality Gate Status](https://sonarqube.us/api/project_badges/measure?project=BlueRival_daemonix&metric=alert_status)](https://sonarqube.us/summary/new_code?id=BlueRival_daemonix)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/BlueRival/daemonix/badge)](https://scorecard.dev/viewer/?uri=github.com/BlueRival/daemonix)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17717/badge)](https://www.bestpractices.dev/projects/17717)
 [![Socket Badge](https://badge.socket.dev/npm/package/daemonix)](https://badge.socket.dev/npm/package/daemonix)
 
 **Runs a Node.js app as a cluster of worker processes, keeps the workers running, and stops them in order.**
