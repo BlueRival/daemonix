@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.109 - 2026-12-24
+
+- Internal: `CODEOWNERS` names the team that reviews every change by its new name.
+
 ## 4.1.108 - 2026-12-24
 
 - Changed: the README no longer shows the OpenSSF Best Practices badge.
