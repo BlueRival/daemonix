@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.110 - 2026-12-26
+
+- Internal: the documents say who may approve a pull request, and that nobody bypasses a test.
+
 ## 4.1.109 - 2026-12-24
 
 - Internal: `CODEOWNERS` names the team that reviews every change by its new name.

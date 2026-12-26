@@ -177,17 +177,43 @@ against `main`. A fix for version 3 goes to `main_v3` instead: see
 Every change reaches `main` through a pull request, and every merged pull request is a release on npm, under the tag
 `latest`.
 
-Who may merge: anyone may clone or fork this repository, open a pull request, and review one. Only an organization
-admin decides what merges into `main`, and the release bot does the merging.
+### Who may approve
 
-- A pull request from anyone outside the `maintainers` team merges only after an admin approves its current head commit,
-  in person. An agent may review it and comment; it never approves it.
-- GitHub does not let an author approve their own pull request. An admin puts their own pull request in the release
-  queue with the label `release`, or by running the queue by hand.
-- The release queue admits a pull request only on one of those approvals, checked against the admin role at that
-  moment. The write role is not enough, and the bot never admits its own work.
-- The bot merges through a bypass that works only on pull requests: it never pushes to `main`, and it never merges
-  past a failing or missing check.
+Anyone may clone or fork this repository, open a pull request, and review one. Nothing merges into `main` without an
+approval by someone who may give it. The release bot does the merging.
+
+| Role               | Who                                                                          | May open a pull request on      | May approve                                                                            |
+| ------------------ | ---------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------- |
+| Owner or admin     | The organization's admins, the `maintainers` team                            | Anything                        | Anything: their own work, internal work, and work from the public or an unknown source |
+| Release manager    | Some people, and a personal AI agent directed by an owner or release manager | Anything                        | Their own work and internal work. Never work from the public or an unknown source      |
+| Internal developer | The organization's other engineers                                           | Private and public repositories | Nothing                                                                                |
+| Public developer   | Everyone else                                                                | Public repositories             | Nothing                                                                                |
+
+- An approval is an approving review of the current head commit, or the label `release`. The label is how owners and
+  release managers approve their own work, because GitHub does not let an author approve their own pull request. It
+  does not count on a pull request from a fork. A push after the approval needs a new one.
+- Owners and release managers approve their own finished work and internal work without asking anyone. This includes
+  AI agents.
+- A pull request from the public, or from an unknown source, waits for an owner. A release manager or an AI agent
+  reviews it and comments, and never approves, labels or merges it.
+- A pull request from Dependabot is internal work. Whoever approves it first checks that only versions change, and
+  that each pinned commit is the one of the release it names.
+- The release queue checks the role of the account at that moment. The version of the queue that daemonix uses accepts
+  only accounts with the admin role, and never the release bot. An AI agent works through the account of the person
+  who directs it.
+
+### Nobody bypasses a test
+
+- Nothing merges into `main` or `main_v3` past a required test or check that failed, was skipped or did not run. This
+  holds for every role, and for the release bot, which merges only through pull requests and never pushes to `main`.
+  An outage of SonarQube Cloud or Socket has its own rule: see step 3 below.
+- Only an owner approves skipping a test, or an exception to one. The approval covers that one case, and is written on
+  the pull request.
+- The release tests that a merge starts are never disabled or bypassed, not even by an owner. The one exception is a
+  release that is stuck, or a circular dependency that cannot be solved with the test on: an owner approves that one
+  case in writing, and the test is on again right after it.
+
+### From a pull request to npm
 
 Each GitHub release has the package exactly as npm has it, with its build provenance signed through Sigstore: which
 workflow built it, from which commit. The shared workflow signs, so to check a package:
@@ -210,20 +236,17 @@ commit of the shared workflow that daemonix uses.
    change with nothing for users has one item that starts with `Internal:`. A description without that section, or
    with an empty one, fails the check "Change log", which also shows the version a merge now would get.
 
-2. A pull request enters the release queue only when an admin approves its current head commit. Passing checks alone
-   never merge anything. An admin approves a pull request in one of three ways:
-   - an approving review on GitHub;
-   - the label `release`, for a pull request the admin opened, because GitHub does not let the author of a pull
-     request approve it. The label does not count on a pull request from a fork;
-   - Actions, Release, Run workflow, or this command:
+2. A pull request enters the release queue only on an approval of its current head commit by someone who may give it:
+   see [Who may approve](#who-may-approve). Passing checks alone never merge anything. When an approval did not start
+   the queue, start it by hand: Actions, Release, Run workflow, or the command below. That counts as an approval by the
+   account that starts it, so only someone who may approve the pull request does it.
 
-     ```shell
-     gh workflow run release.yml -f pull_request=<number>
-     ```
+   ```shell
+   gh workflow run release.yml -f pull_request=<number>
+   ```
 
-   A push after the approval needs a new approval. Pull requests are merged one at a time, in the order they were
-   approved. At its turn, the queue puts the branch on top of `main` as it is then, and adds one commit last that
-   sets the version in `package.json` and `package-lock.json`, and writes the version, the day and the change log
+   Pull requests are merged one at a time, in the order they were approved. At its turn, the queue puts the branch on
+   top of `main` as it is then, and adds one commit last that sets the version in `package.json` and `package-lock.json`, and writes the version, the day and the change log
    items at the top of `CHANGELOG.md` and of `site/pages/overview/history.md`, the release history of the project's
    page on bluerival.com. Do not set the version or edit those two files by hand. When the branch does not apply on
    `main`, the queue says so on the pull request and moves on: rebase the branch on `main`, push, and approve it
@@ -244,7 +267,7 @@ commit of the shared workflow that daemonix uses.
    the required checks pass, and the release bot merges the pull request. Only then does the next pull request get its
    turn. Two rule sets guard `main`. The rule set `main` requires every check, so nothing reaches `main` outside the
    queue. The rule set `main review` requires a review from a code owner (`.github/CODEOWNERS`); the release bot may
-   skip that one rule, on a pull request only, because the admin's approval let the pull request into the queue. A
+   skip that one rule, on a pull request only, because an approval already let the pull request into the queue. A
    failed check, or a push to the branch, ends the turn; the pull request needs a new approval. The queue never runs
    code from the pull request. It cannot push to a fork, so for a pull request from a fork it pushes the approved
    commit, with its version commit, to the branch `fork/<number>` of this repository, merges a pull request from that
@@ -270,4 +293,4 @@ commit of the shared workflow that daemonix uses.
    "bluerival.com cannot import site/" here, with every problem it found.
 
 A pull request from Dependabot needs no scope line and no change log. It counts as a revision, and its one change log
-item is `Internal:` followed by its title. Like every pull request, it waits for an admin's approval.
+item is `Internal:` followed by its title. It is approved as internal work.

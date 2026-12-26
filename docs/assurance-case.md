@@ -36,8 +36,9 @@ itself, such as the requests its server answers.
 3. **The messages from a worker.** The primary process acts only on a message that fits its schema exactly.
 4. **The files of the operating system.** The CPU limit of a container is read from the cgroup files, and a value is
    used only when it has the form the kernel writes.
-5. **The release.** Only a pull request approved by an admin enters the release queue. Every required check passes
-   before the merge, and only the release workflow publishes, with provenance.
+5. **The release.** Only a pull request approved by someone who may do so enters the release queue: an owner for any
+   work, a release manager for internal work only. Every required check passes before the merge, and only the release
+   workflow publishes, with provenance.
 
 ## Secure design principles
 
