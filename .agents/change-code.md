@@ -3,7 +3,7 @@
 1. Take or open the issue, then make a branch from `main`. A change for version 3 branches from `main_v3`.
 2. A change to the public interface (the constructor of `Daemonix`, the config keys, the app contract, `stop()`,
    `waitForShutdown()`, the types, or what Daemonix logs and exits with) that can break code written against it
-   needs the explicit approval of a maintainer on the issue before any code is written.
+   needs the explicit approval of an owner on the issue before any code is written.
 3. Write the test first, in the file of `test/unit` that covers the part, and see it fail. The tests run Daemonix on
    the mocks in `test/unit/mocks.ts`, so no test waits for time to pass. Only `src/system.ts` calls Node.js itself.
    Add a property to `test/unit/properties.test.ts` when the change takes arbitrary config or input.
@@ -32,3 +32,5 @@
    ```
 
 9. Open the pull request. Scope: `minor` for a new feature, `major` when existing code can break.
+10. When every check has passed, approve your own finished work with the label `release`, without asking anyone. Never
+    approve, label or merge a pull request from the public: that waits for an owner. `release.md` has the rules.
