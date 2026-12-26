@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.111 - 2026-12-26
+
+- Changed: the project's page on bluerival.com says how many workers you get, what happens when a worker runs low on memory, and what your process manager has to do.
+
 ## 4.1.110 - 2026-12-26
 
 - Internal: the documents say who may approve a pull request, and that nobody bypasses a test.
