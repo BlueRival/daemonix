@@ -1,6 +1,6 @@
 ## Example
 
-This is a web server with two workers. Each worker runs init when it starts and dinit when it stops.
+The two workers in this web server share port 8080. Each worker runs `init` to start listening and `dinit` to close the server during a normal shutdown.
 
 ```javascript Example of daemonix
 import { createServer } from 'node:http';
