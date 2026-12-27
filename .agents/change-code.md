@@ -19,7 +19,8 @@
 6. A change to what processes, signals or exits do: extend `test/real`, and say in `test/real/checks.mts` what the
    run must show.
 7. A change to a promise of the README: update its section, and its line in `test/FEATURES.md` with the test that
-   checks it. Update the example in `site/pages/overview/examples` when it no longer shows the change right.
+   checks it. Update the example in `site/pages/overview/examples` when it no longer shows the change right. The feature
+   matrix is in the README and in `site/pages/overview/overview.md`: change both the same way, or a test fails.
 8. Run every check. Coverage is at least 90% of lines, branches, functions and statements.
 
    ```shell
