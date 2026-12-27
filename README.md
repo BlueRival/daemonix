@@ -877,45 +877,46 @@ handling them together is not scope creep. It is the smallest honest unit of wor
 
 ### Feature Matrix
 
-![Yes] supported, first-class. ![Partial] partial, awkward or opinionated. ![No] not supported. Not a goal: out of scope on purpose.
+![Yes] supported, first-class. ![Partial] partial, awkward or opinionated. ![No] not supported. ![Not a goal] out of scope on purpose.
 
-| Concern                                                           | **Daemonix**                                              | **Orchestrator (systemd / Docker / k8s)** | **Daemonix + Orchestrator** | PM2                   | forever    | naught     | nodemon    | native `cluster`    |
-| ----------------------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------- | --------------------------- | --------------------- | ---------- | ---------- | ---------- | ------------------- |
-| Pure library (no global install, no daemon binary)                | ![Yes]                                                    | ![No]                                     | ![Yes]                      | ![No]                 | ![No]      | ![No]      | ![No]      | ![Yes]              |
-| Single, narrow responsibility (SRP)                               | ![Yes]                                                    | ![Yes]                                    | ![Yes]                      | ![No]                 | ![Partial] | ![Partial] | ![Partial] | ![Yes]              |
-| Multi-CPU clustering with auto worker count                       | ![Yes]                                                    | ![No]                                     | ![Yes]                      | ![Yes]                | ![No]      | ![Yes]     | ![No]      | ![Partial (manual)] |
-| Coherent POSIX signal handling (SIGINT/SIGTERM funneled)          | ![Yes]                                                    | ![Partial]                                | ![Yes]                      | ![Partial]            | ![No]      | ![Partial] | ![No]      | ![No]               |
-| Graceful shutdown lifecycle (`init` / `dinit`)                    | ![Yes]                                                    | ![No]                                     | ![Yes]                      | ![Partial (events)]   | ![No]      | ![Partial] | ![No]      | ![No]               |
-| Bounded shutdown timeout with forced kill                         | ![Yes]                                                    | ![Yes]                                    | ![Yes]                      | ![Yes]                | ![No]      | ![Partial] | ![No]      | ![No]               |
-| Restart on uncaught exception (controlled)                        | ![Partial (workers only)]                                 | ![Partial (whole container)]              | ![Yes]                      | ![Yes]                | ![Yes]     | ![Yes]     | ![Partial] | ![No]               |
-| Memory management: replaces a worker before it runs out of memory | [![Partial (workers only)]](#workersmemory-on-by-default) | ![Partial (kills the whole container)]    | ![Partial (workers only)]   | ![Partial (restarts)] | ![No]      | ![No]      | ![No]      | ![No]               |
-| Auto start/stop with the server, container, or cluster            | ![No]                                                     | ![Yes]                                    | ![Yes]                      | ![Partial]            | ![No]      | ![No]      | ![No]      | ![No]               |
-| 12-factor logs to stdout/stderr (no log files)                    | ![Yes]                                                    | ![Yes]                                    | ![Yes]                      | ![No (own)]           | ![No]      | ![Partial] | ![Partial] | ![Yes]              |
-| 12-factor config from the environment                             | ![Yes]                                                    | ![Yes]                                    | ![Yes]                      | ![Partial (JSON)]     | ![Partial] | ![Partial] | ![Partial] | ![Yes]              |
-| No PID files, no state on disk                                    | ![Yes]                                                    | ![Yes]                                    | ![Yes]                      | ![No]                 | ![No]      | ![No]      | ![No]      | ![Yes]              |
-| Container-native (PID 1 friendly, no double supervisor)           | ![Yes]                                                    | ![Yes]                                    | ![Yes]                      | ![No]                 | ![No]      | ![Partial] | ![No]      | ![Yes]              |
-| Works under any orchestrator (k8s, ECS, Nomad, Cloud Run)         | ![Yes]                                                    | n/a                                       | ![Yes]                      | ![Partial]            | ![Partial] | ![Partial] | ![No]      | ![Yes]              |
-| Tiny dependency footprint                                         | ![Yes (1 dep)]                                            | n/a                                       | ![Yes (1 dep)]              | ![No (large)]         | ![Partial] | ![Partial] | ![Partial] | ![Yes]              |
-| TypeScript types shipped                                          | ![Yes]                                                    | n/a                                       | ![Yes]                      | ![Partial]            | ![No]      | ![No]      | ![Partial] | ![Yes (via @types)] |
-| Bundles a deploy / monitoring / log-rotation product              | Not a goal                                                | Not a goal                                | Not a goal                  | ![Yes (PM2+)]         | ![No]      | ![No]      | ![No]      | Not a goal          |
-| File-watching / dev reload                                        | Not a goal                                                | ![No]                                     | Not a goal                  | ![Yes]                | ![Yes]     | ![No]      | ![Yes]     | ![No]               |
-| Windows support                                                   | Not a goal                                                | ![Partial]                                | Not a goal                  | ![Yes]                | ![Yes]     | ![No]      | ![Yes]     | ![Yes]              |
+| Concern                                                           | **Daemonix**                                            | **Orchestrator (systemd / Docker / k8s)** | **Daemonix + Orchestrator** | PM2                             | forever                            | naught                       | nodemon                         | native `cluster`        |
+| ----------------------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------- | --------------------------- | ------------------------------- | ---------------------------------- | ---------------------------- | ------------------------------- | ----------------------- |
+| Pure library (no global install, no daemon binary)                | ![Yes]                                                  | ![No]                                     | ![Yes]                      | ![No]                           | ![No]                              | ![No]                        | ![No]                           | ![Yes]                  |
+| Single, narrow responsibility (SRP)                               | ![Yes]                                                  | ![Yes]                                    | ![Yes]                      | ![No]                           | ![Partial]                         | ![Partial]                   | ![Partial]                      | ![Yes]                  |
+| Multi-CPU clustering with auto worker count                       | ![Yes]                                                  | ![No]                                     | ![Yes]                      | ![Yes]                          | ![No]                              | ![Yes]                       | ![No]                           | ![Partial] manual       |
+| Coherent POSIX signal handling (SIGINT/SIGTERM funneled)          | ![Yes]                                                  | ![Partial]                                | ![Yes]                      | ![Partial]                      | ![No]                              | ![Partial]                   | ![No]                           | ![No]                   |
+| Graceful shutdown lifecycle (`init` / `dinit`)                    | ![Yes]                                                  | ![No]                                     | ![Yes]                      | ![Partial] events               | ![No]                              | ![Partial]                   | ![No]                           | ![No]                   |
+| Bounded shutdown timeout with forced kill                         | ![Yes]                                                  | ![Yes]                                    | ![Yes]                      | ![Yes]                          | ![Partial] only in forever-monitor | ![Partial] off by default    | ![No]                           | ![No]                   |
+| Restart on uncaught exception (controlled)                        | ![Partial] workers only                                 | ![Partial] whole container                | ![Yes]                      | ![Yes]                          | ![Yes]                             | ![Yes]                       | ![Partial] after a file changes | ![No]                   |
+| Memory management: replaces a worker before it runs out of memory | ![Partial] [workers only](#workersmemory-on-by-default) | ![Partial] kills the whole container      | ![Partial] workers only     | ![Partial] restarts             | ![No]                              | ![No]                        | ![No]                           | ![No]                   |
+| Auto start/stop with the server, container, or cluster            | ![No]                                                   | ![Yes]                                    | ![Yes]                      | ![Partial]                      | ![No]                              | ![No]                        | ![No]                           | ![No]                   |
+| 12-factor logs to stdout/stderr (no log files)                    | ![Yes]                                                  | ![Yes]                                    | ![Yes]                      | ![Partial] own files by default | ![No]                              | ![Partial]                   | ![Partial]                      | ![Yes]                  |
+| 12-factor config from the environment                             | ![Yes]                                                  | ![Yes]                                    | ![Yes]                      | ![Partial] JSON                 | ![Partial]                         | ![Partial]                   | ![Partial]                      | ![Yes]                  |
+| No PID files, no state on disk                                    | ![Yes]                                                  | ![Yes]                                    | ![Yes]                      | ![No]                           | ![No]                              | ![No]                        | ![No]                           | ![Yes]                  |
+| Container-native (PID 1 friendly, no double supervisor)           | ![Yes]                                                  | ![Yes]                                    | ![Yes]                      | ![Partial] with `pm2-runtime`   | ![No]                              | ![Partial]                   | ![No]                           | ![Yes]                  |
+| Works under any orchestrator (k8s, ECS, Nomad, Cloud Run)         | ![Yes]                                                  | n/a                                       | ![Yes]                      | ![Partial]                      | ![Partial]                         | ![Partial]                   | ![No]                           | ![Yes]                  |
+| Tiny dependency footprint                                         | ![Yes] 1 direct                                         | n/a                                       | ![Yes] 1 direct             | ![No] 24 direct                 | ![Partial] 14 direct               | ![Yes] 2 direct              | ![Partial] 10 direct            | ![Yes] built in         |
+| TypeScript types shipped                                          | ![Yes]                                                  | n/a                                       | ![Yes]                      | ![Yes]                          | ![No]                              | ![No]                        | ![Yes]                          | ![Yes] in `@types/node` |
+| Deploy                                                            | ![Not a goal] \*                                        | ![Not a goal] \*                          | ![Not a goal] \*            | ![Yes]                          | ![No]                              | ![Partial] swaps in new code | ![No]                           | ![No]                   |
+| Monitoring                                                        | ![Not a goal] \*\*                                      | ![Not a goal] \*\*                        | ![Not a goal] \*\*          | ![Yes]                          | ![No]                              | ![No]                        | ![No]                           | ![No]                   |
+| Log rotation                                                      | ![Not a goal] \*\*\*                                    | ![Yes] \*\*\*\*                           | ![Yes] \*\*\*\*             | ![Partial] separate module      | ![No]                              | ![Yes]                       | ![No]                           | ![No]                   |
+| File-watching / dev reload                                        | ![Not a goal] \*\*\*\*\*                                | ![Not a goal]                             | ![Not a goal] \*\*\*\*\*    | ![Yes]                          | ![Yes]                             | ![No]                        | ![Yes]                          | ![No]                   |
+| Windows support                                                   | ![Not a goal]                                           | ![Partial]                                | ![Not a goal]               | ![Yes]                          | ![Yes]                             | ![No]                        | ![Yes]                          | ![Yes]                  |
 
-[No]: https://img.shields.io/badge/No-d1242f
-[No (large)]: https://img.shields.io/badge/No%20%28large%29-d1242f
-[No (own)]: https://img.shields.io/badge/No%20%28own%29-d1242f
-[Partial]: https://img.shields.io/badge/Partial-0969da
-[Partial (JSON)]: https://img.shields.io/badge/Partial%20%28JSON%29-0969da
-[Partial (events)]: https://img.shields.io/badge/Partial%20%28events%29-0969da
-[Partial (kills the whole container)]: https://img.shields.io/badge/Partial%20%28kills%20the%20whole%20container%29-0969da
-[Partial (manual)]: https://img.shields.io/badge/Partial%20%28manual%29-0969da
-[Partial (restarts)]: https://img.shields.io/badge/Partial%20%28restarts%29-0969da
-[Partial (whole container)]: https://img.shields.io/badge/Partial%20%28whole%20container%29-0969da
-[Partial (workers only)]: https://img.shields.io/badge/Partial%20%28workers%20only%29-0969da
-[Yes]: https://img.shields.io/badge/Yes-2ea043
-[Yes (1 dep)]: https://img.shields.io/badge/Yes%20%281%20dep%29-2ea043
-[Yes (PM2+)]: https://img.shields.io/badge/Yes%20%28PM2%2B%29-2ea043
-[Yes (via @types)]: https://img.shields.io/badge/Yes%20%28via%20%40types%29-2ea043
+\* Deploy: Enterprises use Terraform, Pulumi or similar.
+
+\*\* Monitoring: Enterprises use Datadog, New Relic, native cloud tools, Prometheus and so on.
+
+\*\*\* Log rotation in Daemonix: use your orchestrator.
+
+\*\*\*\* Log rotation in an orchestrator: they all let you connect logging through configuration.
+
+\*\*\*\*\* File-watching and dev reload: that is the job of a dev tool, which sits above the process. Daemonix is within the process.
+
+[No]: https://bluerival.com/oss/daemonix/_assets/matrix/no.svg
+[Not a goal]: https://bluerival.com/oss/daemonix/_assets/matrix/not-a-goal.svg
+[Partial]: https://bluerival.com/oss/daemonix/_assets/matrix/partial.svg
+[Yes]: https://bluerival.com/oss/daemonix/_assets/matrix/yes.svg
 
 Daemonix leaves out the rows marked Not a goal on purpose: each is a job for another tool.
 
@@ -933,7 +934,7 @@ A few notes on how to read the matrix:
   "auto start/stop with the server, container, or cluster" row, on purpose.
 - **Daemonix + Orchestrator** is the intended deployment shape. The orchestrator handles boot, host failure,
   scaling, and shutdown lifecycle; Daemonix handles in-process clustering, signal coherence, and graceful
-  `dinit()`. Together they cover every row.
+  `dinit()`. Together they cover every row that is a goal.
 - The **Orchestrator (systemd / Docker / k8s)** column specifically describes the case where you try to use
   those tools _without_ Daemonix or any other in-process supervisor. The orchestrator can keep _a_ process
   alive, but it has no way to cluster a single Node.js process across CPU cores, no way to call your
@@ -959,8 +960,8 @@ PM2 is the most common alternative, and it does a lot. That is exactly the probl
 - **Heavy dependency surface.** Every transitive dependency is a supply-chain risk in a process that is, by
   definition, the parent of your production code.
 
-Daemonix is a `require()` call. It has no daemon, no socket, no CLI, no state directory, and two runtime
-dependencies. Your orchestrator stays in charge.
+Daemonix is a `require()` call. It has no daemon, no socket, no CLI, no state directory, and one runtime
+dependency. Your orchestrator stays in charge.
 
 ### Why not forever?
 
@@ -1021,7 +1022,7 @@ shared, tested implementation of exactly that code, and nothing else.
 
 This subsection is specifically about the case of using systemd, Docker, or Kubernetes _alone_: that is,
 trying to solve all of the Node.js process-management concerns with the orchestrator and nothing else, no
-Daemonix and no other in-process supervisor. That is the column labeled "systemd / Docker / k8s _alone_" in
+Daemonix and no other in-process supervisor. That is the column labeled "Orchestrator (systemd / Docker / k8s)" in
 the matrix above.
 
 You should absolutely use one of those tools. Daemonix is designed to live _inside_ a container or systemd
@@ -1061,7 +1062,7 @@ These are the rules Daemonix holds itself to. They are why the feature matrix ab
   surface area to "support" your framework.
 - **Dependency Inversion.** Daemonix depends on the `App` contract and on POSIX, not on your stack. It works
   the same with Express, Fastify, Koa, gRPC, raw TCP, queue consumers, or batch workers.
-- **Small surface, small dependency tree.** Two runtime dependencies. The smaller the supervisor, the smaller
+- **Small surface, small dependency tree.** One runtime dependency. The smaller the supervisor, the smaller
   the blast radius when something goes wrong.
 - **Portability over features.** Any modern Linux/Unix, any orchestrator, any CI/CD, any logging backend.
   Daemonix has no opinion about how you ship code or where it runs.
