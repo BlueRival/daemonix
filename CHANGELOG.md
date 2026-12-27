@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.120 - 2026-12-27
+
+- Changed: the package has more keywords, so it is easier to find on npm.
+
 ## 4.1.119 - 2026-12-27
 
 - Changed: the project's page on bluerival.com opens with what a company that runs many services gets from daemonix.
