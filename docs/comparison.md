@@ -1,6 +1,6 @@
 # Comparison
 
-The [README](https://github.com/BlueRival/daemonix#compared-with-other-tools) has the short version. This is the full one.
+The [README](https://github.com/BlueRival/daemonix#built-for-enterprise-first) has the short version. This is the full one.
 
 There are a lot of ways to keep a Node.js process alive. Daemonix is intentionally **not** trying to be most of
 them. This section is an honest comparison with the tools people most commonly reach for, and why we believe
@@ -34,6 +34,17 @@ signal out to N workers in a deterministic order, and the worker-side signal tra
 escalate from "graceful `dinit()`" to "forced exit" on a bounded timeout. Daemonix wraps exactly that pair,
 and nothing else. It is the minimal surface area required to handle either concern correctly, which is why
 handling them together is not scope creep. It is the smallest honest unit of work at this layer.
+
+## In short
+
+|                                                | daemonix                      | PM2                              | Node.js `cluster` | systemd, Docker or Kubernetes alone |
+| ---------------------------------------------- | ----------------------------- | -------------------------------- | ----------------- | ----------------------------------- |
+| Uses every CPU for one app                     | Yes                           | Yes                              | You write it      | No                                  |
+| Replaces a crashed worker, others keep going   | Yes                           | Yes                              | You write it      | Restarts the whole app              |
+| Runs your code before the process stops        | Yes, within a time limit      | Partly, through events           | You write it      | Sends the signal, you write it      |
+| Acts on a worker that is running out of memory | Before its heap is full       | After it passes a size you set   | No                | Kills the whole container           |
+| Starts your app when the machine starts        | No, the system around it does | Partly                           | No                | Yes                                 |
+| What you take on                               | A library, 1 dependency       | A daemon and a command line tool | Nothing, built in | Nothing in your app                 |
 
 ## Feature Matrix
 

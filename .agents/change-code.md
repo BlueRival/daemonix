@@ -19,7 +19,7 @@
 6. A change to what processes, signals or exits do: extend `test/real`, and say in `test/real/checks.mts` what the
    run must show.
 7. A change to a promise of the README: update its section, and its line in `test/FEATURES.md` with the test that
-   checks it. The README holds the benefits, the comparison with other tools, how to decide whether to use Daemonix, and
+   checks it. The README holds the benefits, how to decide whether to use Daemonix, and
    how to use it correctly. Everything else, such as how a setting works inside, is in `docs`. Update both when both say
    it. Update the example in `site/pages/overview/examples` when it no longer shows the change right. The feature matrix
    is in `site/pages/overview/overview.md` only.
