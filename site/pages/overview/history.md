@@ -1,3 +1,7 @@
+## 4.1.116 - 2026-12-27
+
+- Changed: the README says what daemonix gives you, how it compares, when to use it and how to use it correctly. Every setting and method in full is in `docs/configuration.md` on GitHub.
+
 ## 4.1.115 - 2026-12-27
 
 - Changed: the README is shorter, so the npm page can show all of it. The full explanations are in `docs/` on GitHub.

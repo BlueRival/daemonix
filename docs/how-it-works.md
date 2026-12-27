@@ -27,11 +27,11 @@ management tool in your OS.
   the primary. Only the primary process creates worker processes.
   - Primary process
     - Daemonix determines the number of workers from `workers.count`. With `'auto'`, the default, it is one worker
-      per CPU the process may use, with a minimum of 2; see [workers.count](https://github.com/BlueRival/daemonix#workerscount-default-auto). A number is
+      per CPU the process may use, with a minimum of 2; see [workers.count](configuration.md#workerscount-default-auto). A number is
       used as given, regardless of CPU count.
     - Daemonix starts that number of workers in a [Node.js cluster](https://nodejs.org/api/cluster.html).
     - Daemonix replaces a worker whose memory grows toward its limit; see
-      [workers.memory](https://github.com/BlueRival/daemonix#workersmemory-on-by-default).
+      [workers.memory](configuration.md#workersmemory-on-by-default).
     - Daemonix keeps the correct number of workers running. If a worker exits unexpectedly, Daemonix waits
       `workers.restartTimeout`, and then starts a new worker to replace it. If a worker cannot be started, Daemonix
       logs the error, waits `workers.restartTimeout`, and tries again. The primary process keeps running either way.
