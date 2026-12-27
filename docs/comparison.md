@@ -1,6 +1,6 @@
 # Comparison
 
-The [README](https://github.com/BlueRival/daemonix#built-for-enterprise-first) has the short version. This is the full one.
+The [README](https://github.com/BlueRival/daemonix#node-process-management-built-for-enterprise) has the short version. This is the full one.
 
 There are a lot of ways to keep a Node.js process alive. Daemonix is intentionally **not** trying to be most of
 them. This section is an honest comparison with the tools people most commonly reach for, and why we believe

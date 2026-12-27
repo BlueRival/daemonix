@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.118 - 2026-12-27
+
+- Changed: the first section of the README is called "Node process management built for enterprise".
+
 ## 4.1.117 - 2026-12-27
 
 - Changed: the README says what a company that runs many services gets from daemonix. The comparison with other tools is in `docs/comparison.md` on GitHub.
