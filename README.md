@@ -26,22 +26,24 @@ keep running on Linux, macOS or FreeBSD.
 
 <br clear="right">
 
-## Compared with other tools
+## Built for enterprise first
 
-|                                                | daemonix                      | PM2                              | Node.js `cluster` | systemd, Docker or Kubernetes alone |
-| ---------------------------------------------- | ----------------------------- | -------------------------------- | ----------------- | ----------------------------------- |
-| Uses every CPU for one app                     | Yes                           | Yes                              | You write it      | No                                  |
-| Replaces a crashed worker, others keep going   | Yes                           | Yes                              | You write it      | Restarts the whole app              |
-| Runs your code before the process stops        | Yes, within a time limit      | Partly, through events           | You write it      | Sends the signal, you write it      |
-| Acts on a worker that is running out of memory | Before its heap is full       | After it passes a size you set   | No                | Kills the whole container           |
-| Starts your app when the machine starts        | No, the system around it does | Partly                           | No                | Yes                                 |
-| What you take on                               | A library, 1 dependency       | A daemon and a command line tool | Nothing, built in | Nothing in your app                 |
+daemonix is built for the way enterprises already run Node.js: many services, many teams, and a platform that is already
+in place.
 
-daemonix is made to run under systemd, Docker, Kubernetes or a similar system. That system starts the app and restarts
-the machine or container; daemonix looks after the processes inside.
+- **Release in working hours.** Each worker gets time to finish its open requests before it stops, so a rolling deploy doesn't cut
+  customers off. With hundreds of services that deploy every day, cut-off requests would be a constant error rate.
+- **Fewer people woken at night.** A crash or a slow memory leak costs one worker, not the service. In 200 containers with
+  8 workers each, that is 1 of 1,600.
+- **Keep the platform you have.** Kubernetes, Datadog and Terraform stay in charge of what they do now. There is no second
+  system to run, secure and teach to every team.
+- **Every service behaves the same.** Each one starts, stops and fails in the same way, so an engineer on call can handle
+  a service they have never seen.
+- **Easy to approve.** daemonix has the MIT license and one dependency. PM2 has the AGPL-3.0 license and 24 direct
+  dependencies.
 
-The [feature matrix](https://bluerival.com/oss/daemonix#matrix) compares more features, and forever, naught and nodemon
-too. [The full comparison](https://github.com/BlueRival/daemonix/blob/main/docs/comparison.md) gives the reasons.
+[The full comparison](https://github.com/BlueRival/daemonix/blob/main/docs/comparison.md) covers PM2, forever, naught,
+nodemon, the native `cluster` module, and systemd, Docker or Kubernetes alone.
 
 ## Should you use it?
 
