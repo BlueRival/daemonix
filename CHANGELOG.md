@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.115 - 2026-12-27
+
+- Changed: the README is shorter, so the npm page can show all of it. The full explanations are in `docs/` on GitHub.
+
 ## 4.1.114 - 2026-12-27
 
 - Added: the project's page on bluerival.com shows the feature matrix.
