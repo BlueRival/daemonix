@@ -298,11 +298,16 @@ export interface MockOptions {
   readonly isPrimary: boolean;
   /** The cores of the host. */
   readonly cores?: number;
+  /** The memory limit of the container, or the memory of the machine. */
+  readonly systemBytes?: number;
   /** The files that exist, by path. */
   readonly files?: Readonly<Record<string, string>>;
 }
 
 const DEFAULT_CORES = 4;
+
+// Enough for every count of workers in the tests that are not about memory.
+const DEFAULT_SYSTEM_BYTES = 1024 ** 4;
 
 /** What the mock reports about the memory of this process until a test changes it. */
 export const FIRST_MEMORY: MemorySample = {
@@ -346,6 +351,8 @@ export class MockSystem implements System {
 
   readonly memory = (): MemorySample => this.memorySample;
 
+  readonly systemMemory: () => number;
+
   readonly clock = new MockClock();
 
   readonly now = (): number => this.clock.now();
@@ -381,8 +388,14 @@ export class MockSystem implements System {
     }
   }
 
-  constructor({ isPrimary, cores = DEFAULT_CORES, files = {} }: MockOptions) {
+  constructor({
+    isPrimary,
+    cores = DEFAULT_CORES,
+    systemBytes = DEFAULT_SYSTEM_BYTES,
+    files = {},
+  }: MockOptions) {
     this.cluster = new MockCluster(isPrimary);
+    this.systemMemory = () => systemBytes;
     this.os = {
       availableParallelism: () => cores,
       cpus: () => ({ length: cores }),

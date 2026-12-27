@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import os from 'node:os';
 import v8 from 'node:v8';
 import { describe, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
@@ -12,6 +13,23 @@ import {
 } from '../../src/system';
 
 describe('nodeSystem', () => {
+  it.each([
+    ['the memory of the machine without a limit', 0, 16],
+    ['the limit of the container', 4, 4],
+    ['the memory of the machine when the limit is above it', 64, 16],
+  ])('reads %s', (_name, limit, expected) => {
+    const total = vi.spyOn(os, 'totalmem').mockReturnValue(16);
+    const constrained = vi
+      .spyOn(process, 'constrainedMemory')
+      .mockReturnValue(limit);
+    try {
+      assert.equal(nodeSystem.systemMemory(), expected);
+    } finally {
+      total.mockRestore();
+      constrained.mockRestore();
+    }
+  });
+
   it('calls back after the delay', async () => {
     const fired: string[] = [];
     await new Promise<void>(resolve => {
