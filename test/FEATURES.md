@@ -1,6 +1,6 @@
-# What the README and CONTRIBUTING.md promise, and the test that checks it
+# What the README, docs and CONTRIBUTING.md promise, and the test that checks it
 
-Each promise of the README and of CONTRIBUTING.md, and the test that checks it. A change that adds or changes a promise adds or changes its line here, with its test. Unit tests are in test/unit, real runs in test/real (runs.mts lists them). A promise that is only partly checked names the ticket that closes the gap.
+Each promise of the README, of the files in docs that it links to, and of CONTRIBUTING.md, and the test that checks it. A change that adds or changes a promise adds or changes its line here, with its test. Unit tests are in test/unit, real runs in test/real (runs.mts lists them). A promise that is only partly checked names the ticket that closes the gap.
 
 ## Basic Usage
 
