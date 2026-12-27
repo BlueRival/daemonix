@@ -1,3 +1,7 @@
+## 4.1.119 - 2026-12-27
+
+- Changed: the project's page on bluerival.com opens with what a company that runs many services gets from daemonix.
+
 ## 4.1.118 - 2026-12-27
 
 - Changed: the first section of the README is called "Node process management built for enterprise".

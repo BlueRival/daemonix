@@ -4,8 +4,8 @@ type: npm-package
 released: true
 categories: [running-apps]
 mascot: dragon
-tag_line: daemonix manages your Node.js app so you don't have to. It runs a worker on each CPU, never too many and never too few, and replaces a worker before it runs out of memory. It's small and unopinionated, and may be the most important library your code imports.
-summary: We wrote daemonix for Node.js servers that have to run all the time. If one copy of your app crashes, the others keep answering requests. You can use daemonix on Linux, FreeBSD or macOS on Apple silicon.
+tag_line: Node process management built for enterprise. daemonix runs a worker on each CPU, never too many and never too few, and replaces a worker before it runs out of memory. It's small and unopinionated, and may be the most important library your code imports.
+summary: Node process management built for enterprise. If one copy of your app crashes, the others keep answering requests. You can use daemonix on Linux, FreeBSD or macOS on Apple silicon.
 repository: https://github.com/BlueRival/daemonix
 first_released: 2013
 requirements:
