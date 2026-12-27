@@ -66,8 +66,8 @@ itself, such as the requests its server answers.
 
 ## Evidence
 
-- Tests: unit tests with coverage of 100% of statements, branches, functions and lines. Real runs of the packed package
-  on Linux, macOS and FreeBSD, in containers, in Kubernetes, and under real service managers. `test/FEATURES.md`
+- Tests: unit tests that cover at least 90% of statements, branches, functions and lines. Real runs of the packed
+  package on Linux, macOS and FreeBSD, in containers, in Kubernetes, and under real service managers. `test/FEATURES.md`
   names the test of each promise.
 - Static analysis: CodeQL, SonarQube Cloud, oxlint with type-aware rules and zero warnings, and the type check.
 - Scores: the OpenSSF Scorecard and the OpenSSF Best Practices level.

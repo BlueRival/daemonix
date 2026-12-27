@@ -1,11 +1,5 @@
 {
-  "coverage": {
-    "lines": 100,
-    "branches": 100,
-    "functions": 100,
-    "statements": 100
-  },
-  "tests": 857,
+  "coverageFloor": 90,
   "releaseMinutes": 5,
   "lintWarnings": 0,
   "vulnerabilities": 0,

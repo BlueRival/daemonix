@@ -86,8 +86,7 @@ describe('packageSize', () => {
 });
 
 const recorded: MetricsFile = {
-  coverage: { lines: 90, branches: 90, functions: 90, statements: 90 },
-  tests: 10,
+  coverageFloor: 90,
   releaseMinutes: 5,
   lintWarnings: 1,
   vulnerabilities: 1,
@@ -96,8 +95,7 @@ const recorded: MetricsFile = {
 };
 
 const same: Measured = {
-  coverage: recorded.coverage,
-  tests: 10,
+  coverage: { lines: 100, branches: 100, functions: 100, statements: 100 },
   releaseMinutes: 5,
   lintWarnings: 1,
   vulnerabilities: 1,
@@ -128,7 +126,6 @@ describe('report', () => {
         'Known vulnerabilities',
         'Scorecard score',
         'Minutes from the merge to npm',
-        'Tests',
         'The package is 250 bytes, within its ceiling of 250, as .github/metrics.json records.',
       ],
     );
@@ -136,9 +133,9 @@ describe('report', () => {
 
   it.each([
     [
-      'coverage that fell',
-      { coverage: { ...recorded.coverage, branches: 89.9 } },
-      `Branch coverage: 89.9, worse than the 90 in ${METRICS_FILE}.`,
+      'coverage of one kind below the floor',
+      { coverage: { ...same.coverage, branches: 89.9 } },
+      `Branch coverage: 89.9, below the floor of 90 in ${METRICS_FILE}.`,
     ],
     [
       'a new lint warning',
@@ -152,6 +149,14 @@ describe('report', () => {
     ],
   ])('fails on %s', (_what, measured, text) => {
     assert.deepEqual(raisedBy(measured), [{ level: 'error', text }]);
+  });
+
+  it('passes coverage that fell and is still at the floor, and asks for nothing', () => {
+    const coverage = { ...same.coverage, lines: 90 };
+    assert.deepEqual(report(recorded, { ...same, coverage })[0], {
+      level: 'notice',
+      text: `Line coverage: 90, at or above the floor of 90 in ${METRICS_FILE}.`,
+    });
   });
 
   // These measure main and outside services, not the pull request, so they never block it.
@@ -194,13 +199,10 @@ describe('report', () => {
 });
 
 describe('updated', () => {
-  it('records what got better, the count of the tests and the size', () => {
-    const coverage = { ...recorded.coverage, lines: 95 };
+  it('records what got better and the size', () => {
     assert.deepEqual(
       updated(recorded, {
         ...same,
-        coverage,
-        tests: 8,
         lintWarnings: 0,
         vulnerabilities: 0,
         scorecard: 10,
@@ -208,8 +210,6 @@ describe('updated', () => {
       }),
       {
         ...recorded,
-        coverage,
-        tests: 8,
         lintWarnings: 0,
         vulnerabilities: 0,
         scorecard: 10,
@@ -218,11 +218,11 @@ describe('updated', () => {
     );
   });
 
-  it('keeps what got worse or was not measured, and never moves the time limits', () => {
+  it('keeps what got worse or was not measured, and never moves the coverage floor or the time limit', () => {
     assert.deepEqual(
       updated(recorded, {
         ...same,
-        coverage: { ...recorded.coverage, lines: 80 },
+        coverage: { ...same.coverage, lines: 80 },
         lintWarnings: 2,
         vulnerabilities: undefined,
         scorecard: undefined,

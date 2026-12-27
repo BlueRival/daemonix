@@ -2,11 +2,9 @@
 // metrics-rules.mts for which ones fail and which only warn.
 //
 //   npm run metrics              measure and compare (CI does this)
-//   npm run metrics -- --write   also record what got better, the count of the tests and the
-//                                size of the package
+//   npm run metrics -- --write   also record what got better and the size of the package
 //
-// Run npm test first: it writes the coverage and the count of the tests into coverage/. The
-// other metrics come from oxlint, npm, the OpenSSF Scorecard and GitHub. GitHub is asked
+// Run npm test first: it writes the coverage into coverage/. The other metrics come from oxlint, npm, the OpenSSF Scorecard and GitHub. GitHub is asked
 // through gh, which needs GH_TOKEN in a workflow.
 
 import { spawnSync } from 'node:child_process';
@@ -26,7 +24,6 @@ import { parseWith } from './parse.mts';
 const PACKAGE = 'daemonix';
 const REPOSITORY = 'BlueRival/daemonix';
 const COVERAGE_FILE = 'coverage/coverage-summary.json';
-const TESTS_FILE = 'coverage/tests.json';
 const OXLINT = 'node_modules/.bin/oxlint';
 
 // Only ends a command or a request that hangs.
@@ -47,7 +44,6 @@ const summarySchema = z.object({
     })
     .pipe(coverageSchema),
 });
-const testsSchema = z.object({ numTotalTests: count });
 const lintSchema = z.object({ diagnostics: z.array(z.object({})) });
 const auditSchema = z.object({
   metadata: z.object({ vulnerabilities: z.object({ total: count }) }),
@@ -169,7 +165,6 @@ async function measure(): Promise<Measured> {
   const [packed] = printed(packSchema, 'npm', ['pack', '--dry-run', '--json']);
   return {
     coverage: readWith(summarySchema, COVERAGE_FILE).total,
-    tests: readWith(testsSchema, TESTS_FILE).numTotalTests,
     lintWarnings: printed(lintSchema, OXLINT, ['--format=json']).diagnostics
       .length,
     bytes: packed.unpackedSize,

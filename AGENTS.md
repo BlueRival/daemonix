@@ -25,7 +25,8 @@ shutdown and crash recovery. Its home page is https://bluerival.com/oss/daemonix
   The pre-commit
   hook runs Prettier, the lint and the type check.
 
-- Code is TypeScript in `src`, built into `dist`. Coverage stays at 100%.
+- Code is TypeScript in `src`, built into `dist`. Coverage is at least 90% of lines, branches,
+  functions and statements.
 - A pull request description has one `change_scope` line: `revision`, `minor` or `major`, and a "Change log"
   section that lists what a user would notice. Never set the version by hand, and never edit `CHANGELOG.md` or
   `site/pages/overview/history.md`: the release bot writes them.
