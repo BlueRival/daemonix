@@ -1,3 +1,7 @@
+## 4.1.113 - 2026-12-27
+
+- Changed: the feature matrix in the README is split into clearer rows, and its cells about PM2, forever, naught, nodemon and `cluster` are corrected.
+
 ## 4.1.112 - 2026-12-27
 
 - Internal: test coverage has a floor of 90 percent, and the number of tests is no longer recorded.
