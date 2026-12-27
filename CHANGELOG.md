@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.114 - 2026-12-27
+
+- Added: the project's page on bluerival.com shows the feature matrix.
+
 ## 4.1.113 - 2026-12-27
 
 - Changed: the feature matrix in the README is split into clearer rows, and its cells about PM2, forever, naught, nodemon and `cluster` are corrected.
