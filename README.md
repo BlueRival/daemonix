@@ -26,7 +26,7 @@ keep running on Linux, macOS or FreeBSD.
 
 <br clear="right">
 
-## Built for enterprise first
+## Node process management built for enterprise
 
 daemonix is built for the way enterprises already run Node.js: many services, many teams, and a platform that is already
 in place.
