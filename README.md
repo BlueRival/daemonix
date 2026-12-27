@@ -913,10 +913,10 @@ handling them together is not scope creep. It is the smallest honest unit of wor
 
 \*\*\*\*\* File-watching and dev reload: that is the job of a dev tool, which sits above the process. Daemonix is within the process.
 
-[No]: https://img.shields.io/badge/No-A53734
-[Not a goal]: https://img.shields.io/badge/Not%20a%20goal-5A5D63
-[Partial]: https://img.shields.io/badge/Partial-F5C542
-[Yes]: https://img.shields.io/badge/Yes-006B4A
+[No]: https://bluerival.com/oss/daemonix/_assets/matrix/no.svg
+[Not a goal]: https://bluerival.com/oss/daemonix/_assets/matrix/not-a-goal.svg
+[Partial]: https://bluerival.com/oss/daemonix/_assets/matrix/partial.svg
+[Yes]: https://bluerival.com/oss/daemonix/_assets/matrix/yes.svg
 
 Daemonix leaves out the rows marked Not a goal on purpose: each is a job for another tool.
 
