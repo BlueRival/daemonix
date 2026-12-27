@@ -1,3 +1,27 @@
+## Node process management built for enterprise {#enterprise}
+
+daemonix is built for the way enterprises already run Node.js: many services, many teams, and a platform that is already in place.
+
+### Release in working hours
+
+Each worker gets time to finish its open requests before it stops, so a rolling deploy doesn't cut customers off. With hundreds of services that deploy every day, cut-off requests would be a constant error rate.
+
+### Fewer people woken at night
+
+A crash or a slow memory leak costs one worker, not the service. In 200 containers with 8 workers each, that is 1 of 1,600.
+
+### Keep the platform you have
+
+Kubernetes, Datadog and Terraform stay in charge of what they do now. There is no second system to run, secure and teach to every team.
+
+### Every service behaves the same
+
+Each one starts, stops and fails in the same way, so an engineer on call can handle a service they have never seen.
+
+### Easy to approve
+
+daemonix has the MIT license and one dependency. PM2 has the AGPL-3.0 license and 24 direct dependencies.
+
 ## Overview {#points}
 
 ### How many workers you get
