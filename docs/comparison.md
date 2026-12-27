@@ -1,6 +1,22 @@
 # Comparison
 
-The [README](https://github.com/BlueRival/daemonix#comparison) has the short version. This is the full one.
+The [README](https://github.com/BlueRival/daemonix#compared-with-other-tools) has the short version. This is the full one.
+
+There are a lot of ways to keep a Node.js process alive. Daemonix is intentionally **not** trying to be most of
+them. This section is an honest comparison with the tools people most commonly reach for, and why we believe
+Daemonix is a better fit for modern, cloud-native, [12-factor](https://12factor.net) Node.js services.
+
+The short version: Daemonix is a **library** that does **one thing well**. It turns your `App` class into a
+well-behaved POSIX process tree with clustering, graceful shutdown, and crash recovery. It does not deploy your
+code, monitor your code, watch your files, rotate your logs, manage your env vars, or pretend to be an init
+system. Your container orchestrator, your CI/CD, and your OS already do those things, and they do them better.
+
+**The intended combination is Daemonix _plus_ an execution system** (systemd, Docker, Kubernetes, ECS, Nomad,
+Cloud Run, App Engine, etc.). Daemonix manages the daemon from the process inward: clustering, signal
+coherence, graceful `dinit()`, crash recovery. The execution system manages the daemon from the process
+outward: knowing when to start it on boot, restarting the host or container, draining traffic, scaling, and
+stopping it on shutdown. Neither layer should try to do the other's job. The
+[feature matrix](https://bluerival.com/oss/daemonix#matrix) has a column for that combination, and it is the column you should be aiming for.
 
 A well-architected system puts each concern at the layer that owns it, and only at that layer. Orchestration
 ("is this host alive, should this container be running, drain traffic, scale out") lives _outside_ the
@@ -27,7 +43,7 @@ orchestrator, and the two together with PM2, forever, naught, nodemon and the na
 Daemonix leaves out the rows marked Not a goal on purpose: each is a job for another tool.
 
 Daemonix replaces a worker whose heap grows toward its limit before the heap is full, so `app.dinit()` runs; see
-[workers.memory](https://github.com/BlueRival/daemonix#workersmemory-on-by-default). That is the Partial in its row: it does not catch memory that jumps
+[workers.memory](configuration.md#workersmemory-on-by-default). That is the Partial in its row: it does not catch memory that jumps
 all at once, and it does not keep all the workers together from exhausting the memory of the system. No tool in the
 table does that. An orchestrator can only kill the container once it is over its memory limit, and PM2 can only
 restart a process once it is over a size you set. Both act after the memory is gone. Preventing it is sizing: see
