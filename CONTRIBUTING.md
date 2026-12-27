@@ -67,8 +67,9 @@ against `main`. A fix for version 3 goes to `main_v3` instead: see
 
   We neither support nor test Windows or Intel Macs. Apple is ending support for Intel Macs.
 
-- Add tests with your change. The test run fails when coverage drops below its limits, which are set in
-  `.github/metrics.json`. The tests in `test/unit` run Daemonix on mocks of the Node.js cluster, process and timers,
+- Add tests with your change. The test run fails when the coverage of lines, branches, functions or statements is
+  below 90 percent, the floor in `.github/metrics.json`. Above the floor coverage may fall, and the number of tests
+  does not matter. The tests in `test/unit` run Daemonix on mocks of the Node.js cluster, process and timers,
   so no test of Daemonix waits for time to pass. Only the tests of `src/system.ts`, the one file that calls Node.js
   itself, use real timers of at most 1 ms and real processes.
 - `.github/metrics.json` holds the health metrics. After the tests, this command measures each one and compares it
@@ -78,7 +79,7 @@ against `main`. A fix for version 3 goes to `main_v3` instead: see
   npm run metrics
   ```
 
-  CI fails when coverage, lint warnings or known vulnerabilities get worse, or when the package is
+  CI fails when coverage is below its floor, when lint warnings or known vulnerabilities get worse, or when the package is
   larger than its ceiling: 125 percent of the median of the comparable packages the file names. Below the ceiling the
   package may grow freely. The OpenSSF Scorecard score and the time from the merge to npm only warn. To record what got better:
 

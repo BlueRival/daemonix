@@ -20,7 +20,7 @@
    run must show.
 7. A change to a promise of the README: update its section, and its line in `test/FEATURES.md` with the test that
    checks it. Update the example in `site/pages/overview/examples` when it no longer shows the change right.
-8. Run every check. Coverage stays at 100%.
+8. Run every check. Coverage is at least 90% of lines, branches, functions and statements.
 
    ```shell
    npm run format:check

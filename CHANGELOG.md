@@ -1,5 +1,9 @@
 # Change log
 
+## 4.1.112 - 2026-12-27
+
+- Internal: test coverage has a floor of 90 percent, and the number of tests is no longer recorded.
+
 ## 4.1.111 - 2026-12-26
 
 - Changed: the project's page on bluerival.com says how many workers you get, what happens when a worker runs low on memory, and what your process manager has to do.

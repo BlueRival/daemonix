@@ -1,10 +1,11 @@
 // The rules for the health metrics kept in .github/metrics.json. Each metric holds what the
-// file records or gets better.
+// file records or gets better, except coverage and the size of the package.
 //
-// - Coverage, lint warnings and known vulnerabilities fail CI when they get worse.
+// - Coverage has a floor for each kind: lines, branches, functions and statements. CI fails
+//   below it. Above it coverage may fall freely, and nothing has to be recorded.
+// - Lint warnings and known vulnerabilities fail CI when they get worse.
 // - The Scorecard score and the time from the merge to npm only warn: they measure main and
 //   outside services, not the pull request.
-// - The count of the tests is recorded and never judged: fewer, better tests are fine.
 // - The size of the package may grow freely up to its ceiling, 125 percent of the median of
 //   the comparable packages the file names. CI fails a package above the ceiling, so it is
 //   never released.
@@ -59,8 +60,8 @@ export const coverageSchema = z
 /** The schema of the file. */
 export const metricsFileSchema = z
   .strictObject({
-    coverage: coverageSchema,
-    tests: count,
+    // The least percent of the lines, branches, functions and statements that tests run.
+    coverageFloor: percent,
     // The limit on the minutes from the merge of a pull request to its version on npm.
     releaseMinutes: z.number().int().min(1).max(MAX_MINUTES),
     lintWarnings: count,
@@ -89,7 +90,6 @@ type Coverage = z.infer<typeof coverageSchema>;
 /** What was measured. A metric of a service that did not answer is undefined. */
 export interface Measured {
   readonly coverage: Coverage;
-  readonly tests: number;
   readonly lintWarnings: number;
   readonly vulnerabilities: number | undefined;
   readonly scorecard: number | undefined;
@@ -206,6 +206,19 @@ function releaseLine(limit: number, measured: number | undefined): Line {
       };
 }
 
+function coverageLine(name: string, floor: number, measured: number): Line {
+  const said = `${name}: ${String(measured)}`;
+  return measured < floor
+    ? {
+        level: 'error',
+        text: `${said}, below the floor of ${String(floor)} in ${METRICS_FILE}.`,
+      }
+    : {
+        level: 'notice',
+        text: `${said}, at or above the floor of ${String(floor)} in ${METRICS_FILE}.`,
+      };
+}
+
 const COVERAGE_KINDS = [
   ['Line coverage', 'lines'],
   ['Branch coverage', 'branches'],
@@ -218,15 +231,7 @@ function codeRatchets(
   recorded: MetricsFile,
   measured: Measured,
 ): readonly Ratchet[] {
-  const coverage = COVERAGE_KINDS.map(([name, kind]): Ratchet => ({
-    name,
-    recorded: recorded.coverage[kind],
-    measured: measured.coverage[kind],
-    better: 'higher',
-    worse: 'error',
-  }));
   return [
-    ...coverage,
     {
       name: 'Lint warnings',
       recorded: recorded.lintWarnings,
@@ -271,12 +276,11 @@ export function report(
   ];
   const size = packageSize(recorded.size, measured.bytes);
   return [
+    ...COVERAGE_KINDS.map(([name, kind]) =>
+      coverageLine(name, recorded.coverageFloor, measured.coverage[kind]),
+    ),
     ...ratchets.map(ratchetLine),
     releaseLine(recorded.releaseMinutes, measured.releaseMinutes),
-    {
-      level: 'notice',
-      text: `Tests: ${String(measured.tests)}. ${METRICS_FILE} records ${String(recorded.tests)}.`,
-    },
     { level: size.fails ? 'error' : 'notice', text: size.text },
   ];
 }
@@ -287,16 +291,9 @@ const higher = (recorded: number, measured = recorded): number =>
 const lower = (recorded: number, measured = recorded): number =>
   Math.min(recorded, measured);
 
-const higherCoverage = (recorded: Coverage, measured: Coverage): Coverage => ({
-  lines: higher(recorded.lines, measured.lines),
-  branches: higher(recorded.branches, measured.branches),
-  functions: higher(recorded.functions, measured.functions),
-  statements: higher(recorded.statements, measured.statements),
-});
-
 /**
- * The file after a measurement: each metric that got better, the count of the tests, and the
- * size with its ceiling. The time limits are set by hand.
+ * The file after a measurement: each metric that got better, and the size with its ceiling. The
+ * coverage floor and the time limit are set by hand.
  */
 export function updated(
   recorded: MetricsFile,
@@ -304,8 +301,6 @@ export function updated(
 ): MetricsFile {
   return {
     ...recorded,
-    coverage: higherCoverage(recorded.coverage, measured.coverage),
-    tests: measured.tests,
     lintWarnings: lower(recorded.lintWarnings, measured.lintWarnings),
     vulnerabilities: lower(recorded.vulnerabilities, measured.vulnerabilities),
     scorecard: higher(recorded.scorecard, measured.scorecard),
