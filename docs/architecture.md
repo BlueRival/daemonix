@@ -36,7 +36,7 @@ the work of that role.
 5. On a signal to stop, the primary process sends SIGTERM to every worker, and each runs `app.dinit()`. Workers still
    running after `workers.shutdownTimeout` are killed, so shutdown always ends.
 
-The README describes each step in full, under "Deep Dive on Daemonix".
+[How Daemonix works](how-it-works.md) describes each step in full.
 
 ## How it is built and shipped
 

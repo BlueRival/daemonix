@@ -565,238 +565,51 @@ and `ProcessTypeValues`. The callbacks of the methods are `DoneCallback` and `Ru
 
 ## The Contract
 
-Daemonix holds the code it is given to an exact contract. It does not make a wrong value fit, and it does not guess
-what the code meant. A method of your app that breaks the contract ends its worker: Daemonix logs what the method did
-and what the contract takes, and the worker exits at once with code 1.
-
-`init()` and `dinit()` each report their outcome once, and one way:
+Daemonix holds the code it is given to an exact contract. It does not make a wrong value fit, and it does not guess what
+the code meant. `init()` and `dinit()` each report their outcome once, and one way:
 
 | Form     | The method                                     | Success                                          | Failure                                  |
 | -------- | ---------------------------------------------- | ------------------------------------------------ | ---------------------------------------- |
 | Promise  | returns a `Promise`                            | The promise resolves with no value.              | The promise is rejected with an `Error`. |
 | Callback | returns nothing, and calls `done` exactly once | `done` gets no argument, `null`, or `undefined`. | `done` gets an `Error`.                  |
 
-In both forms a method may throw an `Error` before it has reported. That is a failure too.
-
-A `Promise` is the built-in one of Node.js, which is what an `async` function returns. A promise of another library,
-or any other object with a `then` method, is not one. A built-in promise reports once. Daemonix does not rely on that:
-it counts, and a second report from a promise breaks the contract the same way a second call of `done` does.
-
-Each of these methods breaks the contract:
-
-```javascript
-// Calls done with a value that is not undefined, null or an Error.
-init(done) { done('no database'); }
-
-// Calls done more than once.
-init(done) { done(); done(); }
-
-// Returns a value that is neither a Promise nor nothing.
-init(done) { return server.listen(8080, done); }
-
-// Returns a promise and also calls done.
-async init(done) { await connect(); done(); }
-
-// Returns a promise that resolves with a value.
-init() { return Promise.all([connect(), listen()]); }
-
-// Rejects its promise with a value that is not an Error.
-async init() { throw 'no database'; }
-
-// Throws a value that is not an Error.
-init(done) { throw 'no database'; }
-```
-
-So does a promise that reports its outcome more than once, because its `then` method was replaced.
-
-Arguments to `done` after the first are not looked at, so `done` can be the callback of a function that calls
-back with an error and a result.
-
-Daemonix logs a broken contract at level `error`. The message says what the method did, and what the contract takes:
+A method that breaks the contract ends its worker. Daemonix logs what the method did and what the contract takes, and the
+worker exits at once with code 1, without `dinit()`:
 
 ```text
 daemonix contract broken: app.init() called done with '0'. done takes no argument or null for success, or an Error for failure.
 ```
 
-The line carries the stack trace of a `ContractError` as `meta`. For a wrong call of `done`, that stack trace leads to
-the line of your code that made the call.
+The functions you pass to Daemonix are called inside a trap. A log function that fails does not stop Daemonix. A
+callback that fails is an [uncaught exception](#uncaught-exceptions).
 
-Then the worker exits at once with code 1, without `dinit()`. The primary process starts a new worker after
-`workers.restartTimeout`, as it does for every worker that exits. A fault in the code is in the new worker too, so
-Daemonix logs the same line each time, until the code is fixed. `exitOnUncaughtException` does not change any of this.
-
-A method that throws after it has called `done` has already reported its outcome. Daemonix handles what it throws as
-an [uncaught exception](#uncaught-exceptions), and the message says where it came from, and ends with the
-message of the error:
-
-```text
-UNCAUGHT EXCEPTION in app.init() after it called done: no database
-```
-
-Daemonix cannot tell a method that never reports from one that is slow, so each method has a time limit:
-`workers.initTimeout` for `init()`, and `workers.shutdownTimeout` for `dinit()`. When the time is up, the worker
-ends: the primary process kills it after `init()`, and it exits with code 0 after `dinit()`.
-
-In TypeScript the compiler refuses most of this before the code runs, when the app is typed as `Types.App`: a wrong
-value passed to `done`, and a method that returns a wrong value or a promise of one, do not compile. The compiler does
-not see a second call of `done`, or a method that returns a promise and also calls `done`. Daemonix checks every rule
-while the code runs, for apps written in JavaScript and for what the compiler cannot see.
-
-### Functions you pass to Daemonix
-
-Daemonix trusts no function it is given. It calls each one inside a trap. Whatever the function throws, and whatever
-becomes of a promise it returns, has one outcome, and Daemonix decides it:
-
-| Function                                                     | When it throws, or its promise is rejected                                                                     |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `app.init()` and `app.dinit()`                               | An `Error` is a failure of the method. Any other value breaks the contract, as described above.                |
-| `config.log`                                                 | Daemonix writes the error and the line that was not logged to stderr, and carries on.                          |
-| A callback given to `run()`, `stop()` or `waitForShutdown()` | Daemonix handles it as an [uncaught exception](#uncaught-exceptions). The log line says which callback it was. |
-
-`run()`, `stop()` and `waitForShutdown()` take a callback function, or no argument. Given anything else, the method
-throws a `ContractError` before it starts anything:
-
-```text
-daemonix contract broken: run() was called with 'yes'. run() takes a callback function, or no argument.
-```
-
-A callback that throws, or that returns a promise that is rejected, gets this line in the log, with its stack trace:
-
-```text
-UNCAUGHT EXCEPTION in the callback given to run(): no database
-```
-
-Daemonix does not wait for a callback, and it does not look at a value the callback returns.
-
-In TypeScript a wrong argument to `run()`, `stop()` or `waitForShutdown()` does not compile.
-
-### Why Daemonix is this strict
-
-Daemonix is strict because we care whether your app stays up.
-
-- The interface is small: two methods, and one way to report from each. It is easy to use correctly.
-- Code that passes the text `'0'` where nothing or an `Error` belongs has a fault. The fault is there whether
-  Daemonix reports it or not, and it will fail somewhere else, later, where it is harder to find.
-- A tool that accepts a wrong value has to guess what it means. Is the text `'0'` a success or a failure? Either guess
-  is wrong for someone: a worker that failed to start is treated as running, or a worker that started is replaced.
-- So Daemonix does not guess. It stops at the first wrong value, names the value, and says what belongs there. You
-  see the fault the first time the code runs, not weeks later in production.
-
-Daemonix cannot make up for faults in the code it runs, and it does not pretend to. What it can do is refuse to hide
-them.
+[The full contract](https://github.com/BlueRival/daemonix/blob/main/docs/contract.md) has an example of each way to break it, what TypeScript refuses
+before the code runs, and why Daemonix is this strict.
 
 ## Uncaught Exceptions
 
 After an uncaught exception the state of a process is not known. Daemonix logs the exception and ends the process with
 exit code 1. It does not start the process again.
 
-| Where the exception is thrown | What Daemonix does                                                                                                                                                                 | What happens next                                                       |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| A worker process              | Logs the exception. Exits the worker at once with code 1, without `app.dinit()`.                                                                                                   | The primary process starts a new worker after `workers.restartTimeout`. |
-| The primary process           | Logs the exception. Sends SIGTERM to every worker, so each one runs `app.dinit()`. Waits for them up to `workers.shutdownTimeout`, kills any still running, and exits with code 1. | Whatever started Daemonix gets exit code 1.                             |
+| Where the exception is thrown | What Daemonix does                                                                                                                                       | What happens next                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| A worker process              | Exits the worker at once, without `app.dinit()`. The other workers keep answering.                                                                       | The primary process starts a new worker after `workers.restartTimeout`. |
+| The primary process           | Stops every worker with SIGTERM, so each one runs `app.dinit()`. Kills any still running after `workers.shutdownTimeout`, and exits when all have ended. | Whatever started Daemonix gets exit code 1.                             |
 
-The line Daemonix logs has the level `error`, the message of the error, and the stack trace as `meta`. JavaScript can
-throw any value. When the value is not an Error, the message shows the value, and there is no stack trace:
+Daemonix does not keep the primary process running: that is the job of whatever started Daemonix, such as systemd or a
+container runtime. Set it to start Daemonix again after a failure, for example with `Restart=on-failure` in systemd or
+`--restart on-failure` in Docker.
 
-```text
-UNCAUGHT EXCEPTION: no database
-UNCAUGHT EXCEPTION: a value that is not an Error was thrown: null
-```
-
-Daemonix catches an exception itself where code it was given throws and nothing else can take the exception: a
-method of the app that throws after it called `done`, and a callback given to `run()`, `stop()` or
-`waitForShutdown()` that throws or returns a promise that is rejected. It handles that exception the same way, and
-the message says where it was thrown:
-
-```text
-UNCAUGHT EXCEPTION in app.init() after it called done: no database
-UNCAUGHT EXCEPTION in the callback given to run(): no database
-```
-
-A worker exits as soon as the log function returns, and the primary process as soon as its workers have exited.
-Daemonix does not wait for a log function that writes later: one that collects lines and writes them in batches, or
-that returns a promise, can lose this line. Daemonix's own log function writes the line before it returns. The one case in which part of it is lost: stderr is a pipe or a socket,
-and its reader is so far behind that there is no room left for the line.
-
-**A worker process.** `app.dinit()` is not called, because code that has just failed in an unknown way cannot be
-trusted to clean up. Requests the worker was handling are cut off. The other workers keep answering.
-
-**The primary process.** The workers did not fail, so they stop the way they do on a shutdown: each one runs
-`app.dinit()` and finishes the requests it was handling. The primary process starts no new workers while it waits.
-It never leaves a worker running without it: the operating system does not end the children of a process that exits,
-so the primary process kills every worker still running when `workers.shutdownTimeout` is up, and only then exits. A
-second uncaught exception, or a signal to stop, while it waits means stop now: it kills the workers and exits with
-code 1.
-
-Daemonix does not keep the primary process running: that is the job of whatever started Daemonix, such as systemd or
-a container runtime. Set it to start Daemonix again after a failure.
-Each of these settings takes exit code 1 as one:
-
-```text
-systemd    Restart=on-failure
-Docker     --restart on-failure
-OpenRC     supervisor=supervise-daemon
-FreeBSD    daemon -r, in the rc.d script
-launchd    KeepAlive, with SuccessfulExit false
-```
-
-A longrun of s6-overlay needs no setting: s6 starts it again after every exit. Nor does a program of supervisord: its
-defaults for `autorestart` and `exitcodes` start it again after exit code 1.
-
-**A primary process that is killed.** A primary process killed with SIGKILL, for example by the kernel when the
-system runs out of memory, can do nothing more. Each worker sees its channel to the primary process close, logs it at
-level `error`, runs `app.dinit()` within `workers.shutdownTimeout`, and exits. A worker whose `app.dinit()` blocks its
-event loop cannot run a timer, so a `/bin/sh` process that the worker starts writes why to stderr and kills it with SIGKILL 1
-second after `workers.shutdownTimeout`. One case is out of reach: in a container
-where the primary process is the first process, PID 1, the kernel kills every other process in the container when it
-exits, so the workers end without `app.dinit()`. The same holds under an init process that exits with its child, such
-as tini, which Docker starts as PID 1 with the option `--init`, or dumb-init.
-
-With `exitOnUncaughtException` set to `false`, nothing of this happens: the exception is logged and the process keeps
-running.
+[Uncaught exceptions in full](https://github.com/BlueRival/daemonix/blob/main/docs/uncaught-exceptions.md) has the setting for
+each process manager, the lines Daemonix logs, and what the workers do when the primary process is killed.
 
 ## Sizing CPU and Memory
 
-### How many processes
+**CPU:** one worker for each CPU core, and at least 2. `workers.count` does this by itself when it is `'auto'`. Too
+little CPU is harmless: a process that gets less than it wants keeps working, only slower.
 
-Too little CPU is harmless. A process that gets less CPU than it wants keeps working, only slower. Nothing fails, and
-nothing has to be configured.
-
-A Node.js process runs your JavaScript on one thread, so it uses about one CPU core and no more. Capacity comes from
-running more processes.
-
-| Rule                             | Why                                                                         |
-| -------------------------------- | --------------------------------------------------------------------------- |
-| One Node.js process per CPU core | Fewer leaves cores idle. More makes processes wait for each other.          |
-| At least 2 processes             | When one dies, the other keeps answering while Daemonix restarts the first. |
-
-`workers.count` applies both rules for you when it is `'auto'`: one worker for each CPU given to the machine or container,
-rounded up, and at least 2.
-
-| CPUs given to the machine or container | Workers `'auto'` starts |
-| -------------------------------------: | ----------------------: |
-|                                    0.5 |                       2 |
-|                                      1 |                       2 |
-|                                      2 |                       2 |
-|                                    2.5 |                       3 |
-|                                      4 |                       4 |
-|                                      8 |                       8 |
-
-Two workers on half a CPU share what there is. The second adds no capacity, but it keeps the app answering when the
-first one dies.
-
-### How much memory
-
-Too little memory is harmful. Nothing slows a process down as it uses more memory. When the machine runs out, the
-system kills processes, or the whole container, and the entire app can go down.
-
-Sizing memory for Node.js is complicated, because it is circular. Node.js limits how much memory each process may
-use, and it sets that limit from how much memory the machine has. So the memory you need depends on the limit, and
-the limit depends on the memory you give. Change one, and the other changes with it.
-
-The simple calculation breaks the circle. It gives every worker the most memory that Node.js allows any process,
-whatever the size of the machine: **4.5 GB for each worker, plus 1 GB for the operating system and the control
-process.**
+**Memory:** 4.5 GB for each worker, plus 1 GB for the operating system and the control process. Too little memory is
+harmful: when the machine runs out, the system kills processes, or the whole container.
 
 | Workers | Memory |
 | ------: | -----: |
@@ -805,40 +618,9 @@ process.**
 |       8 |  37 GB |
 |      16 |  73 GB |
 
-That is always enough. On a machine below 15 GB it is more than the workers can use, because there Node.js limits
-each process to less. With 2 workers, for example, the calculation gives 10 GB, and the workers can use 6 GB of it.
-The rest is the price of not having to work out the exact number.
-
-If memory is constrained and you need to be more precise, use the tables below to find the exact minimums.
-
-#### Advanced: the exact minimums
-
-Node.js decides how large the heap of each process may grow by the size of the machine, not by how many processes
-run on it. Each worker also needs about 500 MB outside its heap.
-
-| The machine or container has | Each process may grow its heap to | So each worker needs |
-| ---------------------------- | --------------------------------: | -------------------: |
-| Less than 15 GB (small)      |                              2 GB |               2.5 GB |
-| 15 GB or more (large)        |                              4 GB |               4.5 GB |
-
-Find your number of workers, and pick a small or a large machine. The numbers include 1 GB for the operating system
-and the control process.
-
-| CPUs | Workers | Small machine: memory needed | Large machine: memory needed |
-| ---: | ------: | ---------------------------- | ---------------------------- |
-|  1-2 |       2 | 6 GB                         | 15 GB or more                |
-|    3 |       3 | 9 GB                         | 15 GB or more                |
-|    4 |       4 | 11 GB                        | 19 GB or more                |
-|    5 |       5 | 14 GB                        | 24 GB or more                |
-|    6 |       6 | Does not fit                 | 28 GB or more                |
-|    8 |       8 | Does not fit                 | 37 GB or more                |
-|   12 |      12 | Does not fit                 | 55 GB or more                |
-|   16 |      16 | Does not fit                 | 73 GB or more                |
-
-- **Small machine:** give it the memory shown, up to 14 GB. More than shown is safe, but the workers cannot use it.
-- **Large machine:** give it at least the memory shown. A large machine with less is not safe. For example, 4 workers
-  on 16 GB: each may grow to 4 GB, and with 500 MB each and 1 GB for the system they need 19 GB.
-- **Does not fit:** 6 workers or more need more memory than a small machine can have.
+That is always enough, and on a machine below 15 GB it is more than the workers can use.
+[Sizing in full](https://github.com/BlueRival/daemonix/blob/main/docs/sizing.md) has the exact minimums, and how Node.js picks the
+limit of each process.
 
 ## Comparison
 
@@ -855,387 +637,36 @@ system. Your container orchestrator, your CI/CD, and your OS already do those th
 Cloud Run, App Engine, etc.). Daemonix manages the daemon from the process inward: clustering, signal
 coherence, graceful `dinit()`, crash recovery. The execution system manages the daemon from the process
 outward: knowing when to start it on boot, restarting the host or container, draining traffic, scaling, and
-stopping it on shutdown. Neither layer should try to do the other's job. The feature matrix below has a column
-for that combination, and it is the column you should be aiming for.
+stopping it on shutdown. Neither layer should try to do the other's job. The
+[feature matrix](https://bluerival.com/oss/daemonix#matrix) has a column for that combination, and it is the column you should be aiming for.
 
-A well-architected system puts each concern at the layer that owns it, and only at that layer. Orchestration
-("is this host alive, should this container be running, drain traffic, scale out") lives _outside_ the
-process, because that is the only place it can be observed and acted on. In-process concerns ("how do I
-cluster this Node.js runtime across CPU cores, how do I funnel POSIX signals into a single coherent shutdown
-event, how do I run my app's `dinit()` before the kernel kills me") live _inside_ the process, because that
-is the only place they can be observed and acted on. Collapsing all of these concerns into a single layer,
-the way PM2, forever, and naught try to, is the wrong architectural choice: it duplicates work the
-orchestrator already does, hides the real workers from the layer that is supposed to supervise them, and
-couples your deployment story to a tool that has no business being in that conversation.
+In one sentence each:
 
-The pairing that _is_ correct is POSIX signal handling plus Node.js clustering. Those two are genuinely
-intertwined and cannot be cleanly decoupled: the cluster primary is the only thing that can fan a single OS
-signal out to N workers in a deterministic order, and the worker-side signal trap is the only thing that can
-escalate from "graceful `dinit()`" to "forced exit" on a bounded timeout. Daemonix wraps exactly that pair,
-and nothing else. It is the minimal surface area required to handle either concern correctly, which is why
-handling them together is not scope creep. It is the smallest honest unit of work at this layer.
+- **PM2** is a daemon of its own with a command line, log files and state on disk, so in a container it is a supervisor
+  inside a supervisor.
+- **forever** restarts a script that crashed. It has no clustering and no graceful shutdown, and is effectively
+  unmaintained.
+- **naught** swaps workers to deploy without downtime, which is the job of the orchestrator now, and is unmaintained.
+- **nodemon** restarts a process when files change. It is a development tool, and works well beside Daemonix.
+- **The native `cluster` module** is the next best option. Daemonix wraps it, and adds the restarts, the signal handling
+  and the time limits that every team otherwise writes again.
+- **systemd, Docker or Kubernetes alone** cannot run one Node.js app on several CPU cores inside one container, or call
+  your `dinit()` before the process is killed.
 
-### Feature Matrix
+Daemonix does one thing, as a library with one runtime dependency. It keeps no files, and what can live outside it does.
 
-![Yes] supported, first-class. ![Partial] partial, awkward or opinionated. ![No] not supported. ![Not a goal] out of scope on purpose.
-
-| Concern                                                           | **Daemonix**                                                                                 | **Orchestrator (systemd / Docker / k8s)** | **Daemonix + Orchestrator** | PM2                             | forever                            | naught                       | nodemon                         | native `cluster`        |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------- | --------------------------- | ------------------------------- | ---------------------------------- | ---------------------------- | ------------------------------- | ----------------------- |
-| Pure library (no global install, no daemon binary)                | ![Yes]                                                                                       | ![No]                                     | ![Yes]                      | ![No]                           | ![No]                              | ![No]                        | ![No]                           | ![Yes]                  |
-| Single, narrow responsibility (SRP)                               | ![Yes]                                                                                       | ![Yes]                                    | ![Yes]                      | ![No]                           | ![Partial]                         | ![Partial]                   | ![Partial]                      | ![Yes]                  |
-| Multi-CPU clustering with auto worker count                       | ![Yes]                                                                                       | ![No]                                     | ![Yes]                      | ![Yes]                          | ![No]                              | ![Yes]                       | ![No]                           | ![Partial] manual       |
-| Coherent POSIX signal handling (SIGINT/SIGTERM funneled)          | ![Yes]                                                                                       | ![Partial]                                | ![Yes]                      | ![Partial]                      | ![No]                              | ![Partial]                   | ![No]                           | ![No]                   |
-| Graceful shutdown lifecycle (`init` / `dinit`)                    | ![Yes]                                                                                       | ![No]                                     | ![Yes]                      | ![Partial] events               | ![No]                              | ![Partial]                   | ![No]                           | ![No]                   |
-| Bounded shutdown timeout with forced kill                         | ![Yes]                                                                                       | ![Yes]                                    | ![Yes]                      | ![Yes]                          | ![Partial] only in forever-monitor | ![Partial] off by default    | ![No]                           | ![No]                   |
-| Restart on uncaught exception (controlled)                        | ![Partial] workers only                                                                      | ![Partial] whole container                | ![Yes]                      | ![Yes]                          | ![Yes]                             | ![Yes]                       | ![Partial] after a file changes | ![No]                   |
-| Memory management: replaces a worker before it runs out of memory | ![Partial] [workers only](https://github.com/BlueRival/daemonix#workersmemory-on-by-default) | ![Partial] kills the whole container      | ![Partial] workers only     | ![Partial] restarts             | ![No]                              | ![No]                        | ![No]                           | ![No]                   |
-| Auto start/stop with the server, container, or cluster            | ![No]                                                                                        | ![Yes]                                    | ![Yes]                      | ![Partial]                      | ![No]                              | ![No]                        | ![No]                           | ![No]                   |
-| 12-factor logs to stdout/stderr (no log files)                    | ![Yes]                                                                                       | ![Yes]                                    | ![Yes]                      | ![Partial] own files by default | ![No]                              | ![Partial]                   | ![Partial]                      | ![Yes]                  |
-| 12-factor config from the environment                             | ![Yes]                                                                                       | ![Yes]                                    | ![Yes]                      | ![Partial] JSON                 | ![Partial]                         | ![Partial]                   | ![Partial]                      | ![Yes]                  |
-| No PID files, no state on disk                                    | ![Yes]                                                                                       | ![Yes]                                    | ![Yes]                      | ![No]                           | ![No]                              | ![No]                        | ![No]                           | ![Yes]                  |
-| Container-native (PID 1 friendly, no double supervisor)           | ![Yes]                                                                                       | ![Yes]                                    | ![Yes]                      | ![Partial] with `pm2-runtime`   | ![No]                              | ![Partial]                   | ![No]                           | ![Yes]                  |
-| Works under any orchestrator (k8s, ECS, Nomad, Cloud Run)         | ![Yes]                                                                                       | n/a                                       | ![Yes]                      | ![Partial]                      | ![Partial]                         | ![Partial]                   | ![No]                           | ![Yes]                  |
-| Tiny dependency footprint                                         | ![Yes] 1 direct                                                                              | n/a                                       | ![Yes] 1 direct             | ![No] 24 direct                 | ![Partial] 14 direct               | ![Yes] 2 direct              | ![Partial] 10 direct            | ![Yes] built in         |
-| TypeScript types shipped                                          | ![Yes]                                                                                       | n/a                                       | ![Yes]                      | ![Yes]                          | ![No]                              | ![No]                        | ![Yes]                          | ![Yes] in `@types/node` |
-| Deploy                                                            | ![Not a goal] \*                                                                             | ![Not a goal] \*                          | ![Not a goal] \*            | ![Yes]                          | ![No]                              | ![Partial] swaps in new code | ![No]                           | ![No]                   |
-| Monitoring                                                        | ![Not a goal] \*\*                                                                           | ![Not a goal] \*\*                        | ![Not a goal] \*\*          | ![Yes]                          | ![No]                              | ![No]                        | ![No]                           | ![No]                   |
-| Log rotation                                                      | ![Not a goal] \*\*\*                                                                         | ![Yes] \*\*\*\*                           | ![Yes] \*\*\*\*             | ![Partial] separate module      | ![No]                              | ![Yes]                       | ![No]                           | ![No]                   |
-| File-watching / dev reload                                        | ![Not a goal] \*\*\*\*\*                                                                     | ![Not a goal]                             | ![Not a goal] \*\*\*\*\*    | ![Yes]                          | ![Yes]                             | ![No]                        | ![Yes]                          | ![No]                   |
-| Windows support                                                   | ![Not a goal]                                                                                | ![Partial]                                | ![Not a goal]               | ![Yes]                          | ![Yes]                             | ![No]                        | ![Yes]                          | ![Yes]                  |
-
-\* Deploy: Enterprises use Terraform, Pulumi or similar.
-
-\*\* Monitoring: Enterprises use Datadog, New Relic, native cloud tools, Prometheus and so on.
-
-\*\*\* Log rotation in Daemonix: use your orchestrator.
-
-\*\*\*\* Log rotation in an orchestrator: they all let you connect logging through configuration.
-
-\*\*\*\*\* File-watching and dev reload: that is the job of a dev tool, which sits above the process. Daemonix is within the process.
-
-[No]: https://bluerival.com/oss/daemonix/_assets/matrix/no.svg
-[Not a goal]: https://bluerival.com/oss/daemonix/_assets/matrix/not-a-goal.svg
-[Partial]: https://bluerival.com/oss/daemonix/_assets/matrix/partial.svg
-[Yes]: https://bluerival.com/oss/daemonix/_assets/matrix/yes.svg
-
-Daemonix leaves out the rows marked Not a goal on purpose: each is a job for another tool.
-
-Daemonix replaces a worker whose heap grows toward its limit before the heap is full, so `app.dinit()` runs; see
-[workers.memory](#workersmemory-on-by-default). That is the Partial in its row: it does not catch memory that jumps
-all at once, and it does not keep all the workers together from exhausting the memory of the system. No tool in the
-table does that. An orchestrator can only kill the container once it is over its memory limit, and PM2 can only
-restart a process once it is over a size you set. Both act after the memory is gone. Preventing it is sizing: see
-[Sizing CPU and Memory](#sizing-cpu-and-memory).
-
-A few notes on how to read the matrix:
-
-- **Daemonix** by itself does not know how to start your service when the machine boots, or how to stop it
-  cleanly when the machine shuts down. That is a job for the OS / orchestrator. So Daemonix gets a No on the
-  "auto start/stop with the server, container, or cluster" row, on purpose.
-- **Daemonix + Orchestrator** is the intended deployment shape. The orchestrator handles boot, host failure,
-  scaling, and shutdown lifecycle; Daemonix handles in-process clustering, signal coherence, and graceful
-  `dinit()`. Together they cover every row that is a goal.
-- The **Orchestrator (systemd / Docker / k8s)** column specifically describes the case where you try to use
-  those tools _without_ Daemonix or any other in-process supervisor. The orchestrator can keep _a_ process
-  alive, but it has no way to cluster a single Node.js process across CPU cores, no way to call your
-  `dinit()` before SIGKILL, and no way to coalesce noisy POSIX signals into one clean shutdown event.
-
-### Why not PM2?
-
-PM2 is the most common alternative, and it does a lot. That is exactly the problem.
-
-- **It is its own daemon.** PM2 runs a long-lived `God` process and a CLI that talks to it over an IPC socket. In
-  a container or under systemd, that means you are running a process supervisor inside a process supervisor. The
-  outer supervisor (Docker, Kubernetes, systemd) cannot see your real workers, only PM2. Health checks, OOM
-  signals, and lifecycle events get muddled.
-- **It violates the [12-factor](https://12factor.net) "logs as event streams" rule.** PM2 captures your stdout
-  and stderr, writes them to its own files in `~/.pm2/logs`, and then expects you to use its own `logs` command
-  and `pm2-logrotate` to read them. In a container, you want the kernel-level stdout stream so that
-  `kubectl`, Cloud Logging, Datadog, etc. just work.
-- **It bundles deploy, monitoring, ecosystem files, keymetrics, cluster mode, log rotation, startup scripts,
-  and more.** This is the opposite of the [Single Responsibility Principle](https://en.wikipedia.org/wiki/SOLID).
-  When any one of those features misbehaves, your process management is at risk too.
-- **State on disk.** PID files, dump files, module store. None of that survives a container restart and none of
-  it should be needed if your orchestrator is doing its job.
-- **Heavy dependency surface.** Every transitive dependency is a supply-chain risk in a process that is, by
-  definition, the parent of your production code.
-
-Daemonix is a `require()` call. It has no daemon, no socket, no CLI, no state directory, and one runtime
-dependency. Your orchestrator stays in charge.
-
-### Why not forever?
-
-`forever` solves the original problem: "my Node script crashed and I want it to come back." It does not solve
-the modern problem of running clustered, graceful, container-native services.
-
-- No clustering, no graceful shutdown contract, no signal funneling.
-- Maintains a global state directory (`~/.forever`) and PID files.
-- Designed to be run from a CLI on a long-lived VM. It has no real story for containers, where the orchestrator
-  is the thing that should restart you.
-- Effectively unmaintained.
-
-If you are using `forever` today, your container runtime or systemd unit can already do "restart on exit"
-natively, and Daemonix layers clustering and graceful shutdown on top of that without adding a second
-supervisor.
-
-### Why not naught?
-
-`naught` was a clever idea: zero-downtime deploys via cluster worker swapping. In practice:
-
-- It is unmaintained.
-- It is a CLI / daemon, not a library, and so it has the same "supervisor inside a supervisor" problem as PM2.
-- Zero-downtime deploys are now the orchestrator's job (rolling updates in Kubernetes, blue/green in ECS,
-  traffic splitting in Cloud Run / App Engine). Solving it inside the Node process is the wrong layer.
-
-Daemonix focuses on the part of the problem that _must_ live inside the Node process (POSIX signal coherence,
-clustering, lifecycle) and leaves deployment strategy to the platform that owns deployment.
-
-### Why not nodemon?
-
-`nodemon` is a development tool. It restarts your process when files change. That is not what Daemonix is for,
-and it is not what you want in production. The two tools are complementary:
-
-- Use `nodemon` (or `tsx` in its watch mode, etc.) in development.
-- Use Daemonix in every environment, including development, to get the same lifecycle behavior locally that you
-  get in production. (Dev/prod parity is [factor X](https://12factor.net/dev-prod-parity) of 12-factor.)
-
-### Why not the native `cluster` module?
-
-If you are not going to use Daemonix, the native `node:cluster` module is honestly the next best option, and
-the matrix reflects that. It is built in, has zero supply-chain surface, and stays out of the orchestrator's
-way. Daemonix is, at its core, a careful wrapper around `cluster` plus signal handling, so anything
-`cluster` does well, Daemonix inherits.
-
-The reason Daemonix exists at all is that every team that builds directly on `cluster` ends up rewriting the
-same code:
-
-- A loop that respawns dead workers with a backoff.
-- Code to track which signal has already been handled, so a double Ctrl-C force-kills.
-- A timeout that escalates SIGTERM to SIGKILL.
-- A worker-side handler that ignores SIGINT, traps SIGTERM, runs cleanup, and exits.
-- A way to call your app's startup and shutdown hooks deterministically.
-
-That code is hard to get right (see [Signals Processing](#signals-processing) below for why). Daemonix is the
-shared, tested implementation of exactly that code, and nothing else.
-
-### Why not just systemd, Docker, or Kubernetes?
-
-This subsection is specifically about the case of using systemd, Docker, or Kubernetes _alone_: that is,
-trying to solve all of the Node.js process-management concerns with the orchestrator and nothing else, no
-Daemonix and no other in-process supervisor. That is the column labeled "Orchestrator (systemd / Docker / k8s)" in
-the matrix above.
-
-You should absolutely use one of those tools. Daemonix is designed to live _inside_ a container or systemd
-unit, not to replace it; the **intended combination is Daemonix + orchestrator**. The orchestrator handles:
-
-- Restarting the process if it exits.
-- Sending SIGTERM on shutdown and SIGKILL after a grace period.
-- Health checks, rolling updates, scaling, log collection, secrets, env vars.
-
-What the orchestrator **cannot** do is:
-
-- Cluster a single Node.js process across multiple CPU cores within one container. (You would otherwise need to
-  run N containers per host to use N cores, multiplying overhead.)
-- Give your application code a deterministic `dinit()` callback that runs _before_ the SIGKILL grace period
-  expires.
-- Compress the noisy, OS-dependent stream of POSIX signals into a single, coherent shutdown event so your code
-  can drain connections cleanly.
-
-Daemonix fills exactly that gap, and only that gap.
-
-### Design Principles
-
-These are the rules Daemonix holds itself to. They are why the feature matrix above looks the way it does.
-
-- **Single Responsibility.** Daemonix manages a Node.js process tree. It does not deploy code, watch files,
-  rotate logs, ship metrics, or expose a dashboard. Each of those is a separate concern with a better tool.
-- **Library, not framework.** You call Daemonix; Daemonix does not call you, except through the small `App`
-  contract (`constructor`, `init`, `dinit`). No magic, no globals, no plugin system, no config file format to
-  learn.
-- **12-factor by default.** Logs go to a callback you control (write to stdout). Config comes from your code
-  and the environment. There are no PID files, no log files, no state directory. Processes are disposable:
-  fast startup, graceful shutdown.
-- **Cloud-native and container-friendly.** Daemonix expects to be PID 1's child (or PID 1 itself) inside a
-  container. It cooperates with the orchestrator's signals instead of fighting them. There is no second
-  supervisor.
-- **Open/Closed.** The `App` interface is the extension point. You bring your code; Daemonix doesn't grow new
-  surface area to "support" your framework.
-- **Dependency Inversion.** Daemonix depends on the `App` contract and on POSIX, not on your stack. It works
-  the same with Express, Fastify, Koa, gRPC, raw TCP, queue consumers, or batch workers.
-- **Small surface, small dependency tree.** One runtime dependency. The smaller the supervisor, the smaller
-  the blast radius when something goes wrong.
-- **Portability over features.** Any modern Linux/Unix, any orchestrator, any CI/CD, any logging backend.
-  Daemonix has no opinion about how you ship code or where it runs.
-- **Do one thing well.** If a feature can live outside Daemonix, it does.
+[The full comparison](https://github.com/BlueRival/daemonix/blob/main/docs/comparison.md) has the reasons for each tool, how to read the
+matrix, and the design principles of Daemonix.
 
 ## Deep Dive on Daemonix
 
-Daemonix aims to be a very simple interface that does some very important things. In order of most, to least important:
+The first process is the primary process. It starts the workers, replaces the ones that end, and turns every signal to
+stop into one shutdown: SIGTERM to each worker, `app.dinit()` in each, and SIGKILL to those still running after
+`workers.shutdownTimeout`. A second signal to stop kills the workers and the primary process at once. Workers ignore
+SIGINT and the other signals a terminal sends to the whole group, so Ctrl+C is one shutdown, led by the primary process.
 
-1. Handles start and stop signals from the OS in a consistent, graceful manner.
-1. Handles uncaught exceptions by logging them and exiting the process with code 1.
-1. Handles un-expected process exits with a delay and restart.
-1. Handles clustering to utilize multiple CPUs and to help balance memory/CPU consumption.
-1. Logs what it is doing: to the log function you supply, or to stderr through its own.
-
-### Life-Cycle
-
-First thing to describe is how Daemonix manages the life cycle of your daemon. We will start at the command prompt in
-this example, but you could be starting your daemon from systemd, a container, or any other process start/stop
-management tool in your OS.
-
-- Start your daemon with something like this:
-
-  ```shell
-  node server.js
-  ```
-
-- Your code creates the app, and an instance of `Daemonix` with the app and the config. Daemonix checks the app and the config, and throws
-  when either is not valid. Nothing else happens yet.
-- Your code calls `run()`. From here Daemonix manages the process.
-- Daemonix determines if it is running as the primary process, or as a worker process. The first process is always
-  the primary. Only the primary process creates worker processes.
-  - Primary process
-    - Daemonix determines the number of workers from `workers.count`. With `'auto'`, the default, it is one worker
-      per CPU the process may use, with a minimum of 2; see [workers.count](#workerscount-default-auto). A number is
-      used as given, regardless of CPU count.
-    - Daemonix starts that number of workers in a [Node.js cluster](https://nodejs.org/api/cluster.html).
-    - Daemonix replaces a worker whose memory grows toward its limit; see
-      [workers.memory](#workersmemory-on-by-default).
-    - Daemonix keeps the correct number of workers running. If a worker exits unexpectedly, Daemonix waits
-      `workers.restartTimeout`, and then starts a new worker to replace it. If a worker cannot be started, Daemonix
-      logs the error, waits `workers.restartTimeout`, and tries again. The primary process keeps running either way.
-    - If a shutdown signal is received from the OS, via Ctrl+C, or a kill command, Daemonix sends SIGTERM to each
-      worker, which triggers a graceful shutdown in it. Daemonix waits `workers.shutdownTimeout` for the workers to
-      exit. If a worker does not exit within that time, Daemonix kills the workers and the primary process. This is
-      a critical step. Depending on how the process was started, and depending on what kind of signal was passed,
-      the signal may propagate by the OS to child worker processes in the cluster, or may just stop at the primary
-      process. It is essential that the worker processes are started and stopped by the primary in a consistent
-      manner to ensure graceful start-up and shutdown occurs. Daemonix handles coordinating these signals and
-      ensures all processes start and stop as expected regardless of the OS or signal used.
-    - Once all workers have exited, the primary exits with code 0.
-    - If an uncaught exception is thrown, Daemonix logs it and stops the workers the same way, killing any still
-      running after `workers.shutdownTimeout`. Then the primary process exits with code 1. See
-      [Uncaught Exceptions](#uncaught-exceptions).
-  - Worker process
-    - Daemonix calls `app.init()`. If init fails, Daemonix logs the error and exits the worker with code 1. When
-      init has finished, Daemonix tells the primary process. If that has not happened within
-      `workers.initTimeout`, the primary process logs it and kills the worker. In both cases the primary process
-      starts a new worker after `workers.restartTimeout`.
-    - All code in app runs on its own. Daemonix only looks for signals from the primary process and uncaught
-      exceptions, and sends the primary process a memory profile every 2 seconds.
-    - If SIGTERM is received, Daemonix calls `app.dinit()` to shut down the worker process, and exits with code 0
-      when it has finished. If dinit takes more than `workers.shutdownTimeout`, Daemonix exits the worker without
-      waiting longer.
-    - If an uncaught exception is thrown, Daemonix logs it and exits the worker at once with code 1, and the primary
-      process starts a new worker to replace it. See [Uncaught Exceptions](#uncaught-exceptions).
-    - If the primary process is gone without stopping the worker, for example because it was killed, Daemonix logs it
-      and stops the worker the same way as on SIGTERM.
-
-### Signals Processing
-
-In general purpose operating systems the relationship between your code and the operating system looks like this.
-
-```text
-code
-======
-process
-======
-kernel
-```
-
-Your code runs inside a process. A process is a data structure used by the operating system to track all the resources
-of your code as it executes. This includes open files, network access, consumed memory, program counter, etc. When you
-first start running your code the kernel creates a process, sets the program counter to 0 and starts executing
-instructions. This can be called the start signal, though it isn't technically a signal.
-
-Stopping a process is more complicated. When a process stops a POSIX signal is passed from the kernel to the process.
-Depending on the type of signal and whether the signal is sent directly to a process, or to a parent process impacts
-what the code in the process can do about the signal. Ideally a process would be able to clean up resources and exit on
-its own accord. SIGINT and SIGTERM signals can be trapped by code. But when they show up is inconsistent. Depending on a
-number of factors a process could get a single SIGINT, maybe a SIGINT then a SIGTERM, maybe just a SIGTERM, maybe a
-SIGTERM then a SIGINT. Sometimes a SIGINT on parent process propagates to child processes. Sometimes it doesn't.
-
-The result is that multiple signals from the OS are possible which can result in more, less or the same number of
-signals propagating to child processes. It looks something like this, where pipe (|) is a SIGINT, SIGTERM or SIGKILL
-signal.
-
-```text
-code
-=|=|==||==
-process
-=|===|=|=
-kernel
-```
-
-An ideal scenario would look like this.
-
-```text
-code
-=|=====
-process
-=||==|=|=|=
-kernel
-```
-
-In this scenario all the signals are compressed into a single coherent event. Daemonix implements in code, thus
-it is independent of your OS. Daemonix runs here, with your code, filtering the POSIX signals.
-
-```text
-code
---|----
-daemonix
-=|=|==||==
-process
-=||==|=|=|=
-kernel
-```
-
-In order to achieve this Daemonix implements the following logic to process signals in the primary and worker processes.
-
-#### Primary Process
-
-The primary process funnels all trappable signal types into a single stream of events. The first signal triggers
-graceful shutdown. It doesn't matter if the signal is a SIGINT or SIGTERM. The primary process will issue a SIGTERM to
-each worker process and wait for them to shut down. If they don't shut down within `workers.shutdownTimeout`, the
-primary process sends a SIGKILL to each worker, which forces the process to halt immediately, and then to itself.
-
-If the primary gets a second signal after the first is being processed, it will force shutdown workers and itself.
-Essentially the primary will SIGKILL the worker processes and then itself. This is useful for when a process is
-hanging on shutdown, perhaps due to a resource issue like thrashing or some other problem. In these cases an
-administrator may simply issue a second Ctrl+C or issue an OS level signal twice to force a shutdown without having
-to restart the server, which may also hang if the process won't exit.
-
-A SIGKILL from the OS is a slightly different story. SIGKILL immediately, without any guile or reservation just deletes
-the process. There is no chance for the primary to catch the signal and propagate it to the worker processes. The
-workers notice that the primary is gone, because their channel to it closes, and each one runs `app.dinit()` and exits
-by itself.
-
-#### Worker Process
-
-Worker processes ignore every signal that would end them, except SIGTERM and the ones Node.js reserves or uses
-itself. SIGINT can sometimes propagate from the OS or other places and break the graceful shutdown logic you worked so
-hard to implement. A terminal sends Ctrl+C (SIGINT), Ctrl+\ (SIGQUIT) and a hang-up (SIGHUP) to every process of its
-group, workers included. The solution is that the primary process will issue a SIGTERM signal to a worker process when
-it should stop.
-
-A worker ignores SIGINT, SIGHUP, SIGQUIT, SIGABRT, SIGALRM, SIGUSR2, SIGVTALRM, SIGXCPU, SIGXFSZ, SIGSYS, SIGTRAP and
-SIGIO, and on Linux SIGPWR and SIGSTKFLT. It logs each one at level `info`:
-
-```text
-worker process ignored SIGQUIT signal
-```
-
-These still end a worker: SIGKILL and SIGSTOP, which no process can handle; SIGBUS, SIGFPE, SIGSEGV and SIGILL, after
-which no JavaScript may run; SIGUSR1, with which Node.js starts its inspector; and SIGPROF, with which V8 samples its
-CPU profiles. Node.js itself ignores SIGPIPE.
-
-If a user sends a SIGTERM or SIGKILL signal to a worker process, it will shutdown according to that signal type, but the
-primary will not expect this. The primary will start a new worker after `workers.restartTimeout`. If a user sends a
-SIGINT signal to a worker process it will be ignored always.
-
-The worker process should only be started/stopped by the primary process under normal circumstances. The only time it
-may make sense to try and manipulate a child process directly is for unusual debugging situations.
+[How Daemonix works](https://github.com/BlueRival/daemonix/blob/main/docs/how-it-works.md) follows both kinds of process from start to
+stop, and explains how signals reach them.
 
 ## Version 4
 
