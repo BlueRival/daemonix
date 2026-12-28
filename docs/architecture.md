@@ -16,7 +16,7 @@ the work of that role.
 | `src/primary.ts`                              | The primary process: starts the workers, replaces the ones that stop, and shuts them down.         |
 | `src/worker.ts`                               | A worker: runs `app.init()` and `app.dinit()`, and ignores the signals that must not end it.       |
 | `src/lifecycle.ts`, `src/role.ts`             | Where a process is between `run()` and its end, and what both roles are given.                     |
-| `src/config.ts`                               | The config: its schema, defaults and types. A config that is not valid throws.                     |
+| `src/config.ts`                               | The config: its checks, defaults and types. A config that is not valid throws.                     |
 | `src/app.ts`, `src/contract.ts`               | What an app must look like, and what happens when it breaks the contract.                          |
 | `src/outside.ts`, `src/callback.ts`           | Calls code from outside daemonix, and turns whatever it does into one outcome.                     |
 | `src/messages.ts`, `src/to-primary.ts`        | The messages a worker sends to the primary process, each checked before use.                       |

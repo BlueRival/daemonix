@@ -29,11 +29,11 @@ itself, such as the requests its server answers.
 
 ## Trust boundaries
 
-1. **The config.** A schema checks every setting: its type, its range, and that no setting is unknown. A config that is
+1. **The config.** daemonix checks every setting: its type, its range, and that no setting is unknown. A config that is
    not valid throws, so daemonix never runs with one.
 2. **The app, the log function and the callbacks.** daemonix trusts nothing they do. Each call goes through one place,
    which catches what is thrown and handles every promise.
-3. **The messages from a worker.** The primary process acts only on a message that fits its schema exactly.
+3. **The messages from a worker.** The primary process acts only on a message that is exactly one of daemonix's own.
 4. **The files of the operating system.** The CPU limit of a container is read from the cgroup files, and a value is
    used only when it has the form the kernel writes.
 5. **The release.** Only a pull request approved by someone who may do so enters the release queue: an owner for any

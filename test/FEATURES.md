@@ -8,6 +8,7 @@ Each promise of the README, of the files in docs that it links to, and of CONTRI
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | init() and dinit() run in each worker process and never in the primary process. | primary.test.ts "starts the workers and reports that it is the primary"; worker.test.ts "starts the app and reports that it is a worker"; worker.test.ts "stops the app once on SIGTERM and exits with code 0"                           |
 | init() and dinit() each take the promise form or the callback form.             | app.test.ts "succeeds when the promise of an async method resolves with no value"; app.test.ts "succeeds when a callback method calls done with %s"; worker.test.ts "starts the app and reports that it is a worker" (run for each form) |
+| An install adds one package of under 200 KB, with no dependencies.              | dependencies.test.ts "has no dependencies"; dependencies.test.ts "loads nothing but Node.js and its own files"; the size ceiling in .github/metrics.json, which CI checks                                                                |
 
 ## Loading Daemonix
 

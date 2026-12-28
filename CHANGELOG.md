@@ -1,5 +1,9 @@
 # Change log
 
+## 4.5.1 - 2026-12-28
+
+- Changed: the README says how much an install adds: one package of under 200 KB, with no dependencies.
+
 ## 4.5.0 - 2026-12-28
 
 - Changed: daemonix has no dependencies. It checks its config and messages itself, and no longer installs zod. It loads faster in every process.
