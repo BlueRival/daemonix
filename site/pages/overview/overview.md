@@ -20,7 +20,7 @@ Each one starts, stops and fails in the same way, so an engineer on call can han
 
 ### Easy to approve
 
-daemonix has the MIT license and one dependency. PM2 has the AGPL-3.0 license and 24 direct dependencies.
+daemonix has the Apache 2.0 license, which includes a patent grant, and one dependency. PM2 has the AGPL-3.0 license and 24 direct dependencies.
 
 ## Overview {#points}
 

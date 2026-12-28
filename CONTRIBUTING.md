@@ -9,7 +9,7 @@ Thank you for helping. Everyone who takes part follows the [code of conduct](COD
 ## Your right to contribute
 
 When you open a pull request, you certify the [Developer Certificate of Origin 1.1](https://developercertificate.org)
-for every commit in it: you wrote the change, or you have the right to submit it under the MIT license of daemonix. You
+for every commit in it: you wrote the change, or you have the right to submit it under the Apache License 2.0 of daemonix. You
 may add a `Signed-off-by:` line to your commits. The certificate holds either way.
 
 [GOVERNANCE.md](GOVERNANCE.md) says who decides what, and [docs/architecture.md](docs/architecture.md) how daemonix is

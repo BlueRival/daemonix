@@ -10,7 +10,7 @@ repository: https://github.com/BlueRival/daemonix
 first_released: 2013
 requirements:
   Node.js: 22.18 or newer
-license: MIT
+license: Apache-2.0
 # The badges of the README, in the same order.
 badges:
   - text: 'Release'

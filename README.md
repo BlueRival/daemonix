@@ -39,7 +39,7 @@ in place.
   system to run, secure and teach to every team.
 - **Every service behaves the same.** Each one starts, stops and fails in the same way, so an engineer on call can handle
   a service they have never seen.
-- **Easy to approve.** daemonix has the MIT license and one dependency. PM2 has the AGPL-3.0 license and 24 direct
+- **Easy to approve.** daemonix has the Apache 2.0 license, which includes a patent grant, and one dependency. PM2 has the AGPL-3.0 license and 24 direct
   dependencies.
 
 [The full comparison](https://github.com/BlueRival/daemonix/blob/main/docs/comparison.md) covers PM2, forever, naught,
@@ -308,4 +308,6 @@ See [SECURITY.md](https://github.com/BlueRival/daemonix/blob/main/SECURITY.md) t
 
 ## License
 
-MIT. See [LICENSE](https://github.com/BlueRival/daemonix/blob/main/LICENSE).
+Apache License 2.0. See [LICENSE](https://github.com/BlueRival/daemonix/blob/main/LICENSE) and
+[NOTICE](https://github.com/BlueRival/daemonix/blob/main/NOTICE). Versions up to 4.3.0, and all of version 3, keep the
+MIT license they were released under.
