@@ -195,8 +195,8 @@ These are the rules Daemonix holds itself to. They are why the feature matrix lo
   surface area to "support" your framework.
 - **Dependency Inversion.** Daemonix depends on the `App` contract and on POSIX, not on your stack. It works
   the same with Express, Fastify, Koa, gRPC, raw TCP, queue consumers, or batch workers.
-- **Small surface, no dependencies.** Installing daemonix installs one package. The smaller the supervisor, the smaller
-  the blast radius when something goes wrong.
+- **Small surface, no dependencies.** Installing daemonix installs one package of under 200 KB. The smaller the
+  supervisor, the smaller the blast radius when something goes wrong.
 - **Portability over features.** Any modern Linux/Unix, any orchestrator, any CI/CD, any logging backend.
   Daemonix has no opinion about how you ship code or where it runs.
 - **Do one thing well.** If a feature can live outside Daemonix, it does.

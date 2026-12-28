@@ -20,7 +20,7 @@ Each one starts, stops and fails in the same way, so an engineer on call can han
 
 ### Easy to approve
 
-daemonix has no dependencies, and the Apache 2.0 license, which includes a patent grant. PM2 has 24 direct dependencies and the AGPL-3.0 license.
+daemonix has no dependencies: an install adds one package of under 200 KB. It has the Apache 2.0 license, which includes a patent grant. PM2 has 24 direct dependencies and the AGPL-3.0 license.
 
 ## Overview {#points}
 

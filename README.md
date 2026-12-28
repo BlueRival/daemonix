@@ -22,7 +22,8 @@ keep running on Linux, macOS or FreeBSD.
 - **Slow memory leaks handled:** a worker whose heap grows steadily toward its limit is replaced before it is full.
 - **Clean shutdown:** every signal to stop becomes one shutdown, and your own code closes connections within a time limit.
 - **Mistakes show early:** a wrong setting or a wrong result from your code is refused, with a message that says why.
-- **Little to add:** your app needs two methods, `init()` and `dinit()`, and daemonix has no dependencies.
+- **Little to add:** your app needs two methods, `init()` and `dinit()`. An install adds one package of under 200 KB, with
+  no dependencies.
 
 <br clear="right">
 
