@@ -23,6 +23,7 @@ the work of that role.
 | `src/cpu-count.ts`                            | How many CPUs the process may use, with the CPU limit of a container.                              |
 | `src/memory-watch.ts`, `src/memory-trend.ts`  | Whether a worker must be replaced before its heap is full, from its recent readings.               |
 | `src/old-space-limit.ts`                      | The heap limit a process was started with.                                                         |
+| `src/memory-need.ts`                          | Whether the system has the memory that all the workers can need.                                   |
 | `src/fatal.ts`, `src/thrown.ts`, `src/log.ts` | Uncaught exceptions, whatever was thrown as text, and a log function that cannot end the process.  |
 | `src/system.ts`                               | The only file that calls Node.js itself: cluster, process, files and timers. Tests pass their own. |
 

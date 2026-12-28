@@ -10,7 +10,8 @@
 //   {"workers": <number started>, "source": "<what decided it>",
 //    "memoryMiB": <memory this process can see>, "heapMiB": [<each different heap limit>],
 //    "oldSpaceMiB": [<each different old space limit>],
-//    "primaryHeapMiB": <the heap limit of this, the primary process>}
+//    "primaryHeapMiB": <the heap limit of this, the primary process>,
+//    "memoryWarning": <whether Daemonix warned of too little memory for the workers>}
 //
 // and shuts down the way a service manager would, with SIGTERM.
 
@@ -47,6 +48,7 @@ const seen = {
   started: 0,
   heaps: [],
   oldSpaces: [],
+  memoryWarning: false,
 };
 
 function reportWhenComplete() {
@@ -61,6 +63,7 @@ function reportWhenComplete() {
         primaryHeapMiB: Math.round(
           v8.getHeapStatistics().heap_size_limit / MIB,
         ),
+        memoryWarning: seen.memoryWarning,
       }),
     );
     process.kill(process.pid, 'SIGTERM');
@@ -68,7 +71,9 @@ function reportWhenComplete() {
 }
 
 function log(level, message, meta) {
-  if (level !== 'info') {
+  if (level === 'warning' && / can need up to .+ of memory/.test(message)) {
+    seen.memoryWarning = true;
+  } else if (level !== 'info') {
     console.error(level, message, meta || '');
   }
   const auto = /^auto worker count: (\d+) \((.+)\)$/.exec(message);

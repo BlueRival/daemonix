@@ -41,6 +41,51 @@ async function startWithoutWorker(): Promise<
   return { ...started, failed };
 }
 
+// The mock has a heap limit of 2 GB, so 8 workers can need about 20 GB.
+const LITTLE_MEMORY = 8 * 1024 ** 3;
+
+describe('the primary process: memory for the workers', () => {
+  it.each([
+    ['an automatic count', 'auto'],
+    ['a fixed count', 8],
+  ] as const)(
+    'warns once, before the workers start, when %s needs more than there is',
+    async (_name, count) => {
+      const { system, log } = await start({
+        isPrimary: true,
+        cores: 8,
+        workers: { count },
+        systemBytes: LITTLE_MEMORY,
+      });
+      const [first] = system.cluster.forked;
+      assert.ok(first !== undefined);
+      system.cluster.exit(first);
+      system.timers.fire(RESTART_TIMEOUT);
+
+      const warnings = log.messages.filter(message =>
+        message.startsWith('8 workers can need up to '),
+      );
+      assert.equal(warnings.length, 1);
+      assert.equal(log.at('warning')[0], warnings[0]);
+      assert.ok(
+        log.messages.indexOf(warnings[0] ?? '') <
+          log.messages.indexOf('worker 100 started'),
+      );
+      assert.equal(system.cluster.forked.length, 9);
+    },
+  );
+
+  it('gives no warning when there is enough', async () => {
+    const { log } = await start({ isPrimary: true, workers: { count: 2 } });
+    assert.deepEqual(log.at('warning'), []);
+  });
+
+  it('gives no warning in a worker', async () => {
+    const { log } = await start({ isPrimary: false, systemBytes: 1 });
+    assert.deepEqual(log.at('warning'), []);
+  });
+});
+
 describe('the primary process: starting workers', () => {
   it('starts the workers and reports that it is the primary', async () => {
     const { daemonix, system, app, log } = create({

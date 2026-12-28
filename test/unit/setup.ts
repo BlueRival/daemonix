@@ -14,6 +14,7 @@ export interface Setup {
   readonly exitOnUncaughtException?: boolean;
   readonly workers?: WorkersConfig;
   readonly cores?: MockOptions['cores'];
+  readonly systemBytes?: MockOptions['systemBytes'];
   readonly files?: MockOptions['files'];
 }
 
@@ -31,11 +32,13 @@ export function create({
   exitOnUncaughtException = true,
   workers = {},
   cores,
+  systemBytes,
   files,
 }: Setup): Started {
   const system = new MockSystem({
     isPrimary,
     ...(cores === undefined ? {} : { cores }),
+    ...(systemBytes === undefined ? {} : { systemBytes }),
     ...(files === undefined ? {} : { files }),
   });
   const log = new MockLog();

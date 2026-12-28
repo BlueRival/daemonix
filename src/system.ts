@@ -138,6 +138,8 @@ export interface System {
   readonly every: (milliseconds: number, callback: () => void) => Cancel;
   /** Reads the memory of this process. */
   readonly memory: () => MemorySample;
+  /** The memory limit of the container in bytes, or the memory of the machine without one. */
+  readonly systemMemory: () => number;
   /** Milliseconds on a clock that never goes back, unlike the time of day. */
   readonly now: () => number;
   /** Writes one text, and a line end, to the error stream of the process. */
@@ -296,6 +298,14 @@ function memory(): MemorySample {
   };
 }
 
+// process.constrainedMemory() is 0 when there is no limit. An older Node.js reports no limit
+// as the largest 64 bit number, and a limit can be set above the memory of the machine.
+function systemMemory(): number {
+  const limitBytes = process.constrainedMemory();
+  const totalBytes = os.totalmem();
+  return limitBytes > 0 ? Math.min(limitBytes, totalBytes) : totalBytes;
+}
+
 // Through the console, and not process.stderr.write: when the stream reports an error for
 // a write, with nothing listening, that error is an uncaught exception. The console of
 // Node.js listens for it and drops it.
@@ -312,6 +322,7 @@ export const nodeSystem: System = {
   after,
   every,
   memory,
+  systemMemory,
   now: () => performance.now(),
   writeError,
   onPrimaryGone: listener => {
