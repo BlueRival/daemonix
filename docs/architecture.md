@@ -47,6 +47,6 @@ The build compiles `src` into `dist`, with the type declarations:
 npm run build
 ```
 
-Only `dist`, `LICENSE` and `README.md` are
+Only `dist`, `LICENSE`, `NOTICE` and `README.md` are
 published. The release workflow publishes from GitHub Actions with npm provenance. `CONTRIBUTING.md` says how a change
 gets there.
