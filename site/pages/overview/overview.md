@@ -22,6 +22,8 @@ Each one starts, stops and fails in the same way, so an engineer on call can han
 
 daemonix has no dependencies: an install adds one package of under 200 KB. It has the Apache 2.0 license, which includes a patent grant. PM2 has 24 direct dependencies and the AGPL-3.0 license.
 
+If you need a different license, write to `oss@bluerival.com` and we will discuss the details.
+
 ## Overview {#points}
 
 ### How many workers you get
