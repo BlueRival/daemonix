@@ -109,7 +109,8 @@
         // A parameter type that this code writes out lets nothing of the value be changed.
         // A method counts as fixed. The Error of the language, the syntax node of the linter,
         // the tokens of marked and the schemas of zod are types of others, and not ours to
-        // change. ContractError is an Error: it adds nothing that can be changed.
+        // change. ContractError is an Error: it adds nothing that can be changed. A caller may
+        // set the settings of a Config one by one.
         "typescript/prefer-readonly-parameter-types": [
           "error",
           {
@@ -124,6 +125,11 @@
                 "from": "file",
                 "name": ["ClusterWorkerLike"],
                 "path": "src/system.ts"
+              },
+              {
+                "from": "file",
+                "name": ["Config", "WorkersConfig"],
+                "path": "src/config.ts"
               },
               { "from": "package", "name": ["Ranged"], "package": "oxlint" },
               {

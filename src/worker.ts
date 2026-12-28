@@ -3,7 +3,7 @@
 import { callApp, type Faults } from './app';
 import { exitFailed, logUncaughtException, onBrokenContract } from './fatal';
 import { INIT_FINISHED, memoryProfile } from './messages';
-import type { Unchecked } from './parse';
+import type { Unchecked } from './validate';
 import { finishAndExit, type Context, type Role } from './role';
 import { IGNORED_SIGNALS, type StopSignal } from './system';
 import { describeThrown } from './thrown';

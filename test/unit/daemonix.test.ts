@@ -6,7 +6,7 @@ import DefaultExport, {
   type Types,
 } from '../../src/index';
 import ImportEntry, * as importEntry from '../../src/index.mjs';
-import type { Unchecked } from '../../src/parse';
+import type { Unchecked } from '../../src/validate';
 import {
   asyncApp,
   MockSystem,

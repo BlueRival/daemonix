@@ -22,7 +22,7 @@ keep running on Linux, macOS or FreeBSD.
 - **Slow memory leaks handled:** a worker whose heap grows steadily toward its limit is replaced before it is full.
 - **Clean shutdown:** every signal to stop becomes one shutdown, and your own code closes connections within a time limit.
 - **Mistakes show early:** a wrong setting or a wrong result from your code is refused, with a message that says why.
-- **Little to add:** your app needs two methods, `init()` and `dinit()`, and daemonix has one dependency.
+- **Little to add:** your app needs two methods, `init()` and `dinit()`, and daemonix has no dependencies.
 
 <br clear="right">
 
@@ -39,8 +39,8 @@ in place.
   system to run, secure and teach to every team.
 - **Every service behaves the same.** Each one starts, stops and fails in the same way, so an engineer on call can handle
   a service they have never seen.
-- **Easy to approve.** daemonix has the Apache 2.0 license, which includes a patent grant, and one dependency. PM2 has the AGPL-3.0 license and 24 direct
-  dependencies.
+- **Easy to approve.** daemonix has no dependencies, and the Apache 2.0 license, which includes a patent grant. PM2 has
+  24 direct dependencies and the AGPL-3.0 license.
 
 [The full comparison](https://github.com/BlueRival/daemonix/blob/main/docs/comparison.md) covers PM2, forever, naught,
 nodemon, the native `cluster` module, and systemd, Docker or Kubernetes alone.

@@ -3,7 +3,7 @@
 // and return a promise that does not behave as one. Everything here turns that into one
 // outcome, handed on once.
 
-import type { Unchecked } from './parse';
+import type { Unchecked } from './validate';
 
 /** What a call of code from outside gave: the value it returned, or the value it threw. */
 export interface Gave {

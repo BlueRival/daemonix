@@ -6,7 +6,7 @@ import type { Lifecycle } from './lifecycle';
 import type { StopSignal, System } from './system';
 
 export interface Context {
-  readonly app: App;
+  readonly app: Readonly<App>;
   readonly config: ResolvedConfig;
   readonly system: System;
   readonly lifecycle: Lifecycle;

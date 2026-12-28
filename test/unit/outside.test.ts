@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { callTrapped, follow, invoke, watch } from '../../src/outside';
-import type { Unchecked } from '../../src/parse';
+import type { Unchecked } from '../../src/validate';
 import {
   NOT_AN_ERROR,
   promiseCallbacksHaveRun,

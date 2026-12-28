@@ -22,7 +22,7 @@ fi
 sh test/real/install-package.sh "$package"
 # What the script that does the runs needs, next to the script, so that daemonix cannot load it.
 rm -rf node_modules
-npm ci --omit=dev --ignore-scripts
+npm ci --ignore-scripts
 mv node_modules test/real/node_modules
 
 run() {

@@ -1,7 +1,7 @@
 {
   "name": "daemonix",
   "description": "Runs a Node.js app as a cluster of worker processes on Linux and Unix, keeps the workers running, and shuts them down in order on SIGINT and SIGTERM.",
-  "version": "4.4.0",
+  "version": "4.5.0",
   "author": "Anthony Hildoer <anthony@bluerival.com>",
   "homepage": "https://bluerival.com/oss/daemonix",
   "repository": {
@@ -26,9 +26,6 @@
     },
     "./package.json": "./package.json"
   },
-  "dependencies": {
-    "zod": "4.6.7"
-  },
   "devDependencies": {
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.2",
@@ -40,7 +37,8 @@
     "prettier": "3.10.3",
     "typescript": "7.1.2",
     "vitest": "5.1.2",
-    "yaml": "2.9.1"
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
   },
   "keywords": [
     "cluster",

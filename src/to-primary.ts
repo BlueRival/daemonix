@@ -1,7 +1,7 @@
 // Sends a message from a worker to the primary process, over the channel that the cluster
 // of Node.js opens between the two.
 
-import type { Unchecked } from './parse';
+import type { Unchecked } from './validate';
 import type { ProcessLike } from './system';
 import { describeThrown } from './thrown';
 

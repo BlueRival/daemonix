@@ -1,5 +1,10 @@
 # Change log
 
+## 4.5.0 - 2026-12-28
+
+- Changed: daemonix has no dependencies. It checks its config and messages itself, and no longer installs zod. It loads faster in every process.
+- Changed: two error texts for a config that is not valid. A number too large to be exact gives one line where it gave two, and an object such as a `Date` in place of a number is called `object`.
+
 ## 4.4.0 - 2026-12-28
 
 - Changed: the license is now the Apache License 2.0, which includes a patent grant. It was MIT. Versions up to 4.3.0, and all of version 3, stay under MIT.

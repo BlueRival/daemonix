@@ -6,7 +6,7 @@
 import { format } from 'node:util';
 import type { LogCallback } from './config';
 import { callTrapped } from './outside';
-import type { Unchecked } from './parse';
+import type { Unchecked } from './validate';
 import { describeThrown } from './thrown';
 
 /** Writes one text, and a line end, to the error stream of the process. */

@@ -10,7 +10,7 @@ import {
   isInitFinished,
   type MemoryProfile,
 } from './messages';
-import type { Unchecked } from './parse';
+import type { Unchecked } from './validate';
 import { exitFailed } from './fatal';
 import { finishAndExit, type Context, type Role } from './role';
 import type { Cancel, KillSignal, StopSignal, WorkerLike } from './system';
@@ -230,7 +230,7 @@ export class PrimaryRole implements Role {
     this.#signal(retiring.worker, 'SIGTERM');
   }
 
-  #onMemoryProfile(worker: WorkerLike, profile: MemoryProfile): void {
+  #onMemoryProfile(worker: WorkerLike, profile: Readonly<MemoryProfile>): void {
     const judgment = this.#memory?.judge(
       worker,
       profile,

@@ -1,52 +1,43 @@
 // The app Daemonix runs: what it must look like, and how its methods are called.
 
-import { z } from 'zod';
 import { ContractError, show } from './contract';
 import { invoke, watch } from './outside';
-import { parseWith, type Unchecked } from './parse';
+import { isFunction, isObject, type Unchecked } from './validate';
 
-// What done takes: no argument or null for success, an Error for failure.
-const reportedSchema = z.union([z.instanceof(Error), z.null()]).optional();
-
-// A Node.js style callback.
-const doneSchema = z.function({ input: [reportedSchema], output: z.void() });
-
-// What the promise of a method resolves with: no value.
-const resolvedSchema = z.void();
-
-// What a method returns: a Promise, or nothing when it calls the callback it is given.
-const returnedSchema = z.union([
-  z.instanceof(Promise<z.infer<typeof resolvedSchema>>),
-  z.void(),
-]);
-
-// A method either returns a promise, or calls the callback it is given.
-const methodSchema = z.function({
-  input: [doneSchema],
-  output: returnedSchema,
-});
-
-const appMethodsSchema = z.object({ init: methodSchema, dinit: methodSchema });
+/**
+ * A method of the app: init or dinit. It either returns a promise that resolves with no
+ * value, or calls the Node.js style callback it is given: with no argument or null for
+ * success, and with an Error for failure.
+ */
+export type AppMethod = (
+  done: (error?: Error | null) => void,
+) => Promise<void> | void;
 
 /** The app Daemonix runs. init() starts it in a worker process, dinit() stops it. */
-export type App = z.infer<typeof appMethodsSchema>;
-
-/** A method of the app: init or dinit. */
-export type AppMethod = z.infer<typeof methodSchema>;
+export interface App {
+  init: AppMethod;
+  dinit: AppMethod;
+}
 
 /** The name of a method of the app. */
 export type MethodName = keyof App;
 
-// The caller's own instance is kept as it is, so its methods keep their state. The schema
-// only checks that both methods are there.
-const appSchema = z.custom<App>(
-  value => appMethodsSchema.safeParse(value).success,
-  'expected an object with the methods init and dinit',
-);
+// The caller's own instance is kept as it is, so its methods keep their state. Only that
+// both methods are there can be checked.
+function isApp(value: Unchecked): value is App {
+  return (
+    isObject(value) && isFunction(value['init']) && isFunction(value['dinit'])
+  );
+}
 
 /** The app, checked. Throws when it is not an instance with init and dinit. */
 export function parseApp(input: Unchecked): App {
-  return parseWith(appSchema, input, 'daemonix requires an App instance');
+  if (isApp(input)) {
+    return input;
+  }
+  throw new Error(
+    'daemonix requires an App instance:\n  expected an object with the methods init and dinit',
+  );
 }
 
 /** Takes what a method of the app does outside its outcome. */
@@ -122,33 +113,31 @@ class Call {
       return;
     }
     this.#calledDone = true;
-    const parsed = reportedSchema.safeParse(reported);
-    if (!parsed.success) {
-      this.#broke(`called done with ${show(reported)}. ${DONE_TAKES}`);
+    if (reported === undefined || reported === null) {
+      this.#outcome.succeed();
       return;
     }
-    if (parsed.data instanceof Error) {
-      this.#outcome.fail(parsed.data);
+    if (reported instanceof Error) {
+      this.#outcome.fail(reported);
       return;
     }
-    this.#outcome.succeed();
+    this.#broke(`called done with ${show(reported)}. ${DONE_TAKES}`);
   };
 
   #returned(value: Unchecked): void {
-    const parsed = returnedSchema.safeParse(value);
-    if (!parsed.success) {
-      this.#broke(`returned ${show(value)}. ${RETURNS}`);
+    if (value === undefined) {
+      // Nothing was returned: the method reports through done.
       return;
     }
-    if (!(parsed.data instanceof Promise)) {
-      // Nothing was returned: the method reports through done.
+    if (!(value instanceof Promise)) {
+      this.#broke(`returned ${show(value)}. ${RETURNS}`);
       return;
     }
     if (this.#calledDone) {
       this.#broke(`returned a promise and also called done. ${ONE_WAY}`);
     }
     this.#returnedPromise = true;
-    watch(parsed.data, {
+    watch(value, {
       resolved: this.#resolved,
       rejected: this.#rejected,
       again: this.#reportedAgain,
@@ -156,7 +145,7 @@ class Call {
   }
 
   readonly #resolved = (value: Unchecked): void => {
-    if (resolvedSchema.safeParse(value).success) {
+    if (value === undefined) {
       this.#outcome.succeed();
       return;
     }
