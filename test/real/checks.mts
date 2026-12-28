@@ -108,7 +108,7 @@ const appReportSchema = z
     heapMiB: z.array(z.int().min(1).max(MAX_MIB)).max(MAX_CPUS).readonly(),
     oldSpaceMiB: z.array(z.int().min(1).max(MAX_MIB)).max(MAX_CPUS).readonly(),
     primaryHeapMiB: z.int().min(1).max(MAX_MIB),
-    memoryWarning: z.boolean(),
+    tooLittleMemory: z.enum(['none', 'warning', 'error']),
   })
   .readonly();
 
@@ -186,18 +186,20 @@ function oldSpaceChecks(report: AppReport, heapOption?: number): Check {
   ];
 }
 
-// By docs/sizing.md each worker needs its heap limit and 500 MB, and the system 1 GB. Daemonix
-// must warn when there is less than 90% of that, and only then.
+// By docs/sizing.md each worker needs its heap limit and 500 MB, and the system 1 GB. With
+// less, Daemonix must log a warning, and with less than half of it an error. Without the
+// option the limit is the one Node.js picks: half of the memory, up to the same most as above.
 const OUTSIDE_HEAP_MIB = 500;
-const ENOUGH = 0.9;
 
-function memoryWarningCheck(report: AppReport): Check {
-  const heapMiB = report.oldSpaceMiB[0] ?? 0;
-  const needed = report.workers * (heapMiB + OUTSIDE_HEAP_MIB) + MIB_PER_GIB;
-  const wanted = report.memoryMiB < needed * ENOUGH;
+function memoryLevelCheck(report: AppReport, heapOption?: number): Check {
+  const { memoryMiB, tooLittleMemory, workers } = report;
+  const [heapMiB] = heapRange(memoryMiB, heapOption);
+  const minimum = workers * (heapMiB + OUTSIDE_HEAP_MIB) + MIB_PER_GIB;
+  const short = memoryMiB < minimum / 2 ? 'error' : 'warning';
+  const wanted = memoryMiB < minimum ? short : 'none';
   return [
-    report.memoryWarning === wanted,
-    `expected ${wanted ? 'a' : 'no'} warning of too little memory: ${String(report.workers)} workers can need ${String(needed)} MiB, and there is ${String(report.memoryMiB)} MiB`,
+    tooLittleMemory === wanted,
+    `expected the level of the line about too little memory to be ${wanted}, not ${tooLittleMemory}: ${String(workers)} workers need ${String(minimum)} MiB, and there is ${String(memoryMiB)} MiB`,
   ];
 }
 
@@ -219,7 +221,7 @@ function reportChecks(limits: Limits, report: AppReport): readonly Check[] {
       `expected a heap limit from ${String(low)} to ${String(high)} MiB`,
     ],
     oldSpaceChecks(report, limits.heapOption),
-    memoryWarningCheck(report),
+    memoryLevelCheck(report, limits.heapOption),
   ];
 }
 

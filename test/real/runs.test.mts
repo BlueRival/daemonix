@@ -24,7 +24,7 @@ const SETUP: Setup = {
 const WRONG = {
   exitCode: 0,
   output:
-    '{"workers":1,"source":"none","memoryMiB":2,"heapMiB":[1],"oldSpaceMiB":[1],"primaryHeapMiB":1,"memoryWarning":true}',
+    '{"workers":1,"source":"none","memoryMiB":2,"heapMiB":[1],"oldSpaceMiB":[1],"primaryHeapMiB":1,"tooLittleMemory":"error"}',
   errors: '',
 };
 

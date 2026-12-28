@@ -202,8 +202,8 @@ Each returns a promise, or takes a callback.
   `Restart=on-failure` in systemd, or `--restart on-failure` in Docker. See
   [uncaught exceptions](https://github.com/BlueRival/daemonix/blob/main/docs/uncaught-exceptions.md).
 - **Give it enough memory:** 4.5 GB for each worker, plus 1 GB, is always enough. [Sizing](https://github.com/BlueRival/daemonix/blob/main/docs/sizing.md) has the exact
-  minimums, which are lower on a machine below 15 GB. With less, daemonix logs a warning when it
-  starts: pass a `log` function to see it.
+  minimums, which are lower on a machine below 15 GB. With less, daemonix logs a
+  warning when it starts, and with less than half an error. Pass a `log` function to see the warning.
 
 ## CONSTANTS
 

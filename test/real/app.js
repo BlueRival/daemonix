@@ -11,7 +11,7 @@
 //    "memoryMiB": <memory this process can see>, "heapMiB": [<each different heap limit>],
 //    "oldSpaceMiB": [<each different old space limit>],
 //    "primaryHeapMiB": <the heap limit of this, the primary process>,
-//    "memoryWarning": <whether Daemonix warned of too little memory for the workers>}
+//    "tooLittleMemory": <the level of the line about too little memory, or "none">}
 //
 // and shuts down the way a service manager would, with SIGTERM.
 
@@ -48,7 +48,7 @@ const seen = {
   started: 0,
   heaps: [],
   oldSpaces: [],
-  memoryWarning: false,
+  tooLittleMemory: 'none',
 };
 
 function reportWhenComplete() {
@@ -63,7 +63,7 @@ function reportWhenComplete() {
         primaryHeapMiB: Math.round(
           v8.getHeapStatistics().heap_size_limit / MIB,
         ),
-        memoryWarning: seen.memoryWarning,
+        tooLittleMemory: seen.tooLittleMemory,
       }),
     );
     process.kill(process.pid, 'SIGTERM');
@@ -71,8 +71,8 @@ function reportWhenComplete() {
 }
 
 function log(level, message, meta) {
-  if (level === 'warning' && / can need up to .+ of memory/.test(message)) {
-    seen.memoryWarning = true;
+  if (message.startsWith('too little memory for ')) {
+    seen.tooLittleMemory = level;
   } else if (level !== 'info') {
     console.error(level, message, meta || '');
   }

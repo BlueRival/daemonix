@@ -54,21 +54,31 @@ The rest is the price of not having to work out the exact number.
 
 If memory is constrained and you need to be more precise, use the tables below to find the exact minimums.
 
-### The warning at start
+### The check at start
 
-When the primary process starts, it compares the memory the workers can need with the memory limit of the container, or
-the memory of the machine when there is no limit. When there is too little, it logs one line at level `warning`, for a
-`workers.count` of `'auto'` and for a number:
+When the primary process starts, it compares the memory of the system with the minimum for its number of workers, both
+for a `workers.count` of `'auto'` and for a number. The memory of the system is the memory limit of the container, or the
+memory of the machine when there is no limit.
+
+| The system has                | Daemonix logs                   |
+| ----------------------------- | ------------------------------- |
+| The minimum or more           | Nothing                         |
+| Less than the minimum         | One line at the level `warning` |
+| Less than half of the minimum | One line at the level `error`   |
+
+The line gives both numbers:
 
 ```text
-8 workers can need up to 36.9 GB of memory, including 1 GB for the system, and there is 16.0 GB. When memory runs out, the system kills processes. Add memory, lower workers.count, or lower the heap limit with --max-old-space-size.
+too little memory for 8 workers: the system has 32.0 GB, and the minimum for 8 workers is 37.0 GB, 1 GB of it for the system. When memory runs out, the system kills processes. Add memory, lower workers.count, or lower the heap limit with --max-old-space-size.
 ```
 
-It counts the heap limit of the primary process and 500 MB for each worker, and 1 GB for the system. A worker has the same
-heap limit, unless your code gives the workers other Node.js options. The line comes when the system has less than 90% of
-that, so the sizes in the tables below give no warning. The workers start either way.
+The minimum is the heap limit of the primary process plus 500 MB for each worker, and 1 GB for the system. A worker has
+the same heap limit, unless your code gives the workers other Node.js options. The workers start in every case.
 
-Daemonix's own log function writes only the lines of level `error`. To see this line, pass a
+A machine often reports a little less memory than the size it is sold as, so give a machine a little more than the
+minimum. The memory limit of a container is exact.
+
+Daemonix's own log function writes only the lines of level `error`. To see the warning too, pass a
 [log function](configuration.md#configlog).
 
 ### Advanced: the exact minimums
