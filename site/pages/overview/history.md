@@ -1,3 +1,7 @@
+## 4.5.2 - 2026-12-28
+
+- Changed: the README says how to ask for a different license.
+
 ## 4.5.1 - 2026-12-28
 
 - Changed: the README says how much an install adds: one package of under 200 KB, with no dependencies.
