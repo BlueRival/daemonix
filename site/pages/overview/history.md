@@ -1,3 +1,7 @@
+## 4.3.0 - 2026-12-28
+
+- Daemonix logs an error at start when the system has less than half of the memory its workers need at least, and a warning when it has less than all of it. The line gives the memory there is and the minimum for the number of workers. An app without a `log` function sees the error.
+
 ## 4.2.0 - 2026-12-28
 
 - Added: at start, daemonix logs a warning when the system has too little memory for the number of workers.
