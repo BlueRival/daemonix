@@ -1,3 +1,7 @@
+## 4.2.0 - 2026-12-28
+
+- Added: at start, daemonix logs a warning when the system has too little memory for the number of workers.
+
 ## 4.1.120 - 2026-12-27
 
 - Changed: the package has more keywords, so it is easier to find on npm.
