@@ -93,7 +93,7 @@ export class MemoryWatch<Key> {
    */
   judge(
     key: Key,
-    profile: MemoryProfile,
+    profile: Readonly<MemoryProfile>,
     atMs: number,
   ): MemoryJudgment | undefined {
     const trend = this.#trends.get(key);

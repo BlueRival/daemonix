@@ -2,7 +2,7 @@
 // broken contract.
 
 import type { ContractError } from './contract';
-import type { Unchecked } from './parse';
+import type { Unchecked } from './validate';
 import type { Context } from './role';
 import { describeThrown } from './thrown';
 

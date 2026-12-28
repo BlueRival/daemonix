@@ -7,7 +7,7 @@ import {
   type Faults,
   type MethodName,
 } from '../../src/app';
-import type { Unchecked } from '../../src/parse';
+import type { Unchecked } from '../../src/validate';
 import {
   NOT_AN_ERROR,
   promiseCallbacksHaveRun,

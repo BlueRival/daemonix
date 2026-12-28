@@ -9,7 +9,7 @@ import os from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { oldSpaceLimitMiB } from './old-space-limit';
 import v8 from 'node:v8';
-import type { Unchecked } from './parse';
+import type { Unchecked } from './validate';
 
 /** A signal Daemonix sends to a process. */
 export type KillSignal = 'SIGKILL' | 'SIGTERM';

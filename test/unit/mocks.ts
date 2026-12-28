@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import { parseApp, type App } from '../../src/app';
 import { INIT_FINISHED } from '../../src/messages';
 import type { LogCallback } from '../../src/config';
-import type { Unchecked } from '../../src/parse';
+import type { Unchecked } from '../../src/validate';
 import type {
   Cancel,
   ClusterLike,
@@ -486,7 +486,7 @@ export interface Outcomes {
   readonly dinit?: Outcome;
 }
 
-export interface TestApp extends App {
+export interface TestApp extends Readonly<App> {
   /** The methods Daemonix has called, in order. */
   readonly calls: readonly string[];
 }

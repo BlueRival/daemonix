@@ -34,7 +34,11 @@ export class Daemonix {
    * @param system Only for tests: a mock of the cluster, process, os, file system and timers
    *   of Node.js.
    */
-  constructor(app: App, config?: Config, system: System = nodeSystem) {
+  constructor(
+    app: Readonly<App>,
+    config?: Config,
+    system: System = nodeSystem,
+  ) {
     const parsedApp = parseApp(app);
     const parsedConfig = parseConfig(config);
     // Without a log function from the caller, Daemonix logs through its own.

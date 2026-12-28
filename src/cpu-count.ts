@@ -6,24 +6,18 @@
 // (cpu.cfs_quota_us, cpu.cfs_period_us) for the limit files.
 
 import { posix as path } from 'node:path';
-import { z } from 'zod';
 import type { OsLike, ReadFile } from './system';
+import { isInRange, isWholeNumber } from './validate';
 
 const CGROUP_MOUNT = '/sys/fs/cgroup';
 
 // A quota or a period as the kernel writes it: whole microseconds above zero.
-const microsecondsSchema = z.coerce.number().int().min(1);
-
-// A quota and its period. "max" (cgroup v2) and -1 (cgroup v1) in place of the quota mean
-// no limit, and do not pass.
-const quotaSchema = z.tuple([microsecondsSchema, microsecondsSchema]);
-
-// A line of /proc/self/cgroup, split at its colons:
-// "<hierarchy id>:<controllers>:<cgroup path>". The path may hold colons of its own.
-const cgroupLineSchema = z.tuple(
-  [z.string().regex(/^\d+$/), z.string(), z.string()],
-  z.string(),
-);
+function isMicroseconds(value: number | undefined): value is number {
+  return (
+    isWholeNumber(value) &&
+    isInRange(value, { min: 1, max: Number.MAX_SAFE_INTEGER })
+  );
+}
 
 /** The number of CPUs this process may use, and what decided it. */
 export interface CpuCount {
@@ -46,10 +40,13 @@ function read(readFile: ReadFile, file: string): string {
   }
 }
 
-// The CPUs a quota allows per period, or nothing when the pair is not a limit.
+// The CPUs a quota allows per period, or nothing when the fields are not a quota and its
+// period. "max" (cgroup v2) and -1 (cgroup v1) in place of the quota mean no limit.
 function cpusOf(fields: readonly string[]): number | undefined {
-  const quota = quotaSchema.safeParse(fields);
-  return quota.success ? quota.data[0] / quota.data[1] : undefined;
+  const [quota, period, ...more] = fields.map(Number);
+  return isMicroseconds(quota) && isMicroseconds(period) && more.length === 0
+    ? quota / period
+    : undefined;
 }
 
 // cpu.max holds "<quota> <period>", or "max <period>" when there is no limit.
@@ -77,18 +74,18 @@ function levels(mount: string, cgroupPath: string): readonly string[] {
   return dirs;
 }
 
-// The limits that apply through one line of /proc/self/cgroup. cgroup v2 is the line with
+// The limits that apply through one line of /proc/self/cgroup, which is
+// "<hierarchy id>:<controllers>:<cgroup path>". The path may hold colons of its own. cgroup v2 is the line with
 // no controllers. cgroup v1 has one line per hierarchy; the one that lists "cpu" is mounted
 // in a directory named after its controllers.
 function limitsOf(
   readFile: ReadFile,
   line: string,
 ): readonly (number | undefined)[] {
-  const parsed = cgroupLineSchema.safeParse(line.split(':'));
-  if (!parsed.success) {
+  const [id = '', controllers = '', ...pathParts] = line.split(':');
+  if (!/^\d+$/.test(id) || pathParts.length === 0) {
     return [];
   }
-  const [, controllers, ...pathParts] = parsed.data;
   const cgroupPath = pathParts.join(':');
   if (controllers === '') {
     return levels(CGROUP_MOUNT, cgroupPath).map(dir => limitV2(readFile, dir));

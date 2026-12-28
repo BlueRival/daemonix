@@ -5,7 +5,7 @@
 // contract takes, and the process ends with an error code.
 
 import { inspect } from 'node:util';
-import type { Unchecked } from './parse';
+import type { Unchecked } from './validate';
 
 const NOT_SHOWN = 'a value that cannot be shown';
 

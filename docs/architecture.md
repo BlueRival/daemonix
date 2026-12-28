@@ -1,8 +1,8 @@
 # How daemonix is built
 
 daemonix is a TypeScript library in `src`. It runs an app in a cluster of Node.js processes: one primary process,
-which starts, watches and stops the others, and the workers, which run the app. It has one runtime dependency, `zod`,
-which checks the config and the messages between the processes.
+which starts, watches and stops the others, and the workers, which run the app. It has no
+runtime dependencies.
 
 The same program runs in every process. `run()` finds out whether the process is the primary one or a worker, and does
 the work of that role.
@@ -19,7 +19,8 @@ the work of that role.
 | `src/config.ts`                               | The config: its schema, defaults and types. A config that is not valid throws.                     |
 | `src/app.ts`, `src/contract.ts`               | What an app must look like, and what happens when it breaks the contract.                          |
 | `src/outside.ts`, `src/callback.ts`           | Calls code from outside daemonix, and turns whatever it does into one outcome.                     |
-| `src/messages.ts`, `src/to-primary.ts`        | The messages a worker sends to the primary process, each checked against a schema.                 |
+| `src/messages.ts`, `src/to-primary.ts`        | The messages a worker sends to the primary process, each checked before use.                       |
+| `src/validate.ts`                             | The checks of values from outside: one for each kind of value daemonix takes.                      |
 | `src/cpu-count.ts`                            | How many CPUs the process may use, with the CPU limit of a container.                              |
 | `src/memory-watch.ts`, `src/memory-trend.ts`  | Whether a worker must be replaced before its heap is full, from its recent readings.               |
 | `src/old-space-limit.ts`                      | The heap limit a process was started with.                                                         |

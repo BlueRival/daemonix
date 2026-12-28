@@ -2,25 +2,29 @@
 // reading the value can throw again, so nothing in this file throws.
 
 import { inspect } from 'node:util';
-import { z } from 'zod';
-import type { Unchecked } from './parse';
+import type { Unchecked } from './validate';
 
 const NOT_SHOWN = 'a value was thrown that cannot be shown';
 
-// The parts of an Error that are logged. A message that is not text is shown the way
-// Node.js prints the value. A stack trace that is not text is left out.
-const errorSchema = z.object({
-  message: z.string().catch(({ value }) => inspect(value)),
-  stack: z.string().optional().catch(undefined),
-});
-
-/** What to log about a thrown value: a message, and the stack trace when there is one. */
-export type Thrown = z.infer<typeof errorSchema>;
+/**
+ * What to log about a thrown value: a message, and the stack trace when there is one. A
+ * message that is not text is shown the way Node.js prints the value. A stack trace that is
+ * not text is left out.
+ */
+export interface Thrown {
+  readonly message: string;
+  readonly stack?: string | undefined;
+}
 
 // Throws when the value cannot be read or printed.
 function read(thrown: Unchecked): Thrown {
   if (thrown instanceof Error) {
-    return errorSchema.parse(thrown);
+    const message: Unchecked = thrown.message;
+    const stack: Unchecked = thrown.stack;
+    return {
+      message: typeof message === 'string' ? message : inspect(message),
+      stack: typeof stack === 'string' ? stack : undefined,
+    };
   }
   return {
     message: `a value that is not an Error was thrown: ${inspect(thrown)}`,

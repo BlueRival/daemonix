@@ -1,43 +1,26 @@
 // The callback a caller gives to run(), stop() or waitForShutdown(): what it must be, and how
 // it is called. The callback is code from outside Daemonix, so nothing it does is trusted.
 
-import { z } from 'zod';
-import { PROCESS_TYPES } from './constants';
 import { ContractError, show } from './contract';
 import { callTrapped } from './outside';
-import type { Unchecked } from './parse';
 import { asError } from './thrown';
+import type { ProcessTypeValues } from './types';
+import { isFunction, type Unchecked } from './validate';
 
-// What a callback is given first: null when the method succeeded, the Error when it failed.
-const failureSchema = z.union([z.instanceof(Error), z.null()]);
+/**
+ * The callback of stop() and of waitForShutdown(). It is given null when the method
+ * succeeded, and the Error when it failed.
+ */
+export type DoneCallback = (error: Error | null) => void;
 
-const doneCallbackSchema = z.function({
-  input: [failureSchema],
-  output: z.void(),
-});
-
-// On success run() also reports the kind of process this one is.
-const runCallbackSchema = z.function({
-  input: [failureSchema, z.enum(PROCESS_TYPES).optional()],
-  output: z.void(),
-});
-
-/** The callback of stop() and of waitForShutdown(). */
-export type DoneCallback = z.infer<typeof doneCallbackSchema>;
-
-/** The callback of run(). */
-export type RunCallback = z.infer<typeof runCallbackSchema>;
-
-// What each method takes: a callback, or no argument. Of a callback, a schema can check
-// only that it is a function.
-const takes = {
-  run: runCallbackSchema.optional(),
-  stop: doneCallbackSchema.optional(),
-  waitForShutdown: doneCallbackSchema.optional(),
-};
+/** The callback of run(). On success it is also given the kind of process this one is. */
+export type RunCallback = (
+  error: Error | null,
+  type?: ProcessTypeValues,
+) => void;
 
 /** The name of a method that takes a callback. */
-export type MethodWithCallback = keyof typeof takes;
+export type MethodWithCallback = 'run' | 'stop' | 'waitForShutdown';
 
 /**
  * Throws a ContractError when a method was given something that is neither a callback
@@ -48,7 +31,7 @@ export function requireCallback(
   method: MethodWithCallback,
   given: Unchecked,
 ): void {
-  if (takes[method].safeParse(given).success) {
+  if (given === undefined || isFunction(given)) {
     return;
   }
   throw new ContractError(

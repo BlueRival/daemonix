@@ -44,7 +44,7 @@ handling them together is not scope creep. It is the smallest honest unit of wor
 | Runs your code before the process stops        | Yes, within a time limit      | Partly, through events           | You write it      | Sends the signal, you write it      |
 | Acts on a worker that is running out of memory | Before its heap is full       | After it passes a size you set   | No                | Kills the whole container           |
 | Starts your app when the machine starts        | No, the system around it does | Partly                           | No                | Yes                                 |
-| What you take on                               | A library, 1 dependency       | A daemon and a command line tool | Nothing, built in | Nothing in your app                 |
+| What you take on                               | A library, 0 dependencies     | A daemon and a command line tool | Nothing, built in | Nothing in your app                 |
 
 ## Feature Matrix
 
@@ -93,8 +93,8 @@ PM2 is the most common alternative, and it does a lot. That is exactly the probl
 - **Heavy dependency surface.** Every transitive dependency is a supply-chain risk in a process that is, by
   definition, the parent of your production code.
 
-Daemonix is a `require()` call. It has no daemon, no socket, no CLI, no state directory, and one runtime
-dependency. Your orchestrator stays in charge.
+Daemonix is a `require()` call. It has no daemon, no socket, no CLI, no state directory, and no
+dependencies. Your orchestrator stays in charge.
 
 ## Why not forever?
 
@@ -195,7 +195,7 @@ These are the rules Daemonix holds itself to. They are why the feature matrix lo
   surface area to "support" your framework.
 - **Dependency Inversion.** Daemonix depends on the `App` contract and on POSIX, not on your stack. It works
   the same with Express, Fastify, Koa, gRPC, raw TCP, queue consumers, or batch workers.
-- **Small surface, small dependency tree.** One runtime dependency. The smaller the supervisor, the smaller
+- **Small surface, no dependencies.** Installing daemonix installs one package. The smaller the supervisor, the smaller
   the blast radius when something goes wrong.
 - **Portability over features.** Any modern Linux/Unix, any orchestrator, any CI/CD, any logging backend.
   Daemonix has no opinion about how you ship code or where it runs.

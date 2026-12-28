@@ -42,7 +42,7 @@ itself, such as the requests its server answers.
 
 ## Secure design principles
 
-- **Economy of mechanism:** daemonix does one job, and has one runtime dependency.
+- **Economy of mechanism:** daemonix does one job, and has no runtime dependencies.
 - **Fail-safe defaults:** a worker in an unknown state ends and is replaced. Every wait on the app has a time limit.
 - **Complete mediation:** every call of outside code and every message goes through the same checks, every time.
 - **Least privilege:** daemonix never raises its permissions. CI jobs ask only for the permissions each needs, and the
@@ -54,14 +54,14 @@ itself, such as the requests its server answers.
 - **Injection:** daemonix starts workers with the cluster of Node.js. It runs one shell script, which ends a worker whose
   `app.dinit()` blocks. The text of the script is fixed, and every value reaches it as an argument, never as part of the
   script.
-- **Unchecked input:** schemas check the config and the messages. A lint rule refuses values of an unknown type.
+- **Unchecked input:** the checks in `src/validate.ts` cover the config, the app and the messages. A lint rule refuses values of an unknown type.
 - **Running out of memory:** a worker is replaced before its heap is full. This does not cover memory that jumps all at
   once, nor all workers together using up the memory of the system. The README says so.
 - **Processes left behind:** a worker whose primary process is gone stops itself.
 - **Unhandled errors:** an uncaught exception is logged and ends its process with exit code 1. It is never ignored.
 - **Recursion:** a lint rule of the project refuses it.
 - **Memory safety:** daemonix is TypeScript on Node.js, which is memory safe.
-- **Supply chain:** the runtime dependency has an exact version, and the lock file pins the development packages.
+- **Supply chain:** there is no runtime dependency, and the lock file pins the development packages.
   Dependabot, the audit of npm, the dependency review and Socket check them. Actions are pinned by commit SHA.
 
 ## Evidence
