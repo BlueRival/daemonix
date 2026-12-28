@@ -1,5 +1,9 @@
 # Change log
 
+## 4.4.0 - 2026-12-28
+
+- Changed: the license is now the Apache License 2.0, which includes a patent grant. It was MIT. Versions up to 4.3.0, and all of version 3, stay under MIT.
+
 ## 4.3.0 - 2026-12-28
 
 - Daemonix logs an error at start when the system has less than half of the memory its workers need at least, and a warning when it has less than all of it. The line gives the memory there is and the minimum for the number of workers. An app without a `log` function sees the error.
