@@ -265,6 +265,7 @@ interface Report {
   readonly heapMiB: readonly number[];
   readonly oldSpaceMiB: readonly number[];
   readonly primaryHeapMiB: number;
+  readonly memoryWarning: boolean;
 }
 
 const REPORT: Report = {
@@ -274,6 +275,7 @@ const REPORT: Report = {
   heapMiB: [2096],
   oldSpaceMiB: [2096],
   primaryHeapMiB: 2096,
+  memoryWarning: false,
 };
 
 // What limits.sh printed for each set of limits: the limits, the exit code, the report.
@@ -293,6 +295,7 @@ const LIMITS_LINES = [
     heapMiB: [536],
     oldSpaceMiB: [536],
     primaryHeapMiB: 536,
+    memoryWarning: true,
   }),
   limitsLine('MemoryMax=2G Environment=NODE_OPTIONS=--max-old-space-size=768', {
     ...REPORT,
@@ -302,6 +305,7 @@ const LIMITS_LINES = [
     heapMiB: [816],
     oldSpaceMiB: [768],
     primaryHeapMiB: 816,
+    memoryWarning: true,
   }),
 ];
 

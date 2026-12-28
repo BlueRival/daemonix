@@ -108,6 +108,7 @@ const appReportSchema = z
     heapMiB: z.array(z.int().min(1).max(MAX_MIB)).max(MAX_CPUS).readonly(),
     oldSpaceMiB: z.array(z.int().min(1).max(MAX_MIB)).max(MAX_CPUS).readonly(),
     primaryHeapMiB: z.int().min(1).max(MAX_MIB),
+    memoryWarning: z.boolean(),
   })
   .readonly();
 
@@ -185,6 +186,21 @@ function oldSpaceChecks(report: AppReport, heapOption?: number): Check {
   ];
 }
 
+// By docs/sizing.md each worker needs its heap limit and 500 MB, and the system 1 GB. Daemonix
+// must warn when there is less than 90% of that, and only then.
+const OUTSIDE_HEAP_MIB = 500;
+const ENOUGH = 0.9;
+
+function memoryWarningCheck(report: AppReport): Check {
+  const heapMiB = report.oldSpaceMiB[0] ?? 0;
+  const needed = report.workers * (heapMiB + OUTSIDE_HEAP_MIB) + MIB_PER_GIB;
+  const wanted = report.memoryMiB < needed * ENOUGH;
+  return [
+    report.memoryWarning === wanted,
+    `expected ${wanted ? 'a' : 'no'} warning of too little memory: ${String(report.workers)} workers can need ${String(needed)} MiB, and there is ${String(report.memoryMiB)} MiB`,
+  ];
+}
+
 function reportChecks(limits: Limits, report: AppReport): readonly Check[] {
   const workers = wantedWorkers(limits);
   const source = wantedSource(limits);
@@ -203,6 +219,7 @@ function reportChecks(limits: Limits, report: AppReport): readonly Check[] {
       `expected a heap limit from ${String(low)} to ${String(high)} MiB`,
     ],
     oldSpaceChecks(report, limits.heapOption),
+    memoryWarningCheck(report),
   ];
 }
 
