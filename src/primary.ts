@@ -3,7 +3,7 @@
 
 import { availableCpus } from './cpu-count';
 import type { MemoryLimits } from './config';
-import { memoryWarning } from './memory-need';
+import { memoryShortage } from './memory-need';
 import { MemoryWatch, type MemoryJudgment } from './memory-watch';
 import {
   asMemoryProfile,
@@ -85,7 +85,7 @@ export class PrimaryRole implements Role {
   start(): void {
     const { config, system } = this.#context;
     const target = this.#targetWorkerCount();
-    this.#warnOfTooLittleMemory(target);
+    this.#logTooLittleMemory(target);
     system.cluster.on('fork', worker => {
       // The cluster reports a worker that could not be started here too. It has no process,
       // so there is no init() to wait for.
@@ -152,15 +152,15 @@ export class PrimaryRole implements Role {
 
   // A worker is started with the Node.js options of this process, and on the same system, so
   // its heap has the limit this process has.
-  #warnOfTooLittleMemory(workers: number): void {
+  #logTooLittleMemory(workers: number): void {
     const { config, system } = this.#context;
-    const warning = memoryWarning({
+    const shortage = memoryShortage({
       workers,
-      heapLimitBytes: system.memory().oldSpaceLimitBytes,
+      heap: system.memory(),
       systemBytes: system.systemMemory(),
     });
-    if (warning !== undefined) {
-      config.log('warning', warning);
+    if (shortage !== undefined) {
+      config.log(shortage.level, shortage.message);
     }
   }
 

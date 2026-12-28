@@ -41,48 +41,52 @@ async function startWithoutWorker(): Promise<
   return { ...started, failed };
 }
 
-// The mock has a heap limit of 2 GB, so 8 workers can need about 20 GB.
-const LITTLE_MEMORY = 8 * 1024 ** 3;
+const GIB = 1024 ** 3;
 
+// The mock was started with a heap limit of about 1.9 GB, so 8 workers need about 20 GB.
 describe('the primary process: memory for the workers', () => {
   it.each([
-    ['an automatic count', 'auto'],
-    ['a fixed count', 8],
+    ['an automatic count', 'auto', 12, 'warning'],
+    ['a fixed count', 8, 12, 'warning'],
+    ['an automatic count', 'auto', 8, 'error'],
+    ['a fixed count', 8, 8, 'error'],
   ] as const)(
-    'warns once, before the workers start, when %s needs more than there is',
-    async (_name, count) => {
+    'logs once, before the workers start, that %s (%s) has too little with %i GB, at level %s',
+    async (_name, count, gib, level) => {
       const { system, log } = await start({
         isPrimary: true,
         cores: 8,
         workers: { count },
-        systemBytes: LITTLE_MEMORY,
+        systemBytes: gib * GIB,
       });
       const [first] = system.cluster.forked;
       assert.ok(first !== undefined);
       system.cluster.exit(first);
       system.timers.fire(RESTART_TIMEOUT);
 
-      const warnings = log.messages.filter(message =>
-        message.startsWith('8 workers can need up to '),
+      const lines = log.lines.filter(line =>
+        line.message.startsWith('too little memory for 8 workers: '),
       );
-      assert.equal(warnings.length, 1);
-      assert.equal(log.at('warning')[0], warnings[0]);
+      assert.deepEqual(
+        lines.map(line => line.level),
+        [level],
+      );
       assert.ok(
-        log.messages.indexOf(warnings[0] ?? '') <
+        log.messages.indexOf(lines[0]?.message ?? '') <
           log.messages.indexOf('worker 100 started'),
       );
       assert.equal(system.cluster.forked.length, 9);
     },
   );
 
-  it('gives no warning when there is enough', async () => {
+  it('logs nothing about memory when there is enough', async () => {
     const { log } = await start({ isPrimary: true, workers: { count: 2 } });
     assert.deepEqual(log.at('warning'), []);
   });
 
-  it('gives no warning in a worker', async () => {
+  it('logs nothing about memory in a worker', async () => {
     const { log } = await start({ isPrimary: false, systemBytes: 1 });
-    assert.deepEqual(log.at('warning'), []);
+    assert.deepEqual([...log.at('warning'), ...log.at('error')], []);
   });
 });
 

@@ -31,7 +31,7 @@ interface Report {
   readonly heapMiB: readonly number[];
   readonly oldSpaceMiB: readonly number[];
   readonly primaryHeapMiB: number;
-  readonly memoryWarning: boolean;
+  readonly tooLittleMemory: 'none' | 'warning' | 'error';
 }
 
 // What app.js printed on a machine with 16 CPUs and 128 GiB of memory.
@@ -42,7 +42,7 @@ const REPORT: Report = {
   heapMiB: [4192],
   oldSpaceMiB: [4192],
   primaryHeapMiB: 4192,
-  memoryWarning: false,
+  tooLittleMemory: 'none',
 };
 
 // Two workers ran the app, and each one stopped it.
@@ -59,18 +59,20 @@ function ran(output: string, errors = ''): Ran {
 // A run of app.js that printed REPORT with the given changes. A test that changes the heap
 // limit of the workers is about that limit, so the primary process has it too, and without
 // --max-old-space-size so does the old space, unless the test says otherwise. Every smaller
-// memory in these tests is too little for 16 workers.
+// memory in these tests is less than half of what 16 workers need.
 function reported(changes: Partial<Report>): Ran {
   const primaryHeapMiB = changes.heapMiB?.[0] ?? REPORT.primaryHeapMiB;
   const oldSpaceMiB = [primaryHeapMiB];
-  const memoryWarning =
-    (changes.memoryMiB ?? REPORT.memoryMiB) < REPORT.memoryMiB;
+  const tooLittleMemory =
+    (changes.memoryMiB ?? REPORT.memoryMiB) < REPORT.memoryMiB
+      ? 'error'
+      : 'none';
   return ran(
     JSON.stringify({
       ...REPORT,
       primaryHeapMiB,
       oldSpaceMiB,
-      memoryWarning,
+      tooLittleMemory,
       ...changes,
     }),
   );
@@ -197,25 +199,28 @@ describe('a run of app.js', () => {
     );
   });
 
-  it('must warn of too little memory for the workers', () => {
-    assert.deepEqual(
-      appFaults({ runnable: 16 })(
-        reported({ memoryMiB: 1024, heapMiB: [512], memoryWarning: false }),
-      ),
-      [
-        'expected a warning of too little memory: 16 workers can need 17216 MiB, and there is 1024 MiB',
-      ],
-    );
-  });
-
-  it('must not warn when there is enough memory for the workers', () => {
-    assert.deepEqual(
-      appFaults({ runnable: 16 })(reported({ memoryWarning: true })),
-      [
-        'expected no warning of too little memory: 16 workers can need 76096 MiB, and there is 131072 MiB',
-      ],
-    );
-  });
+  // 16 workers with a heap of 4096 MiB need 16 * (4096 + 500) + 1024 = 74560 MiB.
+  it.each([
+    [74560, 'none', 'warning'],
+    [74559, 'warning', 'none'],
+    [37280, 'warning', 'error'],
+    [37279, 'error', 'warning'],
+  ] as const)(
+    'must log too little memory at the level that fits: with %i MiB %s, not %s',
+    (memoryMiB, wanted, other) => {
+      const faults = appFaults({ runnable: 16 });
+      assert.deepEqual(
+        faults(reported({ memoryMiB, tooLittleMemory: wanted })),
+        [],
+      );
+      assert.deepEqual(
+        faults(reported({ memoryMiB, tooLittleMemory: other })),
+        [
+          `expected the level of the line about too little memory to be ${wanted}, not ${other}: 16 workers need 74560 MiB, and there is ${String(memoryMiB)} MiB`,
+        ],
+      );
+    },
+  );
 
   it('must exit with code 0', () => {
     assert.deepEqual(
